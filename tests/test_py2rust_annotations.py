@@ -2,9 +2,10 @@
 """Keep py2rust scripts importable on interpreters older than the repository's CI matrix.
 
 The scripts run in the target project's environment, which may be macOS's /usr/bin/python3
-(3.9). There, an evaluated `X | None` or `list[str]` annotation raises TypeError at import
-time, so every script that writes them must defer evaluation with
-`from __future__ import annotations`.
+(3.9) or an older 3.x interpreter. Evaluated PEP 604 unions (`X | None`, Python 3.10+)
+raise TypeError at import time on 3.9 and earlier; evaluated PEP 585 builtin generic
+subscripts (`list[str]`, Python 3.9+) do the same on 3.8 and earlier. Every script that
+writes either form must defer evaluation with `from __future__ import annotations`.
 """
 
 import ast
