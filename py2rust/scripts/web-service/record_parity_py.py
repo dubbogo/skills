@@ -32,6 +32,7 @@ from _config import (  # py_ref 只在 testclient 解析
     parse_env_file,
     postgres_uri,
     py_ref,
+    recorded_dir,
     rs_root,
 )
 from datetime import datetime, timezone
@@ -40,7 +41,7 @@ from pathlib import Path
 
 ROOT = rs_root()
 PARITY_OUT = ROOT / "output/parity"
-RECORDINGS = PARITY_OUT / "recordings"
+RECORDINGS = recorded_dir()
 MANIFEST = RECORDINGS / "manifest.json"
 SUFFIX = ".py.txt"
 
@@ -122,12 +123,15 @@ def pick_source(explicit: str | None, names: set[str]) -> Path:
         if not d.is_dir():
             raise SystemExit(f"ERROR: --from-run 目录不存在: {d}")
         return d
+    # 基线目录可能就在 output/parity/ 下（FSC_RECORDED_DIR），它没有 run.json，不能当来源。
+    baseline = RECORDINGS.resolve()
     runs = sorted(
         (
             d
             for d in PARITY_OUT.iterdir()
             if d.is_dir()
             and d.name != "recordings"
+            and d.resolve() != baseline
             and not d.name.startswith(("replay-", "testclient-", "selftest-"))
         ),
         key=lambda d: d.stat().st_mtime,
