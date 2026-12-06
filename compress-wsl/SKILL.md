@@ -34,7 +34,7 @@ WSL2 的虚拟磁盘（`ext4.vhdx`）只增不减：发行版内删除文件后�
 python assets\compress_wsl.py --distro Ubuntu
 ```
 
-可选参数见脚本 docstring：`--backup-dir`（tar 输出目录）、`--import-path`（默认从注册表读原 `BasePath`）、`--default-user`（仅当导入后的 `/etc/wsl.conf` 无 `default=` 行时才用于补写 `[user]` 段；已有 `default=` 时保留原值并忽略此参数，只在日志中提示）、`--min-tar-gb`（tar 绝对下限，默认按实际用量的一半自动判断）。脚本完整行为见 [how-it-works.md](references/how-it-works.md)。
+可选参数见脚本 docstring：`--backup-dir`（tar 输出目录）、`--import-path`（默认从注册表读原 `BasePath`）、`--default-user`（仅当导入后的 `/etc/wsl.conf` 解析不出有效 `default` 值时才用于写入该键，`default=` 为空值时原地替换；已有有效值时保留原值并忽略此参数，只在日志中提示）、`--min-tar-gb`（tar 绝对下限，默认按实际用量的一半自动判断）。脚本完整行为见 [how-it-works.md](references/how-it-works.md)。
 
 ### 手动路径：逐步执行
 

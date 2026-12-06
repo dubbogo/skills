@@ -99,6 +99,27 @@ class AppendDefaultUserTest(unittest.TestCase):
     def test_empty_conf_gets_a_section(self):
         self.assertEqual(self.module.append_default_user("", "alex"), "[user]\ndefault=alex\n")
 
+    def test_empty_default_value_is_replaced_not_duplicated(self):
+        # `default=` 的空值让 parse_default_user 返回 None，调用方会走补写分支；
+        # 若这里只是插入，段内会出现两个 default 键，解析器可能取到空值而仍进 root。
+        text = self.module.append_default_user("[user]\ndefault=\n", "alex")
+        self.assertEqual(text.count("default"), 1)
+        self.assertIn("[user]\ndefault=alex\n", text)
+        self.assertEqual(self.module.parse_default_user(text), "alex")
+
+    def test_existing_default_value_is_replaced_in_place(self):
+        text = self.module.append_default_user("[user]\ndefault=old\n", "alex")
+        self.assertEqual(text.count("default"), 1)
+        self.assertIn("[user]\ndefault=alex\n", text)
+
+    def test_replace_keeps_the_rest_of_the_user_section(self):
+        text = self.module.append_default_user(
+            "[boot]\nsystemd=true\n\n[user]\ndefault=\nappendWindowsPath=false\n", "alex"
+        )
+        self.assertEqual(text.count("default"), 1)
+        self.assertIn("appendWindowsPath=false", text)
+        self.assertIn("[boot]\nsystemd=true", text)
+
 
 class ValidUsernameTest(unittest.TestCase):
     """默认用户要写进 wsl.conf，必须挡住能注入额外配置行的字符。"""
@@ -222,6 +243,20 @@ class QuoteWindowsArgTest(unittest.TestCase):
         self.assertIn('"E:\\back up\\Ubuntu.tar"', command)
         self.assertTrue(command.endswith("--version 2"))
 
+    def test_trailing_backslash_is_doubled_before_closing_quote(self):
+        # `"D:\My WSL\"` 的闭合引号会被 `\"` 吞掉，后续参数全部并进同一个值。
+        quoted = self.module.quote_windows_arg("D:\\My WSL\\")
+        self.assertEqual(quoted, '"D:\\My WSL\\\\"')
+        self.assertTrue(quoted.endswith('\\\\"'))
+
+    def test_two_trailing_backslashes_are_doubled_too(self):
+        self.assertEqual(self.module.quote_windows_arg("D:\\My WSL\\\\"), '"D:\\My WSL\\\\\\\\"')
+
+    def test_recovery_command_survives_trailing_backslash(self):
+        command = self.module.recovery_command("Ubuntu", "D:\\My WSL\\", r"D:\back up\a.tar")
+        self.assertIn('"D:\\My WSL\\\\"', command)
+        self.assertTrue(command.endswith("--version 2"))
+
 
 class EnsureDefaultUserTest(unittest.TestCase):
     """已有 default= 时不动 wsl.conf；缺失且给了用户名才补写该键。"""
@@ -253,6 +288,15 @@ class EnsureDefaultUserTest(unittest.TestCase):
         self.module.write_wsl_conf = self._capture
         self.module.ensure_default_user("Ubuntu", "", None)
         self.assertEqual(self.written, [])
+
+    def test_empty_default_value_is_replaced_through_the_real_entrypoint(self):
+        # 触发路径：`default=` 空值让 parse_default_user 返回 None，于是会写回配置。
+        # 写回的内容里必须只有一个 default 键，否则解析器可能取到空值而仍进 root。
+        self.module.write_wsl_conf = self._capture
+        self.module.ensure_default_user("Ubuntu", "[user]\ndefault=\n", "alex")
+        self.assertEqual(len(self.written), 1)
+        self.assertEqual(self.written[0].count("default"), 1)
+        self.assertEqual(self.module.parse_default_user(self.written[0]), "alex")
 
 
 class RejectDockerDesktopTest(unittest.TestCase):
