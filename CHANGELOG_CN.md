@@ -6,6 +6,14 @@
 
 ## 未发布
 
+## v0.3.0 - 2026-12-06
+
+- `compress-wsl` 新技能包（#96）：用 export → unregister → import 重建只含实际数据的紧凑 vhdx，脚本为 Windows 专用的 Python 3.11+ 标准库实现（`subprocess` 调 `wsl.exe`、`winreg` 读 `Lxss` 注册表、`shutil.disk_usage` 查空间）。发行版名必填并经 `wsl -l -q` 校验，导入路径默认取注册表 `BasePath`（剥 `\\?\` 前缀），空间预检按发行版根分区实际用量 ×1.3 而非固定阈值，`/etc/wsl.conf` 的 `[user] default=` 在重建后保持不变。破坏性步骤仍受守卫：导出 tar 存在且不小于下限后才 `wsl --unregister`，先清运行时 socket 以免 `wsl --export` 报 `pax format cannot archive sockets`；`safety.md`、`how-it-works.md` 与 `provenance.md` 记录风险表、九步清单与 PowerShell 到 Python 的重写依据。
+
+- `compress-wsl` 评审修复（#97）：`read_wsl_conf` 改为一次 `bash -c` 探测区分「文件不存在」与「文件存在」，读取失败返回 `None` 而非当作空配置；空间需求按 export → unregister → import 时序分卷核算（备份与导入同卷且非原卷时合并计需、导入回原卷时由注销腾出的空间覆盖、尚不存在的导入目录回溯到最近的已存在祖先）；`--default-user` 的报告口径与 `ensure_default_user` 的实际结果一致，仅在 `wsl.conf` 无 `default=` 行时生效，并经用户名白名单校验后才可能写入配置；补写该键时插入已有 `[user]` 段而非追加会导致解析失败的重复段；恢复命令对含空格的路径加引号；实现文档承诺的 10 秒 Ctrl+C 中止窗口；tar 下限默认改为实际用量的一半，`--min-tar-gb` 只用于抬高；安全、行为与参数文档同步到实现。
+
+已从 `main` 发布为 `v0.3.0`；不表示真实任务验收。
+
 ## v0.2.3 - 2026-12-06
 
 - `py2rust` Python 3.9 兼容性（#91）：仍使用即时求值 PEP 604/585 注解的四个 Web 服务脚本（`parity_diff.py`、`preflight.py`、`schema_lint.py`、`track_round.py`）改为 `from __future__ import annotations`；新增静态 AST 守卫测试（修复前会失败），并修正 docstring 对 PEP 604（3.10+）与 PEP 585（3.9+）导入期行为的描述。

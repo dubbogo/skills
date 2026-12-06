@@ -6,6 +6,14 @@
 
 ## Unreleased
 
+## v0.3.0 - 2026-12-06
+
+- `compress-wsl` new package (#96): compacts a WSL2 `ext4.vhdx` that only grows by running export → unregister → import through a Windows-only Python 3.11+ standard-library script (`subprocess` for `wsl.exe`, `winreg` for the `Lxss` registry key, `shutil.disk_usage` for space). The distro name is required and checked against `wsl -l -q`, the import path defaults to the registry `BasePath` with the `\\?\` prefix stripped, the space preflight is derived from the distro's actual root usage ×1.3 instead of a fixed threshold, and `/etc/wsl.conf` keeps its `[user] default=` value across the rebuild. Destructive steps stay guarded: `wsl --unregister` runs only after the export tar exists and clears a size floor, runtime sockets are removed first so `wsl --export` does not fail on `pax format cannot archive sockets`, and `safety.md`, `how-it-works.md` and `provenance.md` record the risks, the nine-step checklist and the PowerShell-to-Python rewrite.
+
+- `compress-wsl` review follow-up (#97): `read_wsl_conf` answers "absent" and "present" in one `bash -c` probe and returns `None` on read failure instead of treating a broken read as an empty config; space requirements are modelled per volume along the export → unregister → import timeline (two artifacts when backup and import share a non-original volume, one when unregister frees the original, and a not-yet-created import directory backtracks to its nearest existing ancestor); `--default-user` is reported from `ensure_default_user`'s actual outcome, applies only when `wsl.conf` has no `default=` line, and is validated against a username pattern before it can reach the config; writing the key inserts into an existing `[user]` section rather than appending a duplicate section that breaks parsing; the recovery command quotes paths containing spaces; the documented 10-second Ctrl+C window is implemented; the tar floor now defaults to half the actual usage with `--min-tar-gb` only raising it; and the safety, behavior and parameter docs match the code.
+
+Released as `v0.3.0` from `main`; this does not imply real-task acceptance.
+
 ## v0.2.3 - 2026-12-06
 
 - `py2rust` Python 3.9 compatibility (#91): the four web-service scripts that still used evaluated PEP 604/585 annotations (`parity_diff.py`, `preflight.py`, `schema_lint.py`, `track_round.py`) now import `from __future__ import annotations`, with a static AST guard test that fails on the pre-fix tree and a corrected docstring distinguishing PEP 604 (3.10+) from PEP 585 (3.9+) import-time behavior.
