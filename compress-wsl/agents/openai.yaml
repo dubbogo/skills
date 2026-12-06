@@ -1,0 +1,6 @@
+interface:
+  display_name: "WSL 磁盘瘦身"
+  short_description: "用 export → import 重建紧凑 VHDX，回收 WSL 占用的宿主磁盘空间"
+  default_prompt: "使用 $compress-wsl 压缩 WSL 虚拟磁盘；先确认发行版名与备份目录再执行。"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,8 @@
+Dubbogo Skills
+Copyright 2026 Dubbogo Skills contributors
+
+The compress-wsl workflow was adapted from a maintainer-supplied WSL disk
+compaction script. See references/provenance.md for transformation scope.
+
+Apache, Apache Software Foundation and related marks belong to their
+respective owners. This package does not claim ASF project status or endorsement.

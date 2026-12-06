@@ -1,0 +1,60 @@
+---
+name: compress-wsl
+description: Use when a Windows host's WSL2 virtual disk (ext4.vhdx) keeps growing, disk space is tight, or the user asks to compact/shrink WSL. 通过 export → unregister → import 重建紧凑 VHDX，回收已删除文件占用的宿主磁盘空间；含备份、空间预检与默认用户恢复。仅适用于 WSL2 主机治理，不适用于一般文件清理。
+license: Apache-2.0
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Compress WSL 磁盘瘦身
+
+WSL2 的虚拟磁盘（`ext4.vhdx`）只增不减：发行版内删除文件后，宿主上的 vhdx 不会自动缩小。本技能用"导出 → 注销 → 导入"重建一个紧凑 vhdx，把已删除数据占用的宿主空间真正还给磁盘。
+
+## 触发场景
+
+- WSL 占用几十上百 GB，但发行版内 `df -h` 显示实际用量远小于 vhdx 体积
+- 用户提出"WSL 瘦身 / compact / 压缩 vhdx / 回收 WSL 空间"
+- 迁移发行版到另一个盘（导入路径换目标盘即可复用同一流程）
+
+## 铁律（先读）
+
+1. **这是破坏性流程**：注销发行版后，数据只存在于导出的 tar 里。导出 tar 未通过校验前，绝不执行 `wsl --unregister`。
+2. **空间预检先于一切**：备份卷与导入卷各需 ≥ 发行版实际用量 × 1.3 的可用空间；不足时先清理空间再执行。
+3. **提醒用户关闭依赖 WSL 的程序**：Docker Desktop、VS Code Remote-WSL、正在运行的终端会话都要先退出，否则导出会失败或丢状态。
+4. **推荐在管理员终端运行**（脚本自身只依赖 `wsl.exe` 与标准库，Windows + Python 3.11+）；用户明确授权后才动手，执行中任何一步失败立即停止并报告，不做"再试一次"的反复修补。
+
+## 执行路径
+
+### 推荐路径：运行参数化脚本
+
+包内脚本 [assets/compress_wsl.py](assets/compress_wsl.py) 已把原工作流参数化（无硬编码发行版名、路径、用户名），自动检测导入路径与默认用户：
+
+```powershell
+# Windows 终端（管理员），从本包目录执行
+python assets\compress_wsl.py --distro Ubuntu
+```
+
+可选参数见脚本 docstring：`--backup-dir`（tar 输出目录）、`--import-path`（默认从注册表读原 `BasePath`）、`--default-user`（默认解析 `/etc/wsl.conf`）、`--min-tar-gb`（tar 合理下限）。脚本完整行为见 [how-it-works.md](references/how-it-works.md)。
+
+### 手动路径：逐步执行
+
+不能或不想跑脚本时，按 [how-it-works.md](references/how-it-works.md) 的九步清单手动执行，每步产物（备份文件、tar）都要核对存在后再进下一步。
+
+## 执行前核对
+
+- `wsl -l -q` 确认发行版名准确（不要猜）
+- 两个卷的空间满足铁律 2
+- 用户已知悉：过程中 WSL 全程不可用，耗时约等于一次完整导出 + 导入
+- 发行版名不是 `docker-desktop` / `docker-desktop-data`（由 Docker Desktop 自管，不适用本流程）
+
+## 完成后验收
+
+1. `wsl -d <发行版> -- whoami` — 应为原默认用户（导入后默认 root 时按 [safety.md](references/safety.md) 补默认用户）
+2. `wsl -d <发行版> -- df -h /` — 与 vhdx 新体积对照，确认压缩生效
+3. 宿主检查 vhdx 文件大小已回落；确认数据完好前**保留 tar**，之后才可删除 tar 释放备份空间
+
+## 风险与恢复
+
+每步失败点、恢复命令与常见故障（导入后默认 root、导出报 `pax format cannot archive sockets`、磁盘不足）见 [safety.md](references/safety.md)。tar 是唯一生命线，处理前先读该文件。
+
+来源与改编范围见 [provenance.md](references/provenance.md)。
