@@ -72,7 +72,7 @@
 按 `R02` 跳过的 PR 只向当前用户说明跳过原因，不继续执行清单，也不填写完整收尾模板。
 
 ```text
-[ ] 读取 AGENTS.md / CLAUDE.md / 贡献指南（Base 侧版本）/ review-[owner]-[repo].md（R01）
+[ ] 读取仓库指令文件（AGENTS.md / CLAUDE.md / 贡献指南 / 仓库自带 Review 规则，均为 Base 侧版本）与 review-[owner]-[repo].md（R01）
 [ ] 固定仓库身份、PR、目标分支、Base/Head、state、isDraft；非 OPEN 或 Draft 时跳过（R02）
 [ ] 保存 files 分页 JSON 与 pr.diff；唯一 filename 数与 changedFiles 对账（§2.2）
 [ ] 核对 Diff 基准；本地 fallback 或结论依赖祖先关系时记录 merge-base OID（R02/§2.2）
