@@ -6,6 +6,8 @@
 
 ## 未发布
 
+- `compress-wsl` 承接 #97 评审意见：`append_default_user` 遇到 `[user]` 段内已有的 `default` 键（含空值 `default=`）时改为**原地替换其值**，不再插入第二个同名键——否则解析器若取到空值，导入后仍会进入 root，而脚本已打印成功提示；`quote_windows_arg` 对结尾反斜杠在闭合引号前成对补齐，使含空格且以 `\` 结尾的导入路径生成的 `recovery_command` 仍可执行（否则 `CommandLineToArgvW` 会吞掉闭合引号并把后续参数并进同一个值）。文档与 `--default-user` 措辞同步为"替换而非追加"的语义。
+
 ## v0.3.0 - 2026-12-06
 
 - `compress-wsl` 新技能包（#96）：用 export → unregister → import 重建只含实际数据的紧凑 vhdx，脚本为 Windows 专用的 Python 3.11+ 标准库实现（`subprocess` 调 `wsl.exe`、`winreg` 读 `Lxss` 注册表、`shutil.disk_usage` 查空间）。发行版名必填并经 `wsl -l -q` 校验，导入路径默认取注册表 `BasePath`（剥 `\\?\` 前缀），空间预检按发行版根分区实际用量 ×1.3 而非固定阈值，`/etc/wsl.conf` 的 `[user] default=` 在重建后保持不变。破坏性步骤仍受守卫：导出 tar 存在且不小于下限后才 `wsl --unregister`，先清运行时 socket 以免 `wsl --export` 报 `pax format cannot archive sockets`；`safety.md`、`how-it-works.md` 与 `provenance.md` 记录风险表、九步清单与 PowerShell 到 Python 的重写依据。

@@ -100,18 +100,38 @@ def parse_default_user(conf_text: str) -> str | None:
 
 
 def append_default_user(conf_text: str, user: str) -> str:
-    """返回补上 [user] default=<user> 的配置文本。
+    """返回把 [user] 段的 default 设为 <user> 的配置文本。
 
-    已有 default 行时原样返回；已有 [user] 段时在该段内插入，避免产生重复段
-    （重复段会让 wsl.conf 解析失败）；没有 [user] 段时在文件末尾追加。
+    段内已有 default 键（包括 `default=` 这种空值）时**原地替换其值**，不再插入
+    第二个同名键——重复键的解析结果取决于解析器取首还是取尾，取到空值会让导入后
+    仍进入 root，而调用方已经打印了成功提示。段内没有该键时插在段头之后；没有
+    [user] 段时在文件末尾追加，避免创建重复段（重复段会让 wsl.conf 解析失败）。
     """
     entry = f"default={user}"
     lines = conf_text.splitlines()
+    user_section: int | None = None
+    section: str | None = None
     for index, raw_line in enumerate(lines):
         # 只认纯净的段头；`[user] # ...` 也算 [user] 段，否则会追加重复段。
-        if strip_comment(raw_line) == "[user]":
-            lines.insert(index + 1, entry)
+        line = strip_comment(raw_line)
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            if section == "user" and user_section is None:
+                user_section = index
+            continue
+        if section != "user":
+            continue
+        key, separator, _ = line.partition("=")
+        if separator and key.strip().lower() == "default":
+            # 保留原有缩进，整行只换键值，顺带清掉行尾注释里可能过期的用户名。
+            indent = raw_line[: len(raw_line) - len(raw_line.lstrip())]
+            lines[index] = indent + entry
             return "\n".join(lines) + "\n"
+    if user_section is not None:
+        lines.insert(user_section + 1, entry)
+        return "\n".join(lines) + "\n"
     base = conf_text if (not conf_text or conf_text.endswith("\n")) else conf_text + "\n"
     gap = "\n" if base.strip() else ""
     return f"{base}{gap}[user]\n{entry}\n"
@@ -187,10 +207,17 @@ def space_requirements(backup_root: Path, import_target: Path, need_gb: float,
 
 
 def quote_windows_arg(value: str) -> str:
-    """按 Windows 命令行习惯给参数加引号，使含空格的路径保持单个参数。"""
+    """按 Windows 命令行习惯给参数加引号，使含空格的路径保持单个参数。
+
+    `CommandLineToArgvW` 把闭合引号前的反斜杠当作转义序列，`"D:\\My WSL\\"` 中
+    的 `\\"` 会吞掉闭合引号，后续的 tar 路径与 `--version 2` 被并进同一个参数，
+    复制出来的恢复命令直接不可执行。因此需要加引号时，结尾反斜杠必须成对补齐。
+    """
     if value and not any(character in value for character in ' \t"'):
         return value
-    return '"' + value.replace('"', '""') + '"'
+    escaped = value.replace('"', '""')
+    trailing = len(escaped) - len(escaped.rstrip("\\"))
+    return '"' + escaped + "\\" * trailing + '"'
 
 
 def recovery_command(distro: str, import_path: str, backup_tar: str) -> str:
@@ -304,9 +331,10 @@ def run_bash(distro: str, script: str) -> None:
 def ensure_default_user(distro: str, conf_text: str, default_user: str | None) -> None:
     """确保导入后的默认用户。
 
-    tar 内含 /etc，导入后的 wsl.conf 即导出时那份，通常自动生效；仅当其中没有
-    default= 行且显式给了用户名时才**补写**该键（已有 [user] 段则插入该段，没有
-    则追加新段，都不覆盖 boot/automount 等其他内容）。
+    tar 内含 /etc，导入后的 wsl.conf 即导出时那份，通常自动生效；仅当解析不到有效
+    default 值且显式给了用户名时才写入该键——段的 default= 为空时原地替换其值（否则
+    会多出一个同名键），段内无该键时插入，没有 [user] 段则追加新段，都不覆盖
+    boot/automount 等其他内容。
     """
     if parse_default_user(conf_text):
         print("wsl.conf 已含默认用户设置，无需修改")
@@ -316,7 +344,7 @@ def ensure_default_user(distro: str, conf_text: str, default_user: str | None) -
               "可在 /etc/wsl.conf 补 [user] 段后 wsl --shutdown")
         return
     write_wsl_conf(distro, append_default_user(conf_text, default_user))
-    print(f"已补写 [user] default={default_user}")
+    print(f"已写入 [user] default={default_user}")
 
 
 def prepare_import_dir(import_path: str) -> Path:

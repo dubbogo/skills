@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `compress-wsl` follow-up on the #97 review: `append_default_user` now replaces an existing `[user]` `default` key in place (including an empty `default=`) instead of inserting a second identical key, which a parser could resolve to the empty value and leave the distro entering as root while the run reported success; `quote_windows_arg` doubles trailing backslashes before the closing quote so `recovery_command` stays executable for import paths that both contain a space and end with `\` (otherwise `CommandLineToArgvW` swallows the closing quote and merges the remaining arguments into one). Docs and the `--default-user` wording follow the replaced-not-appended behavior.
+
 ## v0.3.0 - 2026-12-06
 
 - `compress-wsl` new package (#96): compacts a WSL2 `ext4.vhdx` that only grows by running export → unregister → import through a Windows-only Python 3.11+ standard-library script (`subprocess` for `wsl.exe`, `winreg` for the `Lxss` registry key, `shutil.disk_usage` for space). The distro name is required and checked against `wsl -l -q`, the import path defaults to the registry `BasePath` with the `\\?\` prefix stripped, the space preflight is derived from the distro's actual root usage ×1.3 instead of a fixed threshold, and `/etc/wsl.conf` keeps its `[user] default=` value across the rebuild. Destructive steps stay guarded: `wsl --unregister` runs only after the export tar exists and clears a size floor, runtime sockets are removed first so `wsl --export` does not fail on `pax format cannot archive sockets`, and `safety.md`, `how-it-works.md` and `provenance.md` record the risks, the nine-step checklist and the PowerShell-to-Python rewrite.
