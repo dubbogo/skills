@@ -42,6 +42,9 @@ find /home -type s -delete 2>/dev/null
 """
 
 SPACE_FACTOR = 1.3  # tar 与新 vhdx 的峰值余量
+CANCEL_WINDOW_SECONDS = 10  # 未声明默认用户时，留给用户 Ctrl+C 中止的窗口
+# 默认用户要写入 /etc/wsl.conf，必须挡住换行、方括号等能注入额外配置行的字符。
+USERNAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 
 
 def fail(message: str, hint: str | None = None) -> None:
@@ -52,8 +55,8 @@ def fail(message: str, hint: str | None = None) -> None:
     sys.exit(1)
 
 
-def decode_wsl_output(raw: bytes) -> list[str]:
-    """解码 wsl.exe 的输出为行列表。
+def decode_wsl_text(raw: bytes) -> str:
+    """解码 wsl.exe 的整段输出，保留换行与缩进（配置文件备份与解析都要原样）。
 
     Windows 上的 wsl.exe 以 UTF-16LE 输出并夹带空字节；老版本回退 UTF-8。
     """
@@ -61,14 +64,71 @@ def decode_wsl_output(raw: bytes) -> list[str]:
         text = raw.decode("utf-16le", errors="replace")
     else:
         text = raw.decode("utf-8", errors="replace")
-    text = text.replace("\x00", "")
-    return [line.strip() for line in text.splitlines() if line.strip()]
+    # wsl.exe 若带 BOM，首行会残留 \ufeff，破坏 __PRESENT__ 之类的首行判断。
+    return text.replace("\x00", "").lstrip("\ufeff")
+
+
+def decode_wsl_output(raw: bytes) -> list[str]:
+    """解码 wsl.exe 的输出为去掉空行的行列表（命令输出解析用）。"""
+    return [line.strip() for line in decode_wsl_text(raw).splitlines() if line.strip()]
+
+
+def strip_comment(line: str) -> str:
+    """去掉行尾 `#` / `;` 注释并去空白（wsl.conf 两种注释都合法）。"""
+    return line.split("#", 1)[0].split(";", 1)[0].strip()
 
 
 def parse_default_user(conf_text: str) -> str | None:
-    """从 /etc/wsl.conf 文本解析 default= 行，返回用户名或 None。"""
-    match = re.search(r"(?m)^\s*default\s*=\s*(\S+)", conf_text)
-    return match.group(1) if match else None
+    """从 /etc/wsl.conf 的 [user] 段解析 default=，返回用户名或 None。
+
+    只看 [user] 段内的 default 键，避免其他段的同名键被误当成默认用户。
+    """
+    section: str | None = None
+    for raw_line in conf_text.splitlines():
+        line = strip_comment(raw_line)
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        if section != "user":
+            continue
+        key, separator, value = line.partition("=")
+        if separator and key.strip().lower() == "default":
+            return value.strip() or None
+    return None
+
+
+def append_default_user(conf_text: str, user: str) -> str:
+    """返回补上 [user] default=<user> 的配置文本。
+
+    已有 default 行时原样返回；已有 [user] 段时在该段内插入，避免产生重复段
+    （重复段会让 wsl.conf 解析失败）；没有 [user] 段时在文件末尾追加。
+    """
+    entry = f"default={user}"
+    lines = conf_text.splitlines()
+    for index, raw_line in enumerate(lines):
+        # 只认纯净的段头；`[user] # ...` 也算 [user] 段，否则会追加重复段。
+        if strip_comment(raw_line) == "[user]":
+            lines.insert(index + 1, entry)
+            return "\n".join(lines) + "\n"
+    base = conf_text if (not conf_text or conf_text.endswith("\n")) else conf_text + "\n"
+    gap = "\n" if base.strip() else ""
+    return f"{base}{gap}[user]\n{entry}\n"
+
+
+def valid_username(name: str) -> bool:
+    """用户名是否可安全写入 wsl.conf 的 [user] 段。"""
+    return bool(USERNAME_PATTERN.fullmatch(name))
+
+
+def tar_floor_gb(used_gb: float, user_min_gb: float) -> float:
+    """导出 tar 的合理下限（GB）。
+
+    wsl --export 产出未压缩 tar，体积应接近实际用量；固定阈值会误拒体积正常的小发行版，
+    因此默认按实际用量的一半判断，用户可用 ``--min-tar-gb`` 再抬高下限。
+    """
+    return max(user_min_gb, round(used_gb * 0.5, 2), 0.05)
 
 
 def normalize_base_path(base_path: str) -> str:
@@ -82,6 +142,69 @@ def normalize_base_path(base_path: str) -> str:
 def estimate_required_gb(used_kb: int, factor: float = SPACE_FACTOR) -> float:
     """按发行版实际用量估算每卷所需可用空间（GB）。"""
     return round(used_kb / (1024 * 1024) * factor, 1)
+
+
+def volume_of(target: Path) -> tuple[str, Path] | None:
+    """返回 (卷标识, 该卷上已存在的路径)。
+
+    目标目录尚不存在时（换盘迁移到新目录）回溯到最近的已存在祖先，这样空间
+    预检不会因目录缺失直接抛 FileNotFoundError。
+    """
+    probe = target
+    while not probe.exists():
+        parent = probe.parent
+        if parent == probe:
+            return None
+        probe = parent
+    return (probe.anchor or str(probe)), probe
+
+
+def space_requirements(backup_root: Path, import_target: Path, need_gb: float,
+                       freed_volume: str | None = None) -> dict[str, float]:
+    """按卷算出各阶段的峰值空间需求。
+
+    时序是 export → unregister → import：
+    - 备份卷在 export 时必须容纳 tar（旧 vhdx 还在原卷）；
+    - 导入卷在 import 时必须容纳新 vhdx。
+
+    导入卷与原发行版同卷时（常见默认路径），unregister 已先删掉旧 vhdx，其腾出的
+    空间 ≥ 实际用量，新 vhdx 直接复用，不必再预留。少了这条例外，默认路径会被抬高
+    到 2 倍需求而误挡本可成功的流程；反之，备份与导入同卷但都不是原卷时（迁移场景）
+    两份产物会同时存在，必须合并计需，否则会低估一半空间而放行必然失败的导入。
+    """
+    located_backup = volume_of(backup_root)
+    located_import = volume_of(import_target)
+    if located_backup is None or located_import is None:
+        raise OSError("无法定位备份目录或导入目录所在卷")
+    backup_key = located_backup[0]
+    import_key = located_import[0]
+    requirements: dict[str, float] = {}
+    requirements[backup_key] = requirements.get(backup_key, 0.0) + need_gb
+    requirements[import_key] = requirements.get(import_key, 0.0) + need_gb
+    if freed_volume == import_key:
+        requirements[import_key] -= need_gb
+    return {key: round(value, 1) for key, value in requirements.items()}
+
+
+def quote_windows_arg(value: str) -> str:
+    """按 Windows 命令行习惯给参数加引号，使含空格的路径保持单个参数。"""
+    if value and not any(character in value for character in ' \t"'):
+        return value
+    return '"' + value.replace('"', '""') + '"'
+
+
+def recovery_command(distro: str, import_path: str, backup_tar: str) -> str:
+    """生成可直接复制执行的恢复命令，路径含空格时也不会被拆开。"""
+    parts = [
+        "wsl",
+        "--import",
+        quote_windows_arg(distro),
+        quote_windows_arg(import_path),
+        quote_windows_arg(backup_tar),
+        "--version",
+        "2",
+    ]
+    return " ".join(parts)
 
 
 def run_wsl(args: list[str], capture: bool = False) -> tuple[int, list[str]]:
@@ -133,11 +256,42 @@ def used_kb_of_root(distro: str) -> int | None:
     return numbers[0] if numbers else None
 
 
-def read_wsl_conf(distro: str) -> str:
-    """读取发行版内的 /etc/wsl.conf 文本；读取失败返回空串。"""
-    code, lines = run_wsl(["-d", distro, "-u", "root", "--", "cat", "/etc/wsl.conf"],
-                          capture=True)
-    return "\n".join(lines) if code == 0 else ""
+# 一次调用同时回答"文件在不在"和"内容是什么"，避免把 wsl 自身故障误判成文件缺失。
+CONF_PROBE_SCRIPT = (
+    "if [ -f /etc/wsl.conf ]; then printf '%s\\n' __PRESENT__; cat /etc/wsl.conf; "
+    "else printf '%s\\n' __ABSENT__; fi"
+)
+
+
+def read_wsl_conf(distro: str) -> str | None:
+    """按原样读取发行版内 /etc/wsl.conf 文本。
+
+    返回空串表示文件确实不存在（或存在但为空）；返回 None 表示读取失败。
+    调用方必须区分两者，否则一次读失败会被当成"无配置"，随后重复追加 [user] 段。
+    """
+    proc = subprocess.run(
+        ["wsl", "-d", distro, "-u", "root", "--", "bash", "-c", CONF_PROBE_SCRIPT],
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        return None
+    head, _, rest = decode_wsl_text(proc.stdout).partition("\n")
+    if head.strip() == "__ABSENT__":
+        return ""
+    if head.strip() == "__PRESENT__":
+        return rest
+    return None
+
+
+def write_wsl_conf(distro: str, content: str) -> None:
+    """以 root 身份整段写回 /etc/wsl.conf（tee 保留原文件权限）。"""
+    proc = subprocess.run(
+        ["wsl", "-d", distro, "-u", "root", "--", "tee", "/etc/wsl.conf"],
+        input=content.encode("utf-8"),
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        fail("写入 /etc/wsl.conf 失败")
 
 
 def run_bash(distro: str, script: str) -> None:
@@ -151,8 +305,8 @@ def ensure_default_user(distro: str, conf_text: str, default_user: str | None) -
     """确保导入后的默认用户。
 
     tar 内含 /etc，导入后的 wsl.conf 即导出时那份，通常自动生效；仅当其中没有
-    default= 行且显式给了用户名时才**追加** [user] 段（追加而非覆盖，避免丢掉
-    boot/automount 等其他段）。
+    default= 行且显式给了用户名时才**补写**该键（已有 [user] 段则插入该段，没有
+    则追加新段，都不覆盖 boot/automount 等其他内容）。
     """
     if parse_default_user(conf_text):
         print("wsl.conf 已含默认用户设置，无需修改")
@@ -161,8 +315,20 @@ def ensure_default_user(distro: str, conf_text: str, default_user: str | None) -
         print("[警告] wsl.conf 无 default= 行且未传 --default-user：导入后默认进入 root；"
               "可在 /etc/wsl.conf 补 [user] 段后 wsl --shutdown")
         return
-    run_bash(distro, f"printf '\\n[user]\\ndefault={default_user}\\n' >> /etc/wsl.conf")
-    print(f"已追加 [user] default={default_user}")
+    write_wsl_conf(distro, append_default_user(conf_text, default_user))
+    print(f"已补写 [user] default={default_user}")
+
+
+def prepare_import_dir(import_path: str) -> Path:
+    """确保导入目录存在；wsl --import 需要可写入的目标目录。"""
+    directory = Path(import_path)
+    if directory.exists():
+        return directory
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        fail(f"无法创建导入目录 {directory}：{exc}")
+    return directory
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -177,54 +343,97 @@ def main(argv: list[str] | None = None) -> None:
                         help="导入回的目录（默认从注册表读原 BasePath）")
     parser.add_argument("--default-user", default="",
                         help="导入后的默认用户（默认解析 wsl.conf）")
-    parser.add_argument("--min-tar-gb", type=float, default=5.0,
-                        help="导出 tar 的合理下限（GB）")
+    parser.add_argument("--min-tar-gb", type=float, default=0.0,
+                        help="导出 tar 的绝对下限（GB）；默认按实际用量的一半自动判断")
     args = parser.parse_args(argv)
 
     distro = args.distro
     if distro.startswith("docker-desktop"):
         fail("拒绝操作 docker-desktop 发行版（由 Docker Desktop 自行管理）")
+    if args.default_user and not valid_username(args.default_user):
+        fail(f"--default-user {args.default_user!r} 不是合法用户名"
+             "（仅字母、数字、_ . -，且不以数字开头）")
 
     print("=== 前置检查 ===")
     names = list_distros()
     if distro not in names:
         fail(f"发行版 {distro} 不存在。已安装：{', '.join(names) or '（无）'}")
 
-    import_path = args.import_path or detect_import_path(distro) or ""
+    original_path = detect_import_path(distro)
+    import_path = args.import_path or original_path or ""
     if not import_path:
         fail(f"无法从注册表检测 {distro} 的原始目录，请用 --import-path 显式指定")
     print(f"导入路径: {import_path}")
 
-    backup_dir = args.backup_dir or f"{Path(import_path).anchor}\\wsl-backup"
+    backup_dir = args.backup_dir or str(Path(Path(import_path).anchor) / "wsl-backup")
     backup_root = Path(backup_dir)
-    backup_root.mkdir(parents=True, exist_ok=True)
+    try:
+        backup_root.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        fail(f"无法创建备份目录 {backup_root}：{exc}")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     backup_tar = backup_root / f"{distro}-backup-{stamp}.tar"
     wsl_conf_backup = backup_root / f"{distro}-wsl.conf-{stamp}.txt"
 
     used_kb = used_kb_of_root(distro)
-    if not used_kb:
+    if used_kb is None:
         fail("无法读取发行版根分区用量")
     need_gb = estimate_required_gb(used_kb)
     used_gb = round(used_kb / (1024 * 1024), 1)
-    print(f"发行版根分区已用: {used_gb} GB；每卷需可用 >= {need_gb} GB（tar 与新 vhdx 的峰值）")
-    for target in (backup_root, Path(import_path)):
-        free_gb = round(disk_usage(target).free / (1024**3), 1)
-        print(f"{target.anchor} 可用 {free_gb} GB")
-        if free_gb < need_gb:
-            fail(f"{target.anchor} 可用不足 {need_gb} GB，终止")
+    floor_gb = tar_floor_gb(used_gb, args.min_tar_gb)
+    print(f"发行版根分区已用: {used_gb} GB；每个产物需可用 >= {need_gb} GB")
+    freed = None
+    if original_path:
+        located = volume_of(Path(original_path))
+        freed = located[0] if located else None
+    try:
+        requirements = space_requirements(backup_root, Path(import_path), need_gb,
+                                          freed_volume=freed)
+    except OSError as exc:
+        fail(str(exc))
+    for volume, required_gb in requirements.items():
+        if required_gb <= 0:
+            continue  # 导入卷与原卷同卷时由注销腾出的空间覆盖，无需提示
+        try:
+            free_gb = round(disk_usage(volume).free / (1024**3), 1)
+        except OSError as exc:
+            fail(f"无法读取 {volume} 的可用空间：{exc}")
+        print(f"{volume} 可用 {free_gb} GB；需 >= {round(required_gb, 1)} GB")
+        if free_gb < required_gb:
+            fail(f"{volume} 可用不足 {round(required_gb, 1)} GB，终止")
+
+    prepare_import_dir(import_path)
 
     print("=== 备份 /etc/wsl.conf ===")
     conf_text = read_wsl_conf(distro)
-    wsl_conf_backup.write_text(conf_text, encoding="utf-8")
-    print(f"已备份 -> {wsl_conf_backup}")
+    if conf_text is None:
+        fail("读取 /etc/wsl.conf 失败，无法确认默认用户配置，终止")
+    conf_backup_written = False
+    if conf_text:
+        try:
+            wsl_conf_backup.write_text(conf_text, encoding="utf-8")
+        except OSError as exc:
+            fail(f"写入 wsl.conf 备份失败 {wsl_conf_backup}：{exc}")
+        conf_backup_written = True
+        print(f"已备份 -> {wsl_conf_backup}")
+    else:
+        print("wsl.conf 不存在或为空，跳过备份（导入后如需默认用户会新建 [user] 段）")
 
-    default_user = args.default_user or parse_default_user(conf_text) or ""
-    if default_user:
-        print(f"导入后将恢复默认用户: {default_user}")
+    configured_user = parse_default_user(conf_text)
+    if configured_user:
+        if args.default_user and args.default_user != configured_user:
+            print(f"[提示] wsl.conf 已配置 default={configured_user}，将保留该用户；"
+                  f"--default-user {args.default_user} 仅在缺失时生效")
+        print(f"导入后将保留默认用户: {configured_user}")
+    elif args.default_user:
+        print(f"导入后将补写默认用户: {args.default_user}")
     else:
         print("[警告] wsl.conf 未声明默认用户且未传 --default-user：导入后默认进入 root。"
-              "建议 Ctrl+C 停止，确认用户名后加 --default-user 重跑。")
+              f"{CANCEL_WINDOW_SECONDS} 秒内可 Ctrl+C 中止，确认用户名后加 --default-user 重跑。")
+        try:
+            time.sleep(CANCEL_WINDOW_SECONDS)
+        except KeyboardInterrupt:
+            fail("已按用户要求停止，尚未做任何破坏性操作")
 
     print("=== Step 1: 清理 WSL 内部缓存（按存在性判断，缺失自动跳过） ===")
     run_bash(distro, CLEAN_SCRIPT)
@@ -242,35 +451,40 @@ def main(argv: list[str] | None = None) -> None:
     print(f"=== Step 3: 导出发行版到 {backup_tar} ===")
     code, _ = run_wsl(["--export", distro, str(backup_tar)])
     if code != 0 or not backup_tar.is_file():
-        fail("导出失败：tar 不存在，未做任何破坏性操作")
+        fail("导出失败：tar 不存在，尚未注销发行版（清理已删除的缓存与旧日志不可恢复）")
     tar_gb = round(backup_tar.stat().st_size / (1024**3), 2)
     print(f"导出完成: {tar_gb} GB")
-    if tar_gb < args.min_tar_gb:
-        fail(f"tar {tar_gb} GB 小于下限 {args.min_tar_gb} GB，明显异常，终止（保留 tar 供排查）")
+    if tar_gb < floor_gb:
+        fail(f"tar {tar_gb} GB 小于下限 {floor_gb} GB（实际用量 {used_gb} GB），"
+             "明显异常，终止（保留 tar 供排查）")
 
     print(f"=== Step 4: 注销原发行版 {distro}（破坏性；tar 已通过校验） ===")
     code, _ = run_wsl(["--unregister", distro])
     if code != 0:
-        fail("注销失败", f"保留 tar：{backup_tar}")
+        fail("注销失败", f"保留 tar：{quote_windows_arg(str(backup_tar))}")
 
     print(f"=== Step 5: 重新导入到 {import_path} ===")
     code, _ = run_wsl(["--import", distro, import_path, str(backup_tar), "--version", "2"])
     if code != 0:
-        fail("导入失败！", f"恢复命令：wsl --import {distro} {import_path} {backup_tar} --version 2")
+        fail("导入失败！", f"恢复命令：{recovery_command(distro, import_path, str(backup_tar))}")
 
     print("=== Step 6: 核对 wsl.conf 与默认用户 ===")
-    ensure_default_user(distro, read_wsl_conf(distro), default_user or None)
+    actual_conf = read_wsl_conf(distro)
+    if actual_conf is None:
+        print("[警告] 导入后读取 /etc/wsl.conf 失败，跳过默认用户补写；请手动核对 [user] 段")
+    else:
+        ensure_default_user(distro, actual_conf, args.default_user or None)
     run_wsl(["--shutdown"])
 
     print("=== 完成 ===")
-    expected = default_user or "root（未配置默认用户）"
+    expected = configured_user or args.default_user or "root（未配置默认用户）"
     print(f"备份 tar      : {backup_tar} ({tar_gb} GB)")
-    print(f"wsl.conf 备份 : {wsl_conf_backup}")
+    print(f"wsl.conf 备份 : {wsl_conf_backup if conf_backup_written else '（无 wsl.conf，未生成）'}")
     print(f"导入路径      : {import_path}")
     print()
     print("请手动验证：")
-    print(f"  1. wsl -d {distro} -- whoami    （应为 {expected}）")
-    print(f"  2. wsl -d {distro} -- df -h /")
+    print(f"  1. wsl -d {quote_windows_arg(distro)} -- whoami    （应为 {expected}）")
+    print(f"  2. wsl -d {quote_windows_arg(distro)} -- df -h /")
     print("  3. 确认项目数据完好后，再删除 tar 释放空间")
 
 

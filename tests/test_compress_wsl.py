@@ -2,6 +2,7 @@
 """Exercise the pure helpers of compress-wsl's script without touching WSL."""
 
 import importlib.util
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -38,9 +39,14 @@ class DecodeWslOutputTest(unittest.TestCase):
     def test_empty_output_yields_no_lines(self):
         self.assertEqual(self.module.decode_wsl_output(b""), [])
 
+    def test_text_decoder_preserves_blank_lines_for_backup(self):
+        # 备份 /etc/wsl.conf 必须原样保留空行与缩进，不能走去空行的行解析。
+        raw = "[boot]\n\nsystemd=true\n".encode("utf-16le")
+        self.assertEqual(self.module.decode_wsl_text(raw), "[boot]\n\nsystemd=true\n")
+
 
 class ParseDefaultUserTest(unittest.TestCase):
-    """default= 只认非注释行的行首；空配置必须返回 None。"""
+    """default= 只认 [user] 段内的键；注释段与其他段不能冒充。"""
 
     def setUp(self):
         self.module = load_compress_wsl()
@@ -56,6 +62,73 @@ class ParseDefaultUserTest(unittest.TestCase):
     def test_empty_conf_has_no_default_user(self):
         self.assertIsNone(self.module.parse_default_user(""))
         self.assertIsNone(self.module.parse_default_user("[user]\n"))
+
+    def test_default_in_other_section_is_not_the_login_user(self):
+        conf = "[boot]\ndefault=ghost\n[user]\n"
+        self.assertIsNone(self.module.parse_default_user(conf))
+
+    def test_hyphenated_username_is_read(self):
+        self.assertEqual(self.module.parse_default_user("[user]\ndefault=jane-doe\n"), "jane-doe")
+
+    def test_inline_comment_is_not_part_of_the_username(self):
+        self.assertEqual(self.module.parse_default_user("[user]\ndefault=alex  # login\n"), "alex")
+
+
+class AppendDefaultUserTest(unittest.TestCase):
+    """补写只增加 default 键，绝不产生重复的 [user] 段或丢其他段。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_appends_new_section_when_missing(self):
+        text = self.module.append_default_user("[boot]\nsystemd=true\n", "alex")
+        self.assertIn("[user]\ndefault=alex", text)
+        self.assertTrue(text.startswith("[boot]\nsystemd=true\n"))
+        self.assertEqual(text.count("[user]"), 1)
+
+    def test_inserts_into_existing_user_section_without_duplicating_it(self):
+        text = self.module.append_default_user("[user]\n\n[boot]\nsystemd=true\n", "alex")
+        self.assertEqual(text.count("[user]"), 1)
+        self.assertIn("default=alex", text)
+        self.assertIn("[boot]\nsystemd=true", text)
+
+    def test_handles_conf_without_trailing_newline(self):
+        text = self.module.append_default_user("[boot]\nsystemd=true", "alex")
+        self.assertIn("[user]\ndefault=alex", text)
+
+    def test_empty_conf_gets_a_section(self):
+        self.assertEqual(self.module.append_default_user("", "alex"), "[user]\ndefault=alex\n")
+
+
+class ValidUsernameTest(unittest.TestCase):
+    """默认用户要写进 wsl.conf，必须挡住能注入额外配置行的字符。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_accepts_plain_usernames(self):
+        for name in ("alex", "jane-doe", "user_1", "_svc"):
+            self.assertTrue(self.module.valid_username(name), name)
+
+    def test_rejects_injection_and_newlines(self):
+        for name in ("", "alex\n[network]", "alex\n", "a b", "1alex", "alex]", "root;"):
+            self.assertFalse(self.module.valid_username(name), repr(name))
+
+
+class TarFloorTest(unittest.TestCase):
+    """tar 下限默认随实际用量缩放，固定阈值会误拒小发行版。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_floor_scales_with_used_size(self):
+        self.assertEqual(self.module.tar_floor_gb(40.0, 0.0), 20.0)
+
+    def test_user_floor_wins_when_higher(self):
+        self.assertEqual(self.module.tar_floor_gb(2.0, 5.0), 5.0)
+
+    def test_tiny_distro_still_has_a_guard(self):
+        self.assertEqual(self.module.tar_floor_gb(0.0, 0.0), 0.05)
 
 
 class NormalizeBasePathTest(unittest.TestCase):
@@ -91,38 +164,95 @@ class EstimateRequiredGbTest(unittest.TestCase):
         self.assertEqual(self.module.estimate_required_gb(1024 * 1024, factor=2.0), 2.0)
 
 
-class EnsureDefaultUserTest(unittest.TestCase):
-    """已有 default= 时不动 wsl.conf；缺失且给了用户名才追加该段。"""
+class SpaceRequirementsTest(unittest.TestCase):
+    """备份与导入同卷时的空间需求按 export → unregister → import 时序核算。"""
 
     def setUp(self):
         self.module = load_compress_wsl()
-        self.appended: list[str] = []
-        self.original = self.module.run_bash
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def _volume(self, path):
+        return self.module.volume_of(path)[0]
+
+    def test_same_non_original_volume_requires_both_artifacts(self):
+        backup = self.root / "backup"
+        imported = self.root / "imported"
+        requirements = self.module.space_requirements(backup, imported, 52.0)
+        self.assertEqual(list(requirements.values()), [104.0])
+
+    def test_new_destination_backtracks_to_existing_ancestor(self):
+        # 导入目录尚不存在时不能抛 FileNotFoundError，应回溯到最近的已存在祖先。
+        requirements = self.module.space_requirements(
+            self.root / "backup", self.root / "not" / "yet" / "created", 52.0
+        )
+        self.assertEqual(len(requirements), 1)
+
+    def test_unregister_frees_the_original_volume(self):
+        # 默认路径：备份与导入都在原卷，注销会先删旧 vhdx，新 vhdx 复用其空间，
+        # 不应被抬高成 2 倍需求而误挡合法流程。
+        backup = self.root / "backup"
+        imported = self.root / "imported"
+        volume = self._volume(imported)
+        requirements = self.module.space_requirements(backup, imported, 52.0, freed_volume=volume)
+        self.assertEqual(list(requirements.values()), [52.0])
+
+
+class QuoteWindowsArgTest(unittest.TestCase):
+    """恢复命令里的路径含空格时必须保持单个参数。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_plain_value_is_left_alone(self):
+        self.assertEqual(self.module.quote_windows_arg(r"D:\WSL\Ubuntu"), r"D:\WSL\Ubuntu")
+
+    def test_value_with_space_is_quoted(self):
+        self.assertEqual(
+            self.module.quote_windows_arg(r"C:\Users\Jane Doe\WSL\Ubuntu"),
+            '"C:\\Users\\Jane Doe\\WSL\\Ubuntu"',
+        )
+
+    def test_recovery_command_quotes_every_path(self):
+        command = self.module.recovery_command(
+            "Ubuntu", r"C:\Users\Jane Doe\WSL\Ubuntu", r"E:\back up\Ubuntu.tar"
+        )
+        self.assertIn('"C:\\Users\\Jane Doe\\WSL\\Ubuntu"', command)
+        self.assertIn('"E:\\back up\\Ubuntu.tar"', command)
+        self.assertTrue(command.endswith("--version 2"))
+
+
+class EnsureDefaultUserTest(unittest.TestCase):
+    """已有 default= 时不动 wsl.conf；缺失且给了用户名才补写该键。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.written: list[str] = []
+        self.original = self.module.write_wsl_conf
 
     def tearDown(self):
-        self.module.run_bash = self.original
+        self.module.write_wsl_conf = self.original
 
-    def _capture(self, distro, script):
-        self.appended.append((distro, script))
+    def _capture(self, distro, content):
+        self.written.append(content)
 
     def test_existing_default_user_is_left_alone(self):
-        self.module.run_bash = self._capture
+        self.module.write_wsl_conf = self._capture
         self.module.ensure_default_user("Ubuntu", "[user]\ndefault=alex\n", None)
-        self.assertEqual(self.appended, [])
+        self.assertEqual(self.written, [])
 
-    def test_missing_default_appends_user_section(self):
-        self.module.run_bash = self._capture
+    def test_missing_default_writes_user_key(self):
+        self.module.write_wsl_conf = self._capture
         self.module.ensure_default_user("Ubuntu", "[boot]\nsystemd=true\n", "alex")
-        self.assertEqual(len(self.appended), 1)
-        distro, script = self.appended[0]
-        self.assertEqual(distro, "Ubuntu")
-        self.assertIn("default=alex", script)
-        self.assertIn(">>", script)  # 追加而非覆盖，保住 boot/automount 等段
+        self.assertEqual(len(self.written), 1)
+        self.assertIn("default=alex", self.written[0])
+        self.assertIn("[boot]\nsystemd=true", self.written[0])
 
     def test_missing_default_without_user_warns_only(self):
-        self.module.run_bash = self._capture
+        self.module.write_wsl_conf = self._capture
         self.module.ensure_default_user("Ubuntu", "", None)
-        self.assertEqual(self.appended, [])
+        self.assertEqual(self.written, [])
 
 
 class RejectDockerDesktopTest(unittest.TestCase):
@@ -130,19 +260,21 @@ class RejectDockerDesktopTest(unittest.TestCase):
 
     def setUp(self):
         self.module = load_compress_wsl()
+        self.original_platform = self.module.sys.platform
+
+    def tearDown(self):
+        self.module.sys.platform = self.original_platform
 
     def test_main_exits_on_docker_desktop(self):
+        # 伪装成 Windows，否则平台检查会先退出，测不到 docker-desktop 拒绝分支。
+        self.module.sys.platform = "win32"
         with self.assertRaises(SystemExit):
             self.module.main(["--distro", "docker-desktop"])
 
     def test_main_exits_off_windows(self):
-        original_platform = self.module.sys.platform
         self.module.sys.platform = "linux"
-        try:
-            with self.assertRaises(SystemExit):
-                self.module.main(["--distro", "Ubuntu"])
-        finally:
-            self.module.sys.platform = original_platform
+        with self.assertRaises(SystemExit):
+            self.module.main(["--distro", "Ubuntu"])
 
 
 if __name__ == "__main__":

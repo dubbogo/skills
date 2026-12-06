@@ -14,12 +14,12 @@ WSL2 的虚拟磁盘（`ext4.vhdx`）只增不减：发行版内删除文件后�
 
 - WSL 占用几十上百 GB，但发行版内 `df -h` 显示实际用量远小于 vhdx 体积
 - 用户提出"WSL 瘦身 / compact / 压缩 vhdx / 回收 WSL 空间"
-- 迁移发行版到另一个盘（导入路径换目标盘即可复用同一流程）
+- 迁移发行版到另一个盘：把 `--import-path` 指向目标盘的新目录即可复用同一流程；目标目录不必预先创建，脚本会在空间预检通过后自动创建（预检会回溯到最近的已存在目录所在卷核算空间）。
 
 ## 铁律（先读）
 
 1. **这是破坏性流程**：注销发行版后，数据只存在于导出的 tar 里。导出 tar 未通过校验前，绝不执行 `wsl --unregister`。
-2. **空间预检先于一切**：备份卷与导入卷各需 ≥ 发行版实际用量 × 1.3 的可用空间；不足时先清理空间再执行。
+2. **空间预检先于一切**：备份 tar 与新 vhdx 各需 ≥ 发行版实际用量 × 1.3 的可用空间。两者在同一卷且该卷不是原发行版所在卷时，该卷需同时容纳两份（合并计需）；若该卷就是原卷，注销会先腾出旧 vhdx，按一份计。不足时先清理空间再执行。
 3. **提醒用户关闭依赖 WSL 的程序**：Docker Desktop、VS Code Remote-WSL、正在运行的终端会话都要先退出，否则导出会失败或丢状态。
 4. **推荐在管理员终端运行**（脚本自身只依赖 `wsl.exe` 与标准库，Windows + Python 3.11+）；用户明确授权后才动手，执行中任何一步失败立即停止并报告，不做"再试一次"的反复修补。
 
@@ -34,7 +34,7 @@ WSL2 的虚拟磁盘（`ext4.vhdx`）只增不减：发行版内删除文件后�
 python assets\compress_wsl.py --distro Ubuntu
 ```
 
-可选参数见脚本 docstring：`--backup-dir`（tar 输出目录）、`--import-path`（默认从注册表读原 `BasePath`）、`--default-user`（默认解析 `/etc/wsl.conf`）、`--min-tar-gb`（tar 合理下限）。脚本完整行为见 [how-it-works.md](references/how-it-works.md)。
+可选参数见脚本 docstring：`--backup-dir`（tar 输出目录）、`--import-path`（默认从注册表读原 `BasePath`）、`--default-user`（仅当导入后的 `/etc/wsl.conf` 无 `default=` 行时才用于补写 `[user]` 段；已有 `default=` 时保留原值并忽略此参数，只在日志中提示）、`--min-tar-gb`（tar 绝对下限，默认按实际用量的一半自动判断）。脚本完整行为见 [how-it-works.md](references/how-it-works.md)。
 
 ### 手动路径：逐步执行
 
@@ -43,8 +43,9 @@ python assets\compress_wsl.py --distro Ubuntu
 ## 执行前核对
 
 - `wsl -l -q` 确认发行版名准确（不要猜）
-- 两个卷的空间满足铁律 2
+- 备份卷与导入卷的空间满足铁律 2（同卷且非原卷时合并计算）
 - 用户已知悉：过程中 WSL 全程不可用，耗时约等于一次完整导出 + 导入
+- 用户已知悉：Step 1 的清理会删除 `/var/log` 下的 `*.log` / `*.gz` 与 `/tmp` 旧文件，导出前即生效、不可恢复；需要保留的日志请先自行备份
 - 发行版名不是 `docker-desktop` / `docker-desktop-data`（由 Docker Desktop 自管，不适用本流程）
 
 ## 完成后验收
