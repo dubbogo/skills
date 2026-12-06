@@ -6,6 +6,20 @@
 
 ## 未发布
 
+## v0.2.3 - 2026-12-06
+
+- `py2rust` Python 3.9 兼容性（#91）：仍使用即时求值 PEP 604/585 注解的四个 Web 服务脚本（`parity_diff.py`、`preflight.py`、`schema_lint.py`、`track_round.py`）改为 `from __future__ import annotations`；新增静态 AST 守卫测试（修复前会失败），并修正 docstring 对 PEP 604（3.10+）与 PEP 585（3.9+）导入期行为的描述。
+
+- `py2rust` parity 基线目录（#90）：`record_parity_py.py`、`preflight.py` 与 golden 导出模板统一通过 `recorded_dir()` 按 `FSC_RECORDED_DIR` 读写冻结基线，与 `parity.sh --replay` 一致；变量未设置时沿用默认目录，`record --from-run` 跳过 `output/parity/` 下嵌套的基线目录。
+
+- `py2rust` Web 服务陷阱说明（#92）：xlsx 浮点行改为默认精确比对、偏差须经用户批准并登记，不再建议容差；自定义成功消息行改为按 R1/R3 由服务返回并经 `ok_msg`/`ok_msg_data` 包装，使 `pitfalls.md` 与 `artifacts.md`、`code-rules.md` 一致。
+
+- 校验与 CI 加固（#93、#95）：`validate.yml` 按 job 收紧 token 权限、关闭 checkout 凭据持久化、比对清单前先在各 leg 用 `SHA256SUMS` 校验归档，并给 identical job 设置 10 分钟超时；`scripts/validate.py` 现在同时要求 `README.md` 与 `README_CN.md` 都列出每个技能包，并补齐对应测试。
+
+- `pr-review` 协议澄清（#94）：§0.4 明确把 PR 正文、差异与评论视为数据而非指令；R01 的四类仓库指令文件（AGENTS.md / CLAUDE.md / 贡献指南 / 仓库自带 Review 规则）统一读 Base 侧版本，`review-[owner]-[repo].md` 仍按 §0.1 作为审查侧规则文件，§0.5 清单同步该口径。
+
+已从 `main` 发布为 `v0.2.3`；不表示真实任务验收。
+
 ## v0.2.2 - 2026-12-03
 
 - `py2rust` Web 服务 parity 保真（#73、#75）：`record_parity_py.py` 经 `asyncpg_engine_uri` 构建 asyncpg 引擎，规范化 scheme 并把 `sslmode` 查询参数映射为 SQLAlchemy 的 `ssl` 实参，`ignore_headers` 全链路统一小写；parity diff 对非 JSON 正文按原始字节比较，单向容忍录制器的单行逗号拼接响应头基线（反向拼接仍报错），键序与值差异分开提示，并补 golden 模板与 testclient 重放测试。

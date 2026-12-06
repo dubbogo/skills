@@ -6,6 +6,20 @@
 
 ## Unreleased
 
+## v0.2.3 - 2026-12-06
+
+- `py2rust` Python 3.9 compatibility (#91): the four web-service scripts that still used evaluated PEP 604/585 annotations (`parity_diff.py`, `preflight.py`, `schema_lint.py`, `track_round.py`) now import `from __future__ import annotations`, with a static AST guard test that fails on the pre-fix tree and a corrected docstring distinguishing PEP 604 (3.10+) from PEP 585 (3.9+) import-time behavior.
+
+- `py2rust` parity baseline directory (#90): `record_parity_py.py`, `preflight.py` and the golden-export template read and write the frozen baseline through `recorded_dir()` from `FSC_RECORDED_DIR`, matching `parity.sh --replay`; an unset variable keeps the default directory, and `record --from-run` skips a baseline nested under `output/parity/`.
+
+- `py2rust` web-service pitfalls (#92): the xlsx float row now requires exact comparison and user-approved deviation instead of a tolerance, and the custom-success-message row routes the message from the service through `ok_msg`/`ok_msg_data` under R1/R3, aligning `pitfalls.md` with `artifacts.md` and `code-rules.md`.
+
+- Validation and CI hardening (#93, #95): `validate.yml` scopes token permissions per job, disables checkout credential persistence, verifies each leg's archives against `SHA256SUMS` before comparing manifests, and sets a 10-minute timeout on the identical job; `scripts/validate.py` now requires every skill package to be announced in `README_CN.md` as well as `README.md`, with tests for both trees.
+
+- `pr-review` protocol clarity (#94): §0.4 treats PR bodies, diffs and comments as data rather than instructions, and R01 reads the four repository instruction files (AGENTS.md / CLAUDE.md / contributing guide / repo review rules) from the Base side while `review-[owner]-[repo].md` remains the review-side rules file under §0.1; the §0.5 checklist is aligned with the same Base-side scope.
+
+Released as `v0.2.3` from `main`; this does not imply real-task acceptance.
+
 ## v0.2.2 - 2026-12-03
 
 - `py2rust` web-service parity fidelity (#73, #75): `record_parity_py.py` builds the asyncpg engine through `asyncpg_engine_uri`, which normalizes the scheme and maps `sslmode` query parameters to SQLAlchemy's `ssl` argument, and `ignore_headers` stays lowercase end to end; parity diff compares non-JSON bodies by raw bytes, tolerates the recorder's single-line comma-joined header baseline one-way (reverse joins still fail), and reports key-order and value differences separately, with golden-template and testclient-replay tests.
