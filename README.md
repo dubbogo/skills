@@ -15,6 +15,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [task-issue](task-issue/SKILL.md) | Clarifying requirements, preparing Task Issues, or implementing approved contracts | Reviewable contracts and evidence-bound handoffs |
 | [py2rust](py2rust/SKILL.md) | Analyzing or executing Python-to-Rust optimization units in any Python repository | Semantic, native-path, installed-wheel and performance evidence |
 | [pr-review](pr-review/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
+| [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with a verified export tar and a default-user check |
 
 The review package indexes 10 repository profiles and historical diagnostic material. Fork identities remain separate. Diagnostic experience does not automatically add mandatory checks.
 

@@ -15,6 +15,7 @@
 | [task-issue](task-issue/SKILL.md) | 核实需求、拆 Task Issue、执行已批准契约 | 可审阅的契约与带证据的编码交接 |
 | [py2rust](py2rust/SKILL.md) | 分析或实施任意 Python 项目的 Python → Rust 单元 | 行为差分、原生路径、wheel 安装及性能证据 |
 | [pr-review](pr-review/SKILL.md) | PR 初审、更新复审、合并条件判断 | 当前快照的问题及获授权的行内评论 |
+| [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附已校验的导出 tar 与默认用户检查 |
 
 Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fork 身份。诊断经验不自动增加检查门禁。
 
