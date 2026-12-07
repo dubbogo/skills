@@ -1,6 +1,4 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-
-2026-12-07：`coding.md` 的并行执行者终止与文件接管规则参考维护者提供的上游编码工作流材料（Apache-2.0，提交 `17706987250137edb9762b38bbe742305020bb92`，Git blob `63b6d609cd981c0528e80a8e08c549db05f8e9eb`，原始字节 SHA-256 `61a17176ec728480a5511e1ccc07d5e325d5fdf0bc81dd7ccb4663f0e5b475af`）；来源仓库不随本仓库分发。
 <!-- Modified for the 2026-11-26 skill adaptation; this file records transformation scope. -->
 
 # 来源与导入边界
@@ -18,3 +16,7 @@
 ## 2026-12-01 追加
 
 启用前检查清单的验收矩阵覆盖项增加"重复提交与唯一性约束"和"触及授权面时的越权样本"，缺口识别自核对本地专家包 `veteran-software-engineer` 1.0.0 的测试用例七分类（该包 `plugin.json` 无 license，仅作缺口信号，未复制其文本）。越权样本在本包内自含核对口径：改 ID 访问他人资源的请求应被归属校验拒绝，普通角色请求管理接口应不可达；与 `pr-review` 质量矩阵的安全准入口径保持一致。
+
+## 2026-12-07 追加
+
+`coding.md` 的并行执行者终止与文件接管规则参考维护者提供的上游编码工作流材料（Apache-2.0，提交 `17706987250137edb9762b38bbe742305020bb92`，Git blob `63b6d609cd981c0528e80a8e08c549db05f8e9eb`，原始字节 SHA-256 `61a17176ec728480a5511e1ccc07d5e325d5fdf0bc81dd7ccb4663f0e5b475af`）；来源仓库不随本仓库分发。
