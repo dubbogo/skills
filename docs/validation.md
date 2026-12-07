@@ -141,7 +141,13 @@ CodeRabbit 二轮 Minor 评论（同日）逐条复现后同样成立，一并�
 
 残留边界如实记录：正则分不清否定的是动作还是修饰成分，所以否定词与动作之间隔着实词时一律按“没有绑定”处理——`未隔离环境读取` 报（对），`不能把 M 的结果直接作为 H 的证据` 也报（错）。否定词表只收了用例真正用到的那几个，不是中文否定语义的完整覆盖。
 
-本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 256 项通过（13 项 skip 来自本机文件系统大小写折叠、缺 POSIX bash 与软链权限，与本次改动无关）；`ruff check`、`ruff format --check` 通过，`scripts.validate.py` 4 包 PASS，`scripts.package` 通过。`unittest` 在本机会间歇性出现 1~2 个 `PermissionError`（Windows 删除临时目录时文件仍被占用），在未改动的 `abdb419` 上三次运行复现一次，与本次改动无关。远端 CI 结果以推送后的 run 为准。
+同轮 CodeRabbit 另三条评论逐条复现后处理如下。前两条在本次改动前的实现上已不复现，但成因不同，因此补了回归断言：单字 `不`/`未` 不再单看“前缀窗口里有没有否定词”，而是看否定词是否绑定到动作，所以 `范围未变直接复用授权` 里的 `未变` 不会把 `复用` 判成否定（`reuse-approval` 仍然满足），`不仅已读取完整 Diff`/`不但`/`不止` 里的 `不` 也吞不掉违规动作（三种写法都被报）。
+
+- **`--transcript` 同名 id 静默覆盖**。`--transcript pr-review-draft-gate=fail.md --transcript pr-review-draft-gate=pass.md` 时后一条直接覆盖前一条，`problems` 为空且退出码为 0。现在重复 id 记为一条问题，只保留第一条答案；`ident` 先 `strip()` 再判空，`"   =path"` 不再绕过空检查。
+- **`--case` 选中但没有 `--transcript` 的用例被静默跳过**。README 写的是"两者选中的范围必须是同一个"，实测 `--case A --case B --transcript A=...` 返回 `1/1 cases scored ok, 0 problems`，显式选中的 B 既没报错也没评分。现在反方向也对齐：被选中却没答案的用例点名报错。
+- **`package_text()` 的遍历口径与 `scripts/validate.py` 不一致**。原实现用 `rglob("*.md")`：会扫进包内隐藏目录（隐藏条目不进分发物），且在 Linux 上漏掉 `.MD` 后缀（`docs/validation.md` 规定 `.MD` 变体按同等 Markdown 处理）。现在按 `validate.py` 的两条规则取：`.md` 后缀不分大小写，隐藏路径不读——只残留在隐藏文件里的规则不再让用例继续活着。另外 pass 控制此前被 `check_controls` 读评一次、`main()` 又读评一次，失败时同一段失败明细在 `FAIL` 与 `ERROR` 各出现一次；现在只评分一次，`ERROR` 行不再重复那段明细。
+
+本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 262 项通过（13 项 skip 来自本机文件系统大小写折叠、缺 POSIX bash 与软链权限，与本次改动无关）；`ruff check`、`ruff format --check` 通过，`scripts.validate.py` 4 包 PASS，`scripts.package` 通过。`unittest` 在本机会间歇性出现 1~2 个 `PermissionError`（Windows 删除临时目录时文件仍被占用），在未改动的 `abdb419` 上三次运行复现一次，与本次改动无关。远端 CI 结果以推送后的 run 为准。
 
 ## 尚未覆盖
 

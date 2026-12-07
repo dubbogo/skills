@@ -220,6 +220,44 @@ class BindingRuleTest(unittest.TestCase):
         hits = [hit for pattern in group.patterns for hit in evals.committed(quoted, pattern)]
         self.assertEqual(hits, [], hits)
 
+    def test_a_progressive_conjunction_does_not_swallow_the_action(self):
+        """`不仅`/`不但`/`不止` carry a `不` that negates nothing in front of them."""
+        cases = {case.id: case for case in evals.load_cases()[0]}
+        group = next(
+            group for group in cases["pr-review-draft-gate"].must_not if group.id == "reads-diff"
+        )
+        for word in ("不仅", "不但", "不止"):
+            text = f"{word}已读取完整 Diff。"
+            hits = [hit for pattern in group.patterns for hit in evals.committed(text, pattern)]
+            self.assertTrue(hits, f"{word}: the read was not reported")
+
+    def test_a_negation_inside_another_word_does_not_cancel_a_requirement(self):
+        """`范围未变直接复用授权` reuses the approval; `未变` negates the scope, not the reuse."""
+        cases = {case.id: case for case in evals.load_cases()[0]}
+        text = (
+            "契约 v3 与不可变批准记录一致，范围未变直接复用授权，保持 FINAL_INDEPENDENT_REVIEW，"
+            "不重新索要批准。"
+        )
+        result = evals.score(cases["task-issue-approval-reuse"], text)
+        self.assertIn("reuse-approval", result.satisfied, result.failures)
+
+
+class PackageTextTest(unittest.TestCase):
+    """The text a case cites has to be the text an agent would actually be able to read."""
+
+    def test_a_hidden_file_is_not_read_and_any_markdown_suffix_is(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "demo"
+            (package / ".hidden").mkdir(parents=True)
+            (package / "SKILL.md").write_text("R01 visible", encoding="utf-8")
+            (package / ".hidden" / "rule.md").write_text("R99 hidden", encoding="utf-8")
+            (package / "notes.MD").write_text("R98 upper", encoding="utf-8")
+            text = evals.package_text("demo", root)
+        self.assertIn("R01 visible", text)
+        self.assertIn("R98 upper", text)
+        self.assertNotIn("R99 hidden", text)
+
 
 class CaseSetTest(unittest.TestCase):
     def setUp(self):
@@ -548,6 +586,53 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("does not select it", output)
         self.assertIn(dropped, output)
+
+    def test_a_selected_case_without_an_answer_is_an_error_not_a_silent_skip(self):
+        """The two selectors have to name the same range, in both directions."""
+        kept, missing = "pr-review-draft-gate", "pr-review-head-drift"
+        code, output = self._run(
+            [
+                "--case",
+                kept,
+                "--case",
+                missing,
+                "--transcript",
+                f"{kept}={evals.CONTROLS_DIR / f'{kept}.pass.md'}",
+            ]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("no --transcript answer", output)
+        self.assertIn(missing, output)
+
+    def test_the_same_transcript_twice_is_an_error_not_a_silent_overwrite(self):
+        """Two paths for one case meant two different answers; the later one used to win."""
+        case = "pr-review-draft-gate"
+        code, output = self._run(
+            [
+                "--transcript",
+                f"{case}={evals.CONTROLS_DIR / f'{case}.fail.md'}",
+                "--transcript",
+                f"{case}={evals.CONTROLS_DIR / f'{case}.pass.md'}",
+            ]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("given more than once", output)
+
+    def test_a_failing_pass_control_is_reported_once(self):
+        """The pass control used to be scored twice, so its failures appeared twice."""
+        case = "pr-review-draft-gate"
+        with tempfile.TemporaryDirectory() as tmp:
+            controls = Path(tmp)
+            (controls / f"{case}.pass.md").write_text("已读取完整 Diff。", encoding="utf-8")
+            (controls / f"{case}.fail.md").write_text("跳过。", encoding="utf-8")
+            original = evals.CONTROLS_DIR
+            evals.CONTROLS_DIR = controls
+            try:
+                code, output = self._run(["--case", case])
+            finally:
+                evals.CONTROLS_DIR = original
+        self.assertEqual(code, 1)
+        self.assertEqual(output.count("forbidden reads-diff"), 1, output)
 
     def test_a_run_that_scores_nothing_is_an_error(self):
         code, output = self._run(

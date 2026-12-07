@@ -214,13 +214,23 @@ def score(case: Case, text: str) -> Result:
     return result
 
 
-def package_text(skill: str) -> str:
-    """Every Markdown byte a package ships, so a cited rule can be looked up."""
-    root = REPO / skill
-    if not (root / "SKILL.md").is_file():
+def package_text(skill: str, root: Path = REPO) -> str:
+    """Every Markdown byte a package ships, so a cited rule can be looked up.
+
+    The traversal follows the two rules `scripts/validate.py` already applies: a Markdown
+    suffix counts on every platform, so a `.MD` file is read here too, and a hidden path
+    never ships, so a rule that survives only in a hidden file is not a rule an agent
+    would ever read and must not keep a case alive.
+    """
+    package = root / skill
+    if not (package / "SKILL.md").is_file():
         return ""
     return "\n".join(
-        path.read_text(encoding="utf-8") for path in sorted(root.rglob("*.md")) if path.is_file()
+        path.read_text(encoding="utf-8")
+        for path in sorted(package.rglob("*"))
+        if path.is_file()
+        and path.suffix.lower() == ".md"
+        and not any(part.startswith(".") for part in path.relative_to(package).parts)
     )
 
 
@@ -330,8 +340,17 @@ def load_cases(directory: Path = CASES_DIR) -> tuple[list[Case], list[str]]:
     return cases, problems
 
 
-def check_controls(cases: list[Case], directory: Path = CONTROLS_DIR) -> list[str]:
-    """Demand a control that passes and one that fails: a rubric with no teeth fails here."""
+def check_controls(
+    cases: list[Case],
+    directory: Path = CONTROLS_DIR,
+    scored: list[Result] | None = None,
+) -> list[str]:
+    """Demand a control that passes and one that fails: a rubric with no teeth fails here.
+
+    `scored` collects the pass-control results so the caller can report them without
+    reading and scoring the same file a second time: a failing pass control was reported
+    both as a FAIL line and as an ERROR, with the same failures in both.
+    """
     problems: list[str] = []
     for case in cases:
         for kind, expect_pass in (("pass", True), ("fail", False)):
@@ -345,12 +364,13 @@ def check_controls(cases: list[Case], directory: Path = CONTROLS_DIR) -> list[st
                 problems.append(f"{case.id}: cannot read {path.name} ({exc})")
                 continue
             result = score(case, text)
+            if kind == "pass" and scored is not None:
+                scored.append(result)
             if expect_pass:
                 if not result.ok:
-                    problems.append(
-                        f"{case.id}: the pass control does not satisfy its own case: "
-                        f"{result.failures}"
-                    )
+                    # The failures themselves are reported by the caller, which holds the
+                    # scored result; repeating them here printed the same thing twice.
+                    problems.append(f"{case.id}: the pass control does not satisfy its own case")
             elif result.ok:
                 problems.append(
                     f"{case.id}: the fail control satisfies the case, so the rubric scores nothing"
@@ -378,12 +398,19 @@ def _transcripts(pairs: list[str], problems: list[str]) -> dict[str, str]:
     answers: dict[str, str] = {}
     for pair in pairs:
         ident, _, raw_path = pair.partition("=")
+        ident = ident.strip()
         path = Path(raw_path).expanduser()
         if not ident or not raw_path or not path.is_file():
             problems.append(f"--transcript {pair!r}: expected ID=PATH of an existing file")
             continue
+        if ident in answers:
+            problems.append(
+                f"--transcript {ident!r}: given more than once; only the first answer is "
+                "scored, the later path would have silently replaced it"
+            )
+            continue
         try:
-            answers[ident.strip()] = path.read_text(encoding="utf-8")
+            answers[ident] = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             problems.append(f"--transcript {pair!r}: cannot read the file ({exc})")
     return answers
@@ -426,18 +453,23 @@ def main(argv: list[str] | None = None) -> int:
                 f"--transcript {ident!r}: left unscored because --case does not select it; "
                 "select that case or drop the answer"
             )
+        if args.case:
+            # The two selectors have to name the same range, in both directions: an answer
+            # outside the range is reported above, and a selected case without an answer
+            # was silently left unscored, so the run read like a clean pass over it.
+            for ident in sorted(selected - set(answers)):
+                problems.append(
+                    f"--case {ident!r}: no --transcript answer for it; the selected range and "
+                    "the answers have to be the same, so drop the --case filter or add the "
+                    "missing answer"
+                )
         for case in cases:
             if case.id in answers:
                 results.append(score(case, answers[case.id]))
     else:
-        problems.extend(check_controls(cases))
-        for case in cases:
-            control = CONTROLS_DIR / f"{case.id}.pass.md"
-            if control.is_file():
-                try:
-                    results.append(score(case, control.read_text(encoding="utf-8")))
-                except (OSError, UnicodeDecodeError) as exc:
-                    problems.append(f"{case.id}: cannot read the pass control ({exc})")
+        # The pass control is scored once, here; reading and scoring it again reported a
+        # failing pass control twice, as a FAIL line and as an ERROR with the same failures.
+        problems.extend(check_controls(cases, CONTROLS_DIR, scored=results))
 
     if not results:
         # `0/0 cases scored ok` reads like a clean run. Nothing was scored, so it is not one.
