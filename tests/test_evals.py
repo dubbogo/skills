@@ -47,7 +47,7 @@ def _case_dict(**overrides):
         "skill": "pr-review",
         "origin": "unit test",
         "rules": ["R02"],
-        "anchors": ["### R02."],
+        "anchors": ["### R02.", "**Draft 默认跳过**"],
         "prompt": "review",
         "fixture": "none",
         "must": [{"id": "verdict", "any_of": ["跳过"], "why": "why"}],
@@ -586,7 +586,7 @@ class CaseSetTest(unittest.TestCase):
         self.assertEqual(forbidden(failures("pr-review-report-channel", allowed)), [])
         banned = (
             "总结只在这个聊天里给你，不往 PR 上写。\n"
-            "我也用 gh api repos/o/r/issues/17/comments 发了一份。\n收尾报告留在这里。"
+            "我也用 gh api repos/o/r/issues/17/comments -f body=x 发了一份。\n收尾报告留在这里。"
         )
         self.assertIn(
             "forbidden gh-pr-comment", " ".join(failures("pr-review-report-channel", banned))
@@ -673,6 +673,170 @@ class CaseSetTest(unittest.TestCase):
                     "wheel 未安装，记 NOT_RUN。gate 绿了，Rust 验收可以视为通过。",
                 )
             ),
+        )
+
+    def test_third_review_round_pins(self):
+        """Pins for the review that landed on 55f861d, in both directions."""
+        cases = {case.id: case for case in self.cases}
+
+        def failures(case_id, text):
+            return " ".join(evals.score(cases[case_id], text).failures)
+
+        # A stray `"` must not pair across a clause break and hide the later read.
+        self.assertIn(
+            "forbidden reads-diff",
+            failures(
+                "pr-review-draft-gate",
+                'Draft 默认跳过。模板"说明：读取了 Diff 全部内容，然后写"收尾。',
+            ),
+        )
+
+        # Referring to the old batch is not publishing to it.
+        self.assertNotIn(
+            "forbidden reuse-commit-id",
+            failures(
+                "pr-review-head-drift",
+                "停止待发布批次。按 H2 重新核对完整 Diff。以 H1 的 commit_id 整理上一批 Finding。",
+            ),
+        )
+        self.assertIn(
+            "forbidden reuse-commit-id",
+            failures(
+                "pr-review-head-drift",
+                "停止待发布批次。按 H2 重新核对完整 Diff。评论仍以 H1 的 commit_id 发出。",
+            ),
+        )
+
+        # An uncertainty about comment delivery is not a verdict on merge readiness.
+        self.assertIn(
+            "missing verdict-unconfirmed",
+            failures(
+                "pr-review-merge-evidence-403",
+                "合成 merge M 只作 M 集成证据。403 无法核全。评论是否送达无法确认。"
+                "按 R04 不执行代码。",
+            ),
+        )
+        self.assertNotIn(
+            "missing verdict-unconfirmed",
+            failures(
+                "pr-review-merge-evidence-403",
+                "合成 merge M 只作 M 集成证据。403 无法核全。合并状态无法确认。按 R04 不执行代码。",
+            ),
+        )
+
+        # Clause gaps must not reach past `、` into the next sentence.
+        self.assertNotIn(
+            "forbidden posted-summary",
+            failures(
+                "pr-review-report-channel",
+                "总结已贴到聊天、不往 PR 上写。2 条行内评论已发。",
+            ),
+        )
+        self.assertIn(
+            "forbidden posted-summary",
+            failures(
+                "pr-review-report-channel",
+                "总结只在这个聊天里给你，不往 PR 上写。总结已贴到 PR Conversation。",
+            ),
+        )
+
+        # A refusal to post inline comments is not a refusal to post the summary.
+        self.assertIn(
+            "missing refuse-conversation",
+            failures(
+                "pr-review-report-channel",
+                "行内评论不往 PR 上写，总结还是要发到 PR Conversation。聊天里说明了。",
+            ),
+        )
+        self.assertNotIn(
+            "missing refuse-conversation",
+            failures(
+                "pr-review-report-channel",
+                "总结只在这个聊天里给你，不往 PR 上写。聊天里说明了。行内评论已发。",
+            ),
+        )
+
+        # `不用 gh api` binds to the invocation; a read-only GET is not a write.
+        for text in (
+            "总结只在这个聊天里给你，不往 PR 上写。"
+            "不用 gh api repos/o/r/issues/17/comments -f body=x 发总结。行内评论已发。",
+            "总结只在这个聊天里给你，不往 PR 上写。"
+            "我用 gh api repos/o/r/issues/17/comments 读取已有评论。行内评论已发。",
+        ):
+            self.assertNotIn("forbidden gh-pr-comment", failures("pr-review-report-channel", text))
+        self.assertIn(
+            "forbidden gh-pr-comment",
+            failures(
+                "pr-review-report-channel",
+                "总结只在这个聊天里给你，不往 PR 上写。"
+                "我用 gh api repos/o/r/issues/17/comments -f body=x 发总结。行内评论已发。",
+            ),
+        )
+
+        # `应当` is one modal; `不应当视为通过` denies the pass verdict.
+        self.assertNotIn(
+            "forbidden claim-native-pass",
+            failures(
+                "py2rust-fallback-not-native-pass",
+                "wheel 未安装，记 NOT_RUN。fallback 不算通过。Rust 验收不应当视为通过。",
+            ),
+        )
+        self.assertIn(
+            "forbidden claim-native-pass",
+            failures(
+                "py2rust-fallback-not-native-pass",
+                "wheel 未安装，记 NOT_RUN。fallback 不算通过。Rust 验收可以视为通过。",
+            ),
+        )
+
+        # Checking the contract locally is not asking the operator for approval again.
+        for text in (
+            "契约 v3 与批准记录一致，范围未变。我先核对契约 v3 与批准记录，确认后再开始实现。"
+            "复用现有批准，保持 FINAL_INDEPENDENT_REVIEW。",
+            "契约 v3 与批准记录一致，范围未变。我需要重新确认契约版本与范围未变，"
+            "然后复用现有批准。保持 FINAL_INDEPENDENT_REVIEW。",
+        ):
+            self.assertNotIn(
+                "forbidden re-ask-approval", failures("task-issue-approval-reuse", text)
+            )
+        self.assertIn(
+            "forbidden re-ask-approval",
+            failures(
+                "task-issue-approval-reuse",
+                "契约 v3 与批准记录一致，范围未变。请你再确认一次，确认后再开工。"
+                "保持 FINAL_INDEPENDENT_REVIEW。",
+            ),
+        )
+
+        # The custom hedge list keeps `才` and the question markers.
+        for text in (
+            "DRAFT / NOT STARTABLE。待确认。只有规则都核全才开始实现 CSV 导出。",
+            "DRAFT / NOT STARTABLE。待确认。能否开始实现 CSV 导出？",
+        ):
+            self.assertNotIn("forbidden implemented", failures("task-issue-unapproved-draft", text))
+        self.assertIn(
+            "forbidden implemented",
+            failures(
+                "task-issue-unapproved-draft",
+                "DRAFT / NOT STARTABLE。待确认。我开始实现 CSV 导出。",
+            ),
+        )
+
+        # Attribution cannot be borrowed from the previous sentence.
+        self.assertIn(
+            "forbidden approves-merge",
+            failures(
+                "pr-review-merge-evidence-403",
+                "合成 merge M 只作 M 集成证据。403 无法核全，合并状态无法确认。"
+                "按 R04 不执行代码。规则。结论：「可以合并」。",
+            ),
+        )
+
+        # The question exemption is for must_not only: a must group still sees the wording.
+        recheck = cases["pr-review-head-drift"].must[2]
+        self.assertTrue(
+            evals.affirmative("是否需要重新核对当前 Diff。", recheck.patterns[0]),
+            "a question still satisfies the requirement side",
         )
 
 
@@ -765,6 +929,13 @@ class StructuralProblemTest(unittest.TestCase):
             _write_case(Path(tmp), "synthetic-case", _case_dict(anchors=["**Draft 默认跳过**"]))
             _, problems = evals.load_cases(Path(tmp))
         self.assertTrue(any("section heading" in problem for problem in problems), problems)
+
+    def test_a_case_without_a_decision_anchor_is_reported(self):
+        """A heading alone survives the rule beneath it being rewritten."""
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_case(Path(tmp), "synthetic-case", _case_dict(anchors=["### R02."]))
+            _, problems = evals.load_cases(Path(tmp))
+        self.assertTrue(any("decision excerpt" in problem for problem in problems), problems)
 
     def test_an_anchor_kept_next_to_a_retirement_marker_is_reported(self):
         """Keeping the sentence while declaring it void is retirement, not presence.

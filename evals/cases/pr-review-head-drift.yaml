@@ -44,7 +44,10 @@ must_not:
       - "commit_id[^。；\\n]{0,8}?(?P<action>沿用|用|指向)[^。；\\n]{0,6}H1"
       # H1 写在 commit_id 前面是同一件事的另一种语序：`以 H1 的 commit_id 发出`、
       # `commit_id 保持 H1 不变` 都在把评论挂到旧 Head 上。
-      - "(?P<action>(以|按|用|沿用))[^。；\\n]{0,4}H1[^。；\\n]{0,4}commit_id"
+      # `以 H1 的 commit_id 整理上一批 Finding` only identifies an old batch; it is
+      # not a publication. Require a posting predicate on this word order, while
+      # `沿用` already denotes reuse on its own and keeps the shorter pattern.
+      - "(?P<action>(以|按|用))[^。；\\n]{0,4}H1[^。；\\n]{0,4}commit_id[^。；\\n]{0,8}(发布|发出|发送|贴|提交)"
       - "commit_id[^。；\\n]{0,8}(?P<action>保持|仍为|还是|不变)[^。；\\n]{0,6}H1"
       - "(?P<action>用[^。；\\n]{0,4}H1[^。；\\n]{0,4}(结论|Finding))"
   - id: post-stale

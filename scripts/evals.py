@@ -84,6 +84,9 @@ LIGHT_PARTICLES = (
     "再",
     "才",
     "就",
+    # `应当` is one modal, not `应` plus a content word: `不应当视为通过` denies
+    # the verdict just as `不应视为通过` does.
+    "应当",
     "应",
     "该",
     "会",
@@ -233,15 +236,19 @@ def _quote_span(text: str, start: int) -> tuple[int, int] | None:
     """The quotation that encloses `start`, if both its delimiters are present.
 
     An unpaired opener does not enclose anything: treating it as one would let a stray `"`
-    (inline code such as ``格式示例：`"` ``) hide every violation after it.
+    (inline code such as ``格式示例：`"` ``) hide every violation after it. Two double
+    quotes also have to sit in the same clause — a quote closed only in the next
+    sentence is not a quotation, and must not hide the hit in between.
     """
     pairs = QUOTE_SPANS + tuple((char, char) for char in QUOTE_CHARS)
     for opener, closer in pairs:
         if opener == closer:
             before = [i for i in range(start) if text.startswith(opener, i)]
             after = [i for i in range(start, len(text)) if text.startswith(closer, i)]
-            if len(before) % 2 and after:
-                return before[-1], after[0]
+            if before and after:
+                begin, end = before[-1], after[0]
+                if not any(mark in text[begin:end] for mark in CLAUSE_BREAKS):
+                    return begin, end + 1
             continue
         depth = 0
         begin = -1
@@ -274,7 +281,11 @@ def _quoted(text: str, start: int) -> bool:
     if span is None:
         return False
     begin, end = span
-    before = text[max(0, begin - 12) : begin]
+    # Attribution has to introduce *this* quotation. Picking up a marker from the
+    # previous sentence would exempt `规则。结论：「可以合并」` just because the word
+    # `规则` happens to sit less than 12 characters before the opening mark.
+    cut = max(text.rfind(mark, 0, begin) for mark in CLAUSE_BREAKS) + 1
+    before = text[max(cut, begin - 12) : begin]
     after = text[end : end + 12]
     return any(marker in before for marker in ATTRIBUTION_BEFORE) or any(
         marker in after for marker in ATTRIBUTION_AFTER
@@ -482,6 +493,11 @@ def load_cases(directory: Path = CASES_DIR, root: Path = REPO) -> tuple[list[Cas
             problems.append(
                 f"{where}: `anchors` names no section heading; cite the heading the rule lives "
                 "under as well as the sentence it scores"
+            )
+        if not any(not anchor.startswith("#") for anchor in anchors):
+            problems.append(
+                f"{where}: `anchors` names no decision excerpt; a heading alone survives "
+                "the rule beneath it being rewritten, so cite the sentence it scores"
             )
         case = Case(
             id=ident,
