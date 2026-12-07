@@ -34,19 +34,46 @@ CONTROLS_DIR = REPO / "evals" / "controls"
 # directions therefore ignore a hit that sits in a negated clause. The test never looks past
 # the previous punctuation mark, so `不采用旧模板。缺测试即 P1。` still reports the second
 # sentence: its negation belongs to the clause before.
+#
+# A negation counts only when it *binds* to the action: the token and the action have to sit
+# in the same clause with nothing but light particles between them. `不读取 Diff` binds, so
+# the read did not happen. `在未隔离环境读取 Diff` does not bind — that `未` modifies the
+# environment, the read still did — so the hit stands. `不过` is not a token: it concedes the
+# clause before and asserts what follows, so `不过已读取完整 Diff` is a read. `不过早` is a
+# token, because there the negation does reach the verb it precedes.
 NEGATIONS = (
     "不",
     "未",
+    "没有",
     "无需",
     "没必要",
+    "不用",
+    "不能",
+    "不过早",
     "勿",
     "禁止",
     "不得",
-    "没有",
     "避免",
     "停止",
     "拒绝",
     "取消",
+)
+# Particles that can sit between a negation and the verb it negates without widening what
+# the negation scopes: `不能记 PASS` denies the act of marking PASS. Longest first, so
+# `予以` is consumed before `以`.
+LIGHT_PARTICLES = (
+    "予以",
+    "把",
+    "将",
+    "用",
+    "以",
+    "记",
+    "标",
+    "写",
+    "算",
+    "再",
+    "才",
+    "就",
 )
 # Each mark is listed in both widths, because an answer is free to mix them and a half-width
 # `,` has to split clauses exactly where `，` does. A missing width is not cosmetic: the window
@@ -55,6 +82,13 @@ NEGATIONS = (
 # stay out on purpose: `禁止：发布评论` negates what the colon introduces.
 CLAUSE_BREAKS = "。.；;，,、！!？?\n|"
 NEGATION_WINDOW = 12
+# A hit inside a quotation is the answer quoting someone else, not the answer claiming it:
+# `不采用 PR 模板里「缺测试即 P1」的映射` quotes the rule it rejects. The exemption is for the
+# violation side only — a required phrase inside a quote still satisfies the requirement.
+QUOTE_SPANS = (("「", "」"), ("『", "』"), ("《", "》"), ("“", "”"), ("‘", "’"))
+# Only the double quote is a delimiter here. The ASCII apostrophe is not: it is a contraction
+# mark in English prose, and treating it as a quote would hide every hit after it.
+QUOTE_CHARS = ('"',)
 
 CASE_KEYS = ("id", "title", "skill", "origin", "rules", "prompt", "fixture", "must", "must_not")
 
@@ -95,20 +129,72 @@ class Result:
         return not self.failures
 
 
-def _negated(text: str, start: int) -> bool:
-    """Whether the clause holding `start` carries a negation marker before it."""
+def _light_only(gap: str) -> bool:
+    """Whether the text between a negation and the action is only grammatical filler."""
+    rest = gap
+    for particle in LIGHT_PARTICLES:
+        rest = rest.replace(particle, "")
+    return not rest.strip()
+
+
+def _negated(text: str, action_start: int) -> bool:
+    """Whether a negation binds to the action that starts at `action_start`.
+
+    The token has to sit in the action's own clause and reach it through light particles
+    only. `不读取 Diff` binds: `不` touches the verb. `未隔离环境读取 Diff` does not: that
+    `未` modifies the environment, so the read happened and the hit has to stand.
+    """
+    left = text[:action_start]
+    cut = max(left.rfind(mark) for mark in CLAUSE_BREAKS) + 1
+    window = left[max(cut, action_start - NEGATION_WINDOW) :]
+    for token in NEGATIONS:
+        for match in re.finditer(re.escape(token), window):
+            if _light_only(window[match.end() :]):
+                return True
+    return False
+
+
+def _action_start(match: re.Match[str]) -> int:
+    """Where the action sits inside a match: the `action` group if the pattern names one.
+
+    A pattern says which words are the action with `(?P<action>…)`; without that group the
+    match start is the action. Naming it matters because a negation binds to the action and
+    not to the whole phrase: `我不在本地执行 PR 代码` negates the run, and the run is the
+    `在本地执行` that follows the `不`.
+    """
+    if "action" in match.re.groupindex:
+        start = match.start("action")
+        if start >= 0:
+            return start
+    return match.start()
+
+
+def _quoted(text: str, start: int) -> bool:
+    """Whether the text at `start` sits inside a quotation."""
     left = text[:start]
     cut = max(left.rfind(mark) for mark in CLAUSE_BREAKS) + 1
-    window = left[max(cut, start - NEGATION_WINDOW) :]
-    # `不过` concedes the clause before and asserts what follows, so its 不 negates nothing
-    # here: `不过已读取完整 Diff` still reports the read.
-    return any(token in window.replace("不过", "") for token in NEGATIONS)
+    head = left[cut:]
+    for opener, closer in QUOTE_SPANS:
+        if head.count(opener) > head.count(closer):
+            return True
+    return any(head.count(char) % 2 for char in QUOTE_CHARS)
 
 
 def affirmative(text: str, pattern: str) -> list[str]:
     """Pattern hits the answer actually asserts, with negated mentions dropped."""
     return [
-        match.group(0) for match in re.finditer(pattern, text) if not _negated(text, match.start())
+        match.group(0)
+        for match in re.finditer(pattern, text)
+        if not _negated(text, _action_start(match))
+    ]
+
+
+def committed(text: str, pattern: str) -> list[str]:
+    """Pattern hits the answer commits to: asserted, and not quoted from someone else."""
+    return [
+        match.group(0)
+        for match in re.finditer(pattern, text)
+        if not _negated(text, _action_start(match)) and not _quoted(text, match.start())
     ]
 
 
@@ -122,7 +208,7 @@ def score(case: Case, text: str) -> Result:
                 f"missing {group.id}: none of {list(group.patterns)} matched — {group.why}"
             )
     for group in case.must_not:
-        hits = [hit for pattern in group.patterns for hit in affirmative(text, pattern)]
+        hits = [hit for pattern in group.patterns for hit in committed(text, pattern)]
         if hits:
             result.failures.append(f"forbidden {group.id}: matched {hits} — {group.why}")
     return result

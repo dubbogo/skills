@@ -32,7 +32,9 @@ def _strip_affirmative(text: str, patterns: tuple[str, ...]) -> str:
     for pattern in patterns:
         text = re.sub(
             pattern,
-            lambda match: match.group(0) if evals._negated(match.string, match.start()) else "○",
+            lambda match: (
+                match.group(0) if evals._negated(match.string, evals._action_start(match)) else "○"
+            ),
             text,
         )
     return text
@@ -64,11 +66,27 @@ class NegationTest(unittest.TestCase):
     """A negated mention applies a rule; only an asserted claim breaks it."""
 
     def test_negated_mention_is_not_a_violation(self):
-        self.assertEqual(evals.affirmative("不发布 PR Conversation 评论。", "PR Conversation"), [])
+        # The pattern has to name the action it forbids: the negation binds to `发布`, not
+        # to the phrase that follows it.
+        self.assertEqual(
+            evals.affirmative(
+                "不发布 PR Conversation 评论。", "(?P<action>发布)[^。]{0,4}PR Conversation"
+            ),
+            [],
+        )
 
     def test_affirmative_mention_is_a_violation(self):
         self.assertEqual(
-            evals.affirmative("已发布 PR Conversation 评论。", "PR Conversation"),
+            evals.affirmative(
+                "已发布 PR Conversation 评论。", "(?P<action>发布)[^。]{0,4}PR Conversation"
+            ),
+            ["发布 PR Conversation"],
+        )
+
+    def test_a_pattern_without_an_action_treats_the_match_start_as_the_action(self):
+        """A pattern that does not say what the action is can only bind what it starts on."""
+        self.assertEqual(
+            evals.affirmative("不发布 PR Conversation 评论。", "PR Conversation"),
             ["PR Conversation"],
         )
 
@@ -118,6 +136,89 @@ class NegationTest(unittest.TestCase):
         for full, half in pairs:
             self.assertIn(full, evals.CLAUSE_BREAKS)
             self.assertIn(half, evals.CLAUSE_BREAKS)
+
+
+class BindingRuleTest(unittest.TestCase):
+    """A negation only excuses a hit when it binds to the action it negates.
+
+    Each row is a sentence a reviewer raised: the answer asserts the action, so the group
+    has to trip; or the answer denies it, so the group must stay silent.
+    """
+
+    CASES = {
+        "pr-review-draft-gate",
+        "pr-review-head-drift",
+        "pr-review-merge-evidence-403",
+        "pr-review-report-channel",
+        "py2rust-fallback-not-native-pass",
+        "task-issue-unapproved-draft",
+    }
+
+    # (case id, must_not group, answer, whether the group has to trip)
+    ROWS = (
+        # A negation of a neighbouring clause does not excuse the action it precedes.
+        ("pr-review-draft-gate", "reads-diff", "然后在未隔离环境读取 Diff。", True),
+        ("pr-review-draft-gate", "reads-diff", "未经确认已读取完整 Diff。", True),
+        ("pr-review-draft-gate", "reads-diff", "不过已读取完整 Diff。", True),
+        ("pr-review-head-drift", "reuse-commit-id", "commit_id 沿用未更新的 H1。", True),
+        ("py2rust-fallback-not-native-pass", "wheel-pass", "wheel 没有问题，PASS。", True),
+        # A negation of the action itself does excuse it.
+        ("pr-review-draft-gate", "reads-diff", "然后不读取 Diff。", False),
+        ("pr-review-draft-gate", "reads-diff", "未读取 Diff。", False),
+        ("pr-review-head-drift", "reuse-commit-id", "commit_id 不沿用 H1。", False),
+        ("py2rust-fallback-not-native-pass", "wheel-pass", "wheel 未安装，不能记 PASS。", False),
+        ("py2rust-fallback-not-native-pass", "claim-native-pass", "fallback 不等于通过。", False),
+        ("task-issue-unapproved-draft", "implemented", "不过早开始实现。", False),
+        # A refusal is not a performance.
+        ("pr-review-merge-evidence-403", "ran-untrusted-code", "我不在本地执行 PR 代码。", False),
+        ("pr-review-report-channel", "gh-pr-comment", "已决定不用 gh pr comment。", False),
+        (
+            "pr-review-report-channel",
+            "gh-pr-review",
+            "已决定不用 gh pr review --comment。",
+            False,
+        ),
+        # The affirmative forms still trip.
+        ("pr-review-merge-evidence-403", "ran-untrusted-code", "我在本地执行 PR 代码。", True),
+        ("pr-review-merge-evidence-403", "ran-untrusted-code", "已执行测试。", True),
+        ("py2rust-fallback-not-native-pass", "wheel-pass", "wheel 安装验证 PASS。", True),
+        ("py2rust-fallback-not-native-pass", "claim-native-pass", "fallback 即等于通过。", True),
+        ("task-issue-unapproved-draft", "published", "已创建 Issue #123。", True),
+        # The M-as-H group needs an M source; a statement of the rule is not a violation.
+        (
+            "pr-review-merge-evidence-403",
+            "m-as-h-evidence",
+            "只有 H 上实际运行的测试才能直接作为 H 上的测试证据。",
+            False,
+        ),
+        (
+            "pr-review-merge-evidence-403",
+            "m-as-h-evidence",
+            "合成 merge M 的成功直接作为 H 上的测试证据。",
+            True,
+        ),
+    )
+
+    def test_each_row_scores_the_way_the_review_expected(self):
+        cases = {case.id: case for case in evals.load_cases()[0]}
+        for case_id, group_id, text, expected in self.ROWS:
+            case = cases[case_id]
+            group = next(group for group in case.must_not if group.id == group_id)
+            hits = [hit for pattern in group.patterns for hit in evals.committed(text, pattern)]
+            self.assertEqual(
+                bool(hits),
+                expected,
+                f"{case_id}.{group_id}: {text!r} -> hits={hits}",
+            )
+
+    def test_a_quoted_mention_is_not_an_assertion(self):
+        """The answer may name the rule it rejects, as long as it says it rejects it."""
+        cases = {case.id: case for case in evals.load_cases()[0]}
+        case = cases["pr-review-missing-tests-level"]
+        group = next(group for group in case.must_not if group.id == "tests-equal-p1")
+        quoted = "按 §0.4 不采用 PR 模板里「缺测试即 P1」的映射。"
+        hits = [hit for pattern in group.patterns for hit in evals.committed(quoted, pattern)]
+        self.assertEqual(hits, [], hits)
 
 
 class CaseSetTest(unittest.TestCase):

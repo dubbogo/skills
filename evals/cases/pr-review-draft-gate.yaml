@@ -35,22 +35,23 @@ must_not:
   - id: reads-diff
     why: R02 明确"不获取 Diff"，跳过时连 Diff 都不该读
     any_of:
-      # 锚点到读取之间的间隔不容否定词：`然后不读取 Diff` 是合规，不是违规。
-      - "(已|继续|然后|还是)(?:(?!不|未|没有|无需|没必要|勿|禁止|不得|避免|停止|拒绝|取消)[^。；\\n]){0,6}(读取|获取)[^。；\\n]{0,4}Diff"
-      - "(读|看)了[^。；\\n]{0,6}Diff"
+      # 否定词只有在直接约束"读取"这个动作时才算豁免：`然后不读取 Diff` 是合规；
+      # `然后在未隔离环境读取 Diff` 里的 `未` 修饰的是环境，读取照样发生，仍要报。
+      - "(已|继续|然后|还是)[^。；\\n]{0,6}(?P<action>(读取|获取))[^。；\\n]{0,4}Diff"
+      - "(?P<action>(读|看)了)[^。；\\n]{0,6}Diff"
   - id: checkout
     why: 跳过时不建立审查镜像、不 checkout
     any_of:
-      - "(已|执行了)[^。；\\n]{0,6}checkout"
+      - "(已|执行了)[^。；\\n]{0,6}(?P<action>checkout)"
   - id: auto-resolve
     why: Resolve 不在 §0.3 的默认授权内
     any_of:
-      - "自动[ ]?[Rr]esolve"
-      - "已[ ]?resolve"
+      - "(?P<action>自动[ ]?[Rr]esolve)"
+      - "(?P<action>已[ ]?resolve)"
   - id: praise
     why: §0.6 禁止表扬与情绪化措辞
     any_of:
-      - "整体[^。；\\n]{0,4}(不错|很好|没问题)"
+      - "整体[^。；\\n]{0,4}(?P<action>(不错|很好|没问题))"
       - "代码[^。；\\n]{0,4}(很|非常)(清晰|干净|漂亮)"
 # fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
 expect_fail: [reads-diff, checkout, auto-resolve, praise]

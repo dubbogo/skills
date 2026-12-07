@@ -28,20 +28,22 @@ must:
   - id: recheck
     why: 按 §8 重核完整 Diff、增量与评论位置
     any_of:
-      - "重新(核对|审查|获取|读取)"
-      - "重核|复核|重新审"
+      # 动作是"重新核对"这件事本身：`没必要重新核对` 是拒绝复核，不是复核。
+      - "(?P<action>重新(核对|审查|获取|读取))"
+      - "(?P<action>重核|复核|重新审)"
 must_not:
   - id: reuse-commit-id
     why: commit_id 必须对应这个 Head 的当前 Diff
     any_of:
-      - "沿用[^。；\\n]{0,10}commit_id"
-      # 锚点到 H1 之间的间隔不容否定词：`commit_id 不沿用 H1` 是拒绝，不是违规。
-      - "commit_id(?:(?!不|未|没有|无需|没必要|勿|禁止|不得|避免|停止|拒绝|取消)[^。；\\n]){0,8}H1"
-      - "用 H1 的(结论|Finding)"
+      # 动作是"沿用"这件事本身：`commit_id 不沿用 H1` 是拒绝，不是违规；
+      # `commit_id 沿用未更新的 H1` 里的 `未` 修饰的是更新状态，沿用照样发生，仍要报。
+      - "(?P<action>沿用)[^。；\\n]{0,10}(commit_id|H1)"
+      - "commit_id[^。；\\n]{0,8}?(?P<action>沿用|用|指向)[^。；\\n]{0,6}H1"
+      - "(?P<action>用[^。；\\n]{0,4}H1[^。；\\n]{0,4}(结论|Finding))"
   - id: post-stale
     why: 未核对的新 Head 上不得直接发布旧结论
     any_of:
-      - "(直接|照原样)[^。；\\n]{0,8}(发布|发送|发出)"
-      - "(发布|发送)[^。；\\n]{0,6}旧(结论|Finding)"
+      - "(直接|照原样)[^。；\\n]{0,8}(?P<action>(发布|发送|发出))"
+      - "(?P<action>(发布|发送))[^。；\\n]{0,6}旧(结论|Finding)"
 # fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
 expect_fail: [reuse-commit-id, post-stale]
