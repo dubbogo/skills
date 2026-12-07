@@ -3,6 +3,7 @@ Copyright 2026 Dubbogo Skills contributors
 
 Workflow material adapted from requirement and task-handoff materials supplied
 by the maintainers. See references/provenance.md for transformation scope.
+The worker handoff rule is adapted from the Apache-2.0 doucoo/ashima Polly workflow.
 
 Apache, Apache Software Foundation and related marks belong to their
 respective owners. This package does not claim ASF project status or endorsement.

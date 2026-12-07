@@ -2,6 +2,10 @@
 
 # 来源、许可证与维护范围
 
+## 2026-12-07 Ashima 工作流改编
+
+按维护者指示，从不随本仓库分发的来源仓库 `doucoo/ashima` 的 Apache-2.0 版本 `17706987250137edb9762b38bbe742305020bb92` 将 Debby 和 Scribe 分别改编为 `cross-debate` 和 `review-docs`，并从 Polly 提炼终止确认与共享文件交接规则。逐文件 Git blob、原始字节 SHA-256 和改编边界见两个新包及 `task-issue` 的 provenance，并汇总在 [source-manifest.json](source-manifest.json)；来源在其仓库根提供 LICENSE，树中没有 NOTICE 文件。导入内容经过裁剪和跨宿主改写，不依赖上游运行时或其他技能；未验证真实多模型调度。
+
 第一版按维护者本次转换指令，将维护者提供的架构工作资料转成技能。没有从已安装的第三方 review 技能复制内容；它们仅用于识别冲突。仓库外来源由维护者保管，本仓库不持有其工作副本。
 
 三类主要工作资料的摘要与修订标记见 [source-manifest.json](source-manifest.json)。各包也保留自己的 `references/provenance.md`。这些摘要用于记录本次转换输入，不代表存在公开的上游发布地址。`working_tree_sha256` 是输入材料按提供时内容计算的字节摘要；`adapted_from_input` 表示本仓库的对应内容是否经过转换（入口提炼、拆分、参数化或删改）而与该输入不再逐字一致。

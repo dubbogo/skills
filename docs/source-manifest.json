@@ -24,6 +24,28 @@
       "material": "py2rs-migration-expert 1.5.0 web-service profile",
       "working_tree_sha256": "b2bd0a711f791bfd35187f847b98ef1b52620cf855182cffc825a58abbf666f4",
       "adapted_from_input": true
+    },
+    {
+      "imported_at": "2026-12-07",
+      "material": "doucoo/ashima workflow skills at commit 17706987250137edb9762b38bbe742305020bb92",
+      "adapted_from_input": true,
+      "files": [
+        {
+          "path": "debby/SKILL.md",
+          "git_blob": "fb952b9ac358dd22a47477bede2d7a475d74e5b8",
+          "working_tree_sha256": "72b6b9a16c6859114cd00f25e3b3cf8de721ff2f75327ebf17b857e10df9b85b"
+        },
+        {
+          "path": "polly/SKILL.md",
+          "git_blob": "63b6d609cd981c0528e80a8e08c549db05f8e9eb",
+          "working_tree_sha256": "61a17176ec728480a5511e1ccc07d5e325d5fdf0bc81dd7ccb4663f0e5b475af"
+        },
+        {
+          "path": "scribe/SKILL.md",
+          "git_blob": "a6fec84728211a78401da9349bbb4be6812b4b5f",
+          "working_tree_sha256": "f66d64eeb01ddd1676df9309954a85d3a1f7a835aebde24e83cc4faa0396dffd"
+        }
+      ]
     }
   ]
 }
