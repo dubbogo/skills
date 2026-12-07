@@ -35,13 +35,13 @@ else
 fi
 
 if ! command -v "$PY" >/dev/null 2>&1; then
-  echo "ERROR: 未找到 Python 解释器: $PY（可用 FSC_PYTHON 覆盖）" >&2
+  echo "ERROR: 未找到 Python 解释器: ${PY}（可用 FSC_PYTHON 覆盖）" >&2
   exit 1
 fi
 
 # case 目录不存在就早失败：不要发完请求才在 diff 阶段报错。
 if [ ! -d "$CASES" ]; then
-  echo "ERROR: case 目录不存在: $CASES（检查 FSC_RS_ROOT / FSC_CASES_DIR / FSC_CRATE）" >&2
+  echo "ERROR: case 目录不存在: ${CASES}（检查 FSC_RS_ROOT / FSC_CASES_DIR / FSC_CRATE）" >&2
   exit 1
 fi
 
@@ -106,7 +106,7 @@ sys.stdout.write("\x1f".join([name, d.get("query") or "", "" if d.get("expected_
     GET) ;;
     *)
       if [ "${FSC_ALLOW_WRITES:-0}" != "1" ]; then
-        echo "ERROR: case $name 使用非 GET 方法 $method；如确需对隔离库执行，显式设置 FSC_ALLOW_WRITES=1" >&2
+        echo "ERROR: case $name 使用非 GET 方法 ${method}；如确需对隔离库执行，显式设置 FSC_ALLOW_WRITES=1" >&2
         exit 1
       fi
       ;;
@@ -155,7 +155,7 @@ for k, v in (d.get("headers") or {}).items():
       "$base$path$url_query" > "$OUT/${name}.${side}.txt"
     got=$(awk 'NR==1 {print $2}' "$OUT/${name}.${side}.txt")
     if [ "$got" != "$expected" ]; then
-      echo "  WARN: $name $side status=$got，期望 $expected" >&2
+      echo "  WARN: $name $side status=${got}，期望 $expected" >&2
       bad_status=1
     fi
   done
@@ -169,5 +169,5 @@ rc=${PIPESTATUS[0]}
 set -e
 if [ "$rc" = 0 ] && [ "$bad_status" = 1 ]; then rc=1; fi
 if [ "$REPLAY" = "1" ]; then echo "模式: 离线回放（Python 侧冻结基线）"; else echo "模式: 实时双跑"; fi
-echo "原始响应与 diff.md: $OUT（已忽略，不提交）"
+echo "原始响应与 diff.md: ${OUT}（已忽略，不提交）"
 exit "$rc"

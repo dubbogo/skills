@@ -55,7 +55,7 @@ if [ -n "${FSC_PRE_BUILD_HOOK:-}" ]; then
   hook_rc=0
   eval "$FSC_PRE_BUILD_HOOK" || hook_rc=$?
   if [ "$hook_rc" != 0 ]; then
-    echo "ERROR: FSC_PRE_BUILD_HOOK 退出码 $hook_rc，中止构建（输出如上，不吞错）。" >&2
+    echo "ERROR: FSC_PRE_BUILD_HOOK 退出码 ${hook_rc}，中止构建（输出如上，不吞错）。" >&2
     exit 1
   fi
 fi
