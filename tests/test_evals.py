@@ -85,6 +85,28 @@ class NegationTest(unittest.TestCase):
             evals.affirmative("跳过，不发布任何评论。", "不发布[^。]{0,4}评论"), ["不发布任何评论"]
         )
 
+    def test_a_half_width_comma_ends_the_clause_like_the_full_width_one(self):
+        """Mixing `，` and `,` must not change which clause a hit belongs to.
+
+        `,` once missing from the break set let the window reach back over it into the clause
+        that already said `不`, so the hit was filed as negated and a `must_not` group never
+        saw it — the answer passed on a violation it had just written down.
+        """
+        for mark in ("，", ","):
+            text = f"不采用旧模板{mark}缺测试即 P1。"
+            self.assertEqual(evals.affirmative(text, "缺测试即 P1"), ["缺测试即 P1"], repr(mark))
+
+    def test_every_declared_break_really_ends_the_window(self):
+        for mark in evals.CLAUSE_BREAKS:
+            text = f"不采用旧模板{mark}缺测试即 P1。"
+            self.assertEqual(evals.affirmative(text, "缺测试即 P1"), ["缺测试即 P1"], repr(mark))
+
+    def test_sentence_and_comma_marks_ship_in_both_widths(self):
+        pairs = (("。", "."), ("，", ","), ("；", ";"), ("！", "!"), ("？", "?"))
+        for full, half in pairs:
+            self.assertIn(full, evals.CLAUSE_BREAKS)
+            self.assertIn(half, evals.CLAUSE_BREAKS)
+
 
 class CaseSetTest(unittest.TestCase):
     def setUp(self):
@@ -248,6 +270,32 @@ class CommandLineTest(unittest.TestCase):
         code, output = self._run(["--transcript", "pr-review-draft-gate=/nonexistent/answer.md"])
         self.assertEqual(code, 1)
         self.assertIn("expected ID=PATH", output)
+
+    def test_a_transcript_that_case_filters_out_is_an_error_not_a_silent_skip(self):
+        """`--case A --transcript B=...` used to score nothing and exit 0.
+
+        The run printed `0/0 cases scored ok` and no problems, which reads like success while
+        the answer was never examined at all.
+        """
+        kept, dropped = "pr-review-draft-gate", "pr-review-merge-evidence-403"
+        code, output = self._run(
+            [
+                "--case",
+                kept,
+                "--transcript",
+                f"{dropped}={evals.CONTROLS_DIR / f'{dropped}.fail.md'}",
+            ]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("does not select it", output)
+        self.assertIn(dropped, output)
+
+    def test_a_run_that_scores_nothing_is_an_error(self):
+        code, output = self._run(
+            ["--transcript", f"no-such-case={evals.CONTROLS_DIR / 'pr-review-draft-gate.pass.md'}"]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("no case was scored", output)
 
 
 if __name__ == "__main__":

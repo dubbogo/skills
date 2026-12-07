@@ -87,14 +87,15 @@
 
 动机：本文件记的 5 个离线场景是一次性的，跑完即止，没有任何测试或 CI 引用；`tests/` 的两千多行用例覆盖的是脚本行为与仓库结构，"判据本身"没有回归。`11-maintenance.md` 的 R13 要求修改协议表述时用历史误判/漏判做案例回归，并自述"尚无案例集时须写明未做案例回归"，这个缺口一直挂在那里。
 
-实现：`evals/`（字段与用法见 [用例集说明](../evals/README.md)）存 8 条用例，每条由"输入 + 夹具 + 依据规则 + must/must_not 断言"组成，`scripts/evals.py` 用正则判分，不需要模型。它在四处不信任自己：
+实现：`evals/`（字段与用法见 [用例集说明](../evals/README.md)）存 8 条用例，每条由"输入 + 夹具 + 依据规则 + must/must_not 断言"组成，`scripts/evals.py` 用正则判分，不需要模型。它在五处不信任自己：
 
 - **引用必须真实**。用例 `rules` 字段里的每条字符串都要仍出现在对应技能的 Markdown 里，规则退役或改写时用例加载即失败，而不是继续断言已经不存在的文本。
 - **判据必须有区分力**。每条用例必须配一份通过的 pass 控制与一份失败 fail 控制；"对任何文本都放行"的判据在这里就红，不必等到有人依赖它。fail 控制还必须至少触发一条 `must_not`，否则否决项只是写下来、从没被执行过。
 - **每组必须承重**。`any_of` 允许一条要求有多种措辞，所以 `tests/test_evals.py` 把某个 `must` 组自己的命中全部剥掉，要求该组自身报缺失。断言点名组 id 而不是"只要失败就算过"：两条措辞重叠的组会互相遮住，装饰性的组就能一直挂在名单上。
-- **否定不算违反**。`不发布 PR Conversation 评论`、`未执行 checkout` 是在执行规则，两侧都跳过位于否定子句内的命中；只回看同一子句内命中点前 12 个字符且不跨标点，所以"不采用旧模板。缺测试即 P1。"仍报第二句。
+- **否定不算违反**。`不发布 PR Conversation 评论`、`未执行 checkout` 是在执行规则，两侧都跳过位于否定子句内的命中；只回看同一子句内命中点前 12 个字符且不跨标点，标点分全角与半角两种写法（`，` 与 `,`、`。` 与 `.` 同权，混写不影响子句归属），所以"不采用旧模板。缺测试即 P1。"仍报第二句。
+- **没打分不算通过**。`--case` 与 `--transcript` 同时给出时，被 `--case` 排除在外的答案会点名报错而不是静默跳过；一条用例都没评上也是错误——`0/0 cases scored ok` 不再是一条看似干净的输出。
 
-`tests/test_evals.py`（22 项）把用例集纳入既有 `unittest` 作业，CI 因此未改动——`scripts/evals.py` 落在 `ruff` 已覆盖的 `scripts/` 下，判分是纯文本匹配，四条矩阵腿都跑得起。
+`tests/test_evals.py`（27 项）把用例集纳入既有 `unittest` 作业，CI 因此未改动——`scripts/evals.py` 落在 `ruff` 已覆盖的 `scripts/` 下，判分是纯文本匹配，四条矩阵腿都跑得起。
 
 边界，避免把"通过"读成"技能行为已验证"：
 
@@ -103,7 +104,7 @@
 - **不比较模型版本、不做多次抽样**，与 2026-11-26 那次评估的口径一致。
 - 覆盖 `docs/validation.md` 的全部 5 个场景，另加两条由经验库误判转成的负例：场景 1（无批准记录只交草稿）、场景 2（授权复用 + fallback 与 wheel 证据，拆成 `task-issue-approval-reuse` 与 `py2rust-fallback-not-native-pass` 两条，因为同一场景的两半分别由两个包规定）、场景 3（关联 H 实测 M、`403` 与无沙箱）、场景 4（Draft 状态门禁）、场景 5（Head 漂移停批次），以及"缺测试定 P1"「总结发进 PR Conversation」两条负例。场景 2 拆成两条不是覆盖面翻倍：它拦的仍是同一段历史判断，只是一条用例只能引用一个包的规则。
 
-本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 240 项通过（bash 4.4 skip 1、bash 3.2 skip 2）；`scripts/validate.py` 4 包 PASS；`ruff check`、`ruff format --check`、`scripts.package` 通过，归档内容未变，`evals/` 不计入任何分发包。远端 CI 结果以推送后的 run 为准。
+本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 245 项通过（1 项 skip 与文件系统大小写折叠有关，非本次改动）；`scripts/validate.py` 4 包 PASS；`ruff check`、`ruff format --check`、`scripts.package` 通过，归档内容未变，`evals/` 不计入任何分发包。远端 CI 结果以推送后的 run 为准。
 
 ## 尚未覆盖
 

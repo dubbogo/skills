@@ -35,7 +35,12 @@ CONTROLS_DIR = REPO / "evals" / "controls"
 # the previous punctuation mark, so `不采用旧模板。缺测试即 P1。` still reports the second
 # sentence: its negation belongs to the clause before.
 NEGATIONS = ("不", "未", "无需", "勿", "禁止", "不得", "没有", "避免", "停止", "拒绝", "取消")
-CLAUSE_BREAKS = "。；;！!？?\n|，、"
+# Each mark is listed in both widths, because an answer is free to mix them and a half-width
+# `,` has to split clauses exactly where `，` does. A missing width is not cosmetic: the window
+# then reaches back across that mark into a clause that already said `不`, the hit is filed as
+# negated, and a `must_not` group loses the match it exists to find — a silent pass. `：`/`:`
+# stay out on purpose: `禁止：发布评论` negates what the colon introduces.
+CLAUSE_BREAKS = "。.；;，,、！!？?\n|"
 NEGATION_WINDOW = 12
 
 CASE_KEYS = ("id", "title", "skill", "origin", "rules", "prompt", "fixture", "must", "must_not")
@@ -250,7 +255,12 @@ def _transcripts(pairs: list[str], problems: list[str]) -> dict[str, str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Score recorded decisions against evals/.")
-    parser.add_argument("--case", action="append", metavar="ID", help="limit to these case ids")
+    parser.add_argument(
+        "--case",
+        action="append",
+        metavar="ID",
+        help="limit to these case ids; an answer for any other case is reported, not scored",
+    )
     parser.add_argument(
         "--transcript",
         action="append",
@@ -272,9 +282,14 @@ def main(argv: list[str] | None = None) -> int:
     results: list[Result] = []
     if args.transcript:
         answers = _transcripts(args.transcript, problems)
-        problems.extend(
-            f"--transcript {ident!r}: no such case" for ident in sorted(set(answers) - known)
-        )
+        selected = {case.id for case in cases}
+        for ident in sorted(set(answers) - known):
+            problems.append(f"--transcript {ident!r}: no such case")
+        for ident in sorted((set(answers) & known) - selected):
+            problems.append(
+                f"--transcript {ident!r}: left unscored because --case does not select it; "
+                "select that case or drop the answer"
+            )
         for case in cases:
             if case.id in answers:
                 results.append(score(case, answers[case.id]))
@@ -284,6 +299,10 @@ def main(argv: list[str] | None = None) -> int:
             control = CONTROLS_DIR / f"{case.id}.pass.md"
             if control.is_file():
                 results.append(score(case, control.read_text(encoding="utf-8")))
+
+    if not results:
+        # `0/0 cases scored ok` reads like a clean run. Nothing was scored, so it is not one.
+        problems.append("no case was scored: the arguments selected nothing to score")
 
     failed = [result for result in results if not result.ok]
     if args.json:
