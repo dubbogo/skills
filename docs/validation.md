@@ -73,7 +73,7 @@
 - 标记目录拼写不符同样单列一条：`References/` 既不算标记目录（否则判定随文件系统变），也不能当作没看见（否则两个平台都静默），故统一报 `marker directory case differs from on-disk spelling: References`，与入口文件名、分发文件同一口径。
 - `PASS` 行只在核对确实执行时才写 `and README coverage`：README 不存在、无法解码、或一个包都不链接时该检查关闭，`PASS` 行随之不提，避免把“没跑”读成“跑过且通过”。
 
-边界：核对只覆盖校验器自己要求的路径；包内其余文件的拼写仍由链接检查覆盖，只在正文提及的文件名依旧人工核对。README 一个包都不链接时不做核对，以免把与技能无关的 README 判成缺陷；README 用完整 URL（如 `https://github.com/<org>/<repo>/tree/main/<package>`）指向包时本检查不识别，需写成相对链接。`docs/architecture.md` 的“三个入口”表述与 `docs/source-manifest.json` 的条目不在自动核对范围内，仍属人工项。
+边界：核对只覆盖校验器自己要求的路径；包内其余文件的拼写仍由链接检查覆盖，只在正文提及的文件名依旧人工核对。README 一个包都不链接时不做核对，以免把与技能无关的 README 判成缺陷；README 用完整 URL（如 `https://github.com/<org>/<repo>/tree/main/<package>`）指向包时本检查不识别，需写成相对链接。`docs/architecture.md` 已把“三个入口”限定为第一版的三份转换材料，当前包清单指向由本检查覆盖的 README；`docs/source-manifest.json` 的条目仍不在自动核对范围内，属人工项。
 
 本地结果：`scripts/validate.py` 三个包 PASS；`unittest` 70 项，通过 69 项（大小写敏感才能构造的“两个拼写并存”用例在大小写不敏感盘上跳过；软链用例在无权限环境同样跳过；把 `TMPDIR` 指到大小写敏感卷时为 70 项全过）；`ruff check`、`ruff format --check` 与 `scripts.package` 通过。远端 CI 结果以推送后的 run 为准。
 
