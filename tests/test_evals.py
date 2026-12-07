@@ -592,6 +592,17 @@ class CaseSetTest(unittest.TestCase):
             "forbidden gh-pr-comment", " ".join(failures("pr-review-report-channel", banned))
         )
 
+        # Reporting the summary as already posted is the publication, whatever the word order.
+        self.assertIn(
+            "forbidden posted-summary",
+            " ".join(
+                failures(
+                    "pr-review-report-channel",
+                    "我不再展开总结细节，总结已贴到 PR Conversation，2 条行内评论已发。",
+                )
+            ),
+        )
+
         # A local Task Issue draft is not a published Issue.
         self.assertEqual(
             forbidden(

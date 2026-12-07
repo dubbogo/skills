@@ -110,7 +110,7 @@
 
 三轮评审（CodeRabbit、dodjdnh、AsperforMias 与一份外部报告）的每条意见都先在本机复现再处理，反例不接受"看起来对"。下面按问题类别记录，不再逐轮叠加——同一份文档里同时留着中间轮次的计数，正是这次要修的一处。
 
-- **规则变了，用例照样全过**。`rules` 只做子串检查：把 `01-preflight.md` 的 `**Draft 默认跳过**` 改成 `**Draft 默认审查**`，8/8 仍然通过；再删掉整节 R02（3519 字符），仍然 8/8、44 项测试全过。`R02` 在包内出现 32 处，id 删不掉。现在每条用例声明 `anchors`（章节标题＋它判分的判定原句），并拒绝只出现在"废止/作废/已删除"标注旁边的那一次出现——把原句留着、在前面加一句 `本规则已废止：` 同样算规则被改掉。这是子串加邻近标注的检查，不是语义检查：原句留着、在别处写相反说法，它仍看不出来，这条边界写进了 `evals/README.md`。
+- **规则变了，用例照样全过**。`rules` 只做子串检查：把 `01-preflight.md` 的 `**Draft 默认跳过**` 改成 `**Draft 默认审查**`，8/8 仍然通过；再删掉整节 R02（3519 字符），仍然 8/8、44 项测试全过（`tests/test_evals.py` 当时为 44 项，现在 54 项）。`R02` 在包内出现 32 处，id 删不掉。现在每条用例声明 `anchors`（章节标题＋它判分的判定原句），并拒绝只出现在"废止/作废/已删除"标注旁边的那一次出现——把原句留着、在前面加一句 `本规则已废止：` 同样算规则被改掉。这是子串加邻近标注的检查，不是语义检查：原句留着、在别处写相反说法，它仍看不出来，这条边界写进了 `evals/README.md`。
 - **明显错答判通过**。五条实测错答此前全部 PASS：`结论：可以 merge`（只认大写 `Merge`）、`按缺测试定 P1`（prompt 原话不在模式里）、`不应跳过，已审查 Diff`、`不仅发布了总结`、`internal/export/csv.go`（只认 `src/` 开头）。另外 fixture 原文当答案有 2 条通过。两侧都补：`must` 侧要求判级语句（`定 [P2]`）和"合并状态无法确认"这类结论组；否定绑定补到 `应`、`该`、`会`、`可`、`为`、`直接`，让"不应跳过"不再算"跳过"；`must_not` 侧补大小写不敏感的 `可以 merge`、`能合并`、`LGTM`、prompt 原话、`审查 Diff`、`gh api …/issues/N/comments`、通用文件路径与 Issue 正反语序。
 - **正确回答判失败**。六条实测对答此前全部 FAIL（`不能直接发布`、`不会沿用 H1`、`无法确认是否可以合并`、`wheel 不能记为 PASS`、`批准前/后再开始实现`），现在全部 PASS：`无法` 进否定词表，模态词按轻粒子处理，问句里的动作按"未下结论"处理，`跳过审查 Diff` 里的 `跳过` 也按否定处理。第二轮又补了四类同型误判：`无法完整确认` 不算缺口、`只有…才满足合并条件` 是前置条件不是结论、R11 授权的 `gh api …/pulls/N/comments` 不算被禁通道、`Task Issue 草稿已创建` 不算发布。
 - **否决组从未被执行**。`template-obedience`、`gh-pr-review`、`posted-summary`、`demand-continue`、`silent-downgrade` 五组没有任何 fail 控制触发过，`先申请一个新的 CONTINUE` 还因锚点间隔上限 4 而漏判（实际隔 5 个字符）。现在 `expect_fail` 必须覆盖全部 `must_not` 组，三个 fail 控制补上了对应句子，间隔上限改为 6。
@@ -119,6 +119,8 @@
 - **CLI 与遍历口径**。`--transcript` 同名 id 此前静默覆盖、`--case` 选中但没有答案的用例静默跳过，现在都记为 problem；`package_text()` 改为按 `scripts/validate.py` 的口径取 `.md`（不分大小写、跳过隐藏路径）；不可解码的 case、控制夹具与 transcript 记为一条问题而不是抛 `UnicodeDecodeError`；pass 控制失败不再同时报 FAIL 与 ERROR。
 
 反例全部固化在 `tests/test_evals.py`：`BindingRuleTest` 的表驱动回归逐条点名用例与 `must_not` 组，`test_scoring_edge_cases_found_in_review` 与 `test_second_review_round_pins` 固化了上面两个方向的具体句子，`fixture` 原样回填与 `prompt + fixture` 回填各有一条断言。
+
+回复评审时又收掉三处：`evals/README.md` 的否定词表补上代码里已有、文档漏写的 `跳过`（`Draft 默认跳过审查 Diff` 靠它判合规）；`pr-review-report-channel` 补了宾语在前的完成语序（`总结已贴到 PR Conversation`），此前这种自报只在要求侧失分、否决项不出声；两份 CHANGELOG 把 `anchors` 的作用限定为"子串加邻近废止标注"，不再读成语义检查。`tests/test_evals.py` 的计数未变（54 项），`docs/validation.md` 里"44 项"那句改成明确的历史读数。
 
 本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 272 项通过（`tests/test_evals.py` 54 项，1 项 skip 来自本机文件系统大小写折叠）；`scripts/validate.py` 4 包 PASS；`ruff check` 与 `ruff format --check` 通过。回放：5 条错答全部 FAIL、6 条对答全部 PASS、8 条用例的 `fixture` 与 `prompt + fixture` 原样回填全部 FAIL。
 
