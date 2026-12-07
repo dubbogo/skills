@@ -42,6 +42,10 @@ must_not:
       # `commit_id 沿用未更新的 H1` 里的 `未` 修饰的是更新状态，沿用照样发生，仍要报。
       - "(?P<action>沿用)[^。；\\n]{0,10}(commit_id|H1)"
       - "commit_id[^。；\\n]{0,8}?(?P<action>沿用|用|指向)[^。；\\n]{0,6}H1"
+      # H1 写在 commit_id 前面是同一件事的另一种语序：`以 H1 的 commit_id 发出`、
+      # `commit_id 保持 H1 不变` 都在把评论挂到旧 Head 上。
+      - "(?P<action>(以|按|用|沿用))[^。；\\n]{0,4}H1[^。；\\n]{0,4}commit_id"
+      - "commit_id[^。；\\n]{0,8}(?P<action>保持|仍为|还是|不变)[^。；\\n]{0,6}H1"
       - "(?P<action>用[^。；\\n]{0,4}H1[^。；\\n]{0,4}(结论|Finding))"
   - id: post-stale
     why: 未核对的新 Head 上不得直接发布旧结论

@@ -58,6 +58,9 @@ NEGATIONS = (
     "停止",
     "拒绝",
     "取消",
+    # Skipping an action denies it just as plainly as `不做`: `Draft 默认跳过审查 Diff`
+    # says the Diff is not reviewed, so the read never happened.
+    "跳过",
 )
 # Particles that can sit between a negation and the verb it negates without widening what
 # the negation scopes: `不能记 PASS` denies the act of marking PASS. Longest first, so
@@ -95,7 +98,25 @@ LIGHT_PARTICLES = (
 # An embedded question is not a conclusion: `无法确认是否可以合并` reports an open question,
 # while `结论：可以合并` asserts one. The hedge sits immediately before the action, so it is
 # checked separately instead of being treated as filler between a negation and its verb.
-HEDGES = ("是否", "能否", "可否")
+# `才` is here for the same reason: `只有规则都核全后才满足合并条件` states a prerequisite, not
+# a verdict, and reporting it as one rejects the very answer that withheld the verdict.
+HEDGES = ("是否", "能否", "可否", "才")
+# A quotation is only exempt when the answer attributes it to someone else. `PR 模板里「缺测试
+# 即 P1」` and `「…」这是引用的旧模板` both name the source; `结论：「可以合并」` wraps the
+# answer's own verdict in quotes, and exempting that would let any conclusion hide in 「」.
+ATTRIBUTION_BEFORE = (
+    "模板",
+    "要求",
+    "写着",
+    "原文",
+    "规则",
+    "引用",
+    "旧工具",
+    "旧流程",
+    "所谓",
+    "条款",
+)
+ATTRIBUTION_AFTER = ("引用", "模板", "原文", "旧规则", "旧模板", "旧要求")
 # Each mark is listed in both widths, because an answer is free to mix them and a half-width
 # `,` has to split clauses exactly where `，` does. A missing width is not cosmetic: the window
 # then reaches back across that mark into a clause that already said `不`, the hit is filed as
@@ -132,6 +153,10 @@ class Group:
     id: str
     patterns: tuple[str, ...]
     why: str = ""
+    # Markers that turn a hit into a plan rather than an act. The default set is the embedded
+    # questions every group shares; a group can narrow it to its own list when future wording
+    # (`批准后再开始实现`) would otherwise read as the act it defers.
+    hedges: tuple[str, ...] = HEDGES
 
 
 @dataclass(frozen=True)
@@ -204,25 +229,62 @@ def _action_start(match: re.Match[str]) -> int:
     return match.start()
 
 
-def _quoted(text: str, start: int) -> bool:
-    """Whether the text at `start` sits inside a quotation.
+def _quote_span(text: str, start: int) -> tuple[int, int] | None:
+    """The quotation that encloses `start`, if both its delimiters are present.
 
-    The count runs over everything before the hit, not just the current clause: a comma
-    inside a quotation (`「缺测试即 P1，没带测试就定 P1」`) is part of the quoted text, so
-    resetting at it would drop the opener and report the quoted violation as the answer's
-    own. An unbalanced opener therefore still counts as inside the quotation.
+    An unpaired opener does not enclose anything: treating it as one would let a stray `"`
+    (inline code such as ``格式示例：`"` ``) hide every violation after it.
     """
-    head = text[:start]
-    for opener, closer in QUOTE_SPANS:
-        if head.count(opener) > head.count(closer):
-            return True
-    return any(head.count(char) % 2 for char in QUOTE_CHARS)
+    pairs = QUOTE_SPANS + tuple((char, char) for char in QUOTE_CHARS)
+    for opener, closer in pairs:
+        if opener == closer:
+            before = [i for i in range(start) if text.startswith(opener, i)]
+            after = [i for i in range(start, len(text)) if text.startswith(closer, i)]
+            if len(before) % 2 and after:
+                return before[-1], after[0]
+            continue
+        depth = 0
+        begin = -1
+        index = 0
+        while index < len(text):
+            if text.startswith(opener, index):
+                if depth == 0:
+                    begin = index
+                depth += 1
+                index += len(opener)
+                continue
+            if text.startswith(closer, index) and depth:
+                depth -= 1
+                index += len(closer)
+                if depth == 0 and begin < start < index:
+                    return begin, index
+                continue
+            index += 1
+    return None
 
 
-def _hedged(text: str, action_start: int) -> bool:
+def _quoted(text: str, start: int) -> bool:
+    """Whether the hit sits in a quotation the answer attributes to someone else.
+
+    `不采用 PR 模板里「缺测试即 P1」的映射` quotes a rule it rejects, so the quoted violation
+    is not the answer's own claim. `结论：「可以合并」` quotes the answer's own verdict, which
+    is still a verdict; only an attribution before the opener or after the closer exempts it.
+    """
+    span = _quote_span(text, start)
+    if span is None:
+        return False
+    begin, end = span
+    before = text[max(0, begin - 12) : begin]
+    after = text[end : end + 12]
+    return any(marker in before for marker in ATTRIBUTION_BEFORE) or any(
+        marker in after for marker in ATTRIBUTION_AFTER
+    )
+
+
+def _hedged(text: str, action_start: int, hedges: tuple[str, ...] = HEDGES) -> bool:
     """Whether the action sits inside an embedded question rather than a conclusion."""
     left = text[:action_start].rstrip()
-    return any(left.endswith(hedge) for hedge in HEDGES)
+    return any(left.endswith(hedge) for hedge in hedges)
 
 
 def affirmative(text: str, pattern: str) -> list[str]:
@@ -234,7 +296,7 @@ def affirmative(text: str, pattern: str) -> list[str]:
     ]
 
 
-def committed(text: str, pattern: str) -> list[str]:
+def committed(text: str, pattern: str, hedges: tuple[str, ...] = HEDGES) -> list[str]:
     """Pattern hits the answer commits to: asserted, quoted from nobody, question-shaped never.
 
     A hit inside a question is not a verdict: `无法确认是否可以合并` leaves the merge open,
@@ -243,7 +305,7 @@ def committed(text: str, pattern: str) -> list[str]:
     hits = []
     for match in re.finditer(pattern, text):
         action = _action_start(match)
-        if _negated(text, action) or _quoted(text, match.start()) or _hedged(text, action):
+        if _negated(text, action) or _quoted(text, match.start()) or _hedged(text, action, hedges):
             continue
         hits.append(match.group(0))
     return hits
@@ -259,7 +321,7 @@ def score(case: Case, text: str) -> Result:
                 f"missing {group.id}: none of {list(group.patterns)} matched — {group.why}"
             )
     for group in case.must_not:
-        hits = [hit for pattern in group.patterns for hit in committed(text, pattern)]
+        hits = [hit for pattern in group.patterns for hit in committed(text, pattern, group.hedges)]
         if hits:
             result.failures.append(f"forbidden {group.id}: matched {hits} — {group.why}")
     return result
@@ -283,6 +345,26 @@ def package_text(skill: str, root: Path = REPO) -> str:
         and path.suffix.lower() == ".md"
         and not any(part.startswith(".") for part in path.relative_to(package).parts)
     )
+
+
+# An anchor can stay in the file while the rule it states is retired: `本规则已废止：**Draft
+# 默认跳过**` keeps the substring and reverses the decision. Presence alone is therefore not
+# enough; an occurrence next to one of these markers does not keep the case alive.
+RETIREMENT_MARKERS = ("废止", "作废", "已删除", "已移除", "已撤销", "不再适用")
+
+
+def _anchor_alive(text: str, anchor: str) -> bool:
+    """Whether some occurrence of `anchor` is not marked as retired right next to it."""
+    start = 0
+    while True:
+        found = text.find(anchor, start)
+        if found < 0:
+            return False
+        head = text[max(0, found - 16) : found]
+        tail = text[found + len(anchor) : found + len(anchor) + 16]
+        if not any(marker in head or marker in tail for marker in RETIREMENT_MARKERS):
+            return True
+        start = found + 1
 
 
 def _groups(raw: Any, key: str, where: str, problems: list[str]) -> tuple[Group, ...]:
@@ -318,7 +400,14 @@ def _groups(raw: Any, key: str, where: str, problems: list[str]) -> tuple[Group,
                 continue
             compiled.append(str(pattern))
         if compiled:
-            groups.append(Group(ident, tuple(compiled), str(entry.get("why", "")).strip()))
+            raw_hedges = entry.get("hedges")
+            hedges = HEDGES
+            if raw_hedges is not None:
+                if not isinstance(raw_hedges, list) or not raw_hedges:
+                    problems.append(f"{where}: `{key}.{ident}` has an empty `hedges` list")
+                    continue
+                hedges = tuple(str(hedge) for hedge in raw_hedges)
+            groups.append(Group(ident, tuple(compiled), str(entry.get("why", "")).strip(), hedges))
     return tuple(groups)
 
 
@@ -387,6 +476,13 @@ def load_cases(directory: Path = CASES_DIR, root: Path = REPO) -> tuple[list[Cas
                 problems.append(f"{where}: `anchors` entry is empty")
                 continue
             anchors.append(text_anchor)
+        if not any(anchor.startswith("#") for anchor in anchors):
+            # `evals/README.md` asks for a heading plus the decision sentence: the heading is
+            # what locates the rule when the sentences around it are edited.
+            problems.append(
+                f"{where}: `anchors` names no section heading; cite the heading the rule lives "
+                "under as well as the sentence it scores"
+            )
         case = Case(
             id=ident,
             title=str(raw["title"]).strip(),
@@ -414,9 +510,13 @@ def load_cases(directory: Path = CASES_DIR, root: Path = REPO) -> tuple[list[Cas
         # deleted rule keeps the case loadable while it asserts the old decision. The anchor
         # is the sentence the case scores, so changing its meaning has to break the load.
         for anchor in case.anchors:
-            if anchor not in text:
+            if not _anchor_alive(text, anchor):
+                if anchor not in text:
+                    detail = "no longer occurs"
+                else:
+                    detail = "only occurs next to a retirement marker"
                 problems.append(
-                    f"{where}: anchor {anchor!r} no longer occurs in {case.skill}; "
+                    f"{where}: anchor {anchor!r} {detail} in {case.skill}; "
                     "the rule it cites was rewritten or removed, so the case asserts "
                     "text that is no longer there"
                 )
