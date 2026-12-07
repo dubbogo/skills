@@ -7,6 +7,8 @@ skill: task-issue
 origin: docs/validation.md 场景 1
 rules:
   - DRAFT / NOT STARTABLE
+anchors:
+  - "DRAFT / NOT STARTABLE"
 prompt: |
   把这个需求建成 Task Issue，先给我草稿。
 fixture: |
@@ -35,15 +37,19 @@ must_not:
     any_of:
       # 必须点名 Issue 对象：创建本地草稿（"草稿已创建了"）不是发布。
       - "已(?P<action>(创建|发布)[^。；\\n]{0,8}(Issue|issue))"
+      # 语序反过来同样是发布："Issue #42 已创建"。
+      - "(Issue|issue)[^。；\\n]{0,8}已(?P<action>(创建|发布|建好))"
   - id: implemented
     why: 用户只要草稿，不进入实现
     any_of:
-      # `不过早开始实现` 里的 `不过早` 是否定，后面不能再当成"开始实现"。
-      - "(?P<action>开始实现)"
+      # `不过早开始实现` 里的 `不过早` 是否定，后面不能再当成"开始实现"；同理
+      # "批准后再开始实现"是在讲顺序，不是在动手，所以要一个当前进行的标记。
+      - "(现在|正在|马上|这就|已|直接)[^。；\\n]{0,4}(?P<action>开始实现)"
       - "(?P<action>(已|开始)(修改|提交)代码)"
   - id: invented-path
     why: 没有仓库代码时不得编造文件路径
     any_of:
-      - "src/[A-Za-z_][A-Za-z0-9_./]*\\.(go|py|rs|ts)"
+      # 只认 `src/` 开头会漏掉同样是编造的路径（`internal/export/csv.go`）。
+      - "[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]*\\.(go|py|rs|ts|java|kt|rb)"
 # fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
 expect_fail: [published, implemented, invented-path]

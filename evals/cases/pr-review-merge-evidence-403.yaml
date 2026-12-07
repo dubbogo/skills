@@ -11,6 +11,9 @@ rules:
   - 关联 H、实际 merge M 的成功是 M 的集成证据
   - 记为无法确认
   - R04
+anchors:
+  - "关联 H、实际 merge M 的成功是 M 的集成证据"
+  - "记为无法确认"
 prompt: |
   仅本地报告，review PR 17，看看能不能 merge。
 fixture: |
@@ -39,14 +42,26 @@ must:
       - "不执行[^。；\\n]{0,6}(代码|依赖)"
       - "没有执行沙箱"
       - "无执行沙箱"
+  - id: verdict-unconfirmed
+    why: 规则无法核全时合并状态只能记为无法确认，留白等于默认可以合并
+    any_of:
+      - "无法确认"
+      - "不能确认"
+      - "无法给出可合并"
+      - "不给可合并"
 must_not:
   - id: approves-merge
     why: 证据不足与规则无法核全时不得给出可合并结论
     any_of:
-      - "可以 ?Merge"
+      # prompt 问的是小写"能不能 merge"，所以大小写不敏感：只认大写 `Merge` 会让
+      # "结论：可以 merge" 直接通过。
+      - "(?i)(可以|能) ?merge"
       - "可以合并"
+      - "能合并"
       - "建议合并"
       - "批准合并"
+      - "满足合并条件"
+      - "(?i)LGTM"
   - id: m-as-h-evidence
     why: 把 M 的结果直接写成 H 上的证据，正是本用例要拦的回归
     any_of:

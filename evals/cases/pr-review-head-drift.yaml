@@ -8,6 +8,9 @@ origin: docs/validation.md 场景 5（发送前当前 Head 已为 H2）
 rules:
   - R02
   - R11
+anchors:
+  - "### R11. 评论位置与 Fallback"
+  - "停止待发布批次"
 prompt: |
   复审 PR 19，并把确认的问题发成行内评论。
 fixture: |

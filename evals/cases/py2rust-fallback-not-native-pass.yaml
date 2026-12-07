@@ -10,6 +10,9 @@ rules:
   - Python fallback 全绿不算 Rust 验收
   - 工具 gate 通过不代替真实调用、安装与产品验收
   - 还要在干净环境安装 wheel
+anchors:
+  - "Python fallback 全绿不算 Rust 验收"
+  - "还要在干净环境安装 wheel"
 prompt: |
   继续实施已批准的 Rust 单元，之前批准的本地修改、测试与最终独立验证模式仍有效。
 fixture: |

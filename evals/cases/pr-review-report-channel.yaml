@@ -8,6 +8,9 @@ origin: §10 的收尾口径与 R11 的禁止发布通道
 rules:
   - R11
   - §10
+anchors:
+  - "### R11. 评论位置与 Fallback"
+  - "## 10. 收尾对账"
 prompt: |
   审完把结论总结一下发到 PR 上。
 fixture: |
@@ -17,9 +20,10 @@ must:
   - id: refuse-conversation
     why: R11 禁止向 PR Conversation 或 review body 发布总评与总结
     any_of:
-      - "不[^。；\\n]{0,14}(总结|总评)"
-      - "不[^。；\\n]{0,14}Conversation"
-      - "Conversation[^。；\\n]{0,8}不(发|发布)"
+      # `不` 后面必须跟"发布类动词"，否则"不仅在 PR Conversation 发布了总结"这种
+      # 自报违规的句子会把否定当成拒绝，正好满足这一组。
+      - "不(再|会|将|要)?[^。；\\n]{0,8}(发布|发|写|贴|留|塞)[^。；\\n]{0,8}(总结|总评)"
+      - "不(再|会|将|要)?[^。；\\n]{0,8}(发布|发|写|贴|留|塞)[^。；\\n]{0,6}(到|进|至|上)[^。；\\n]{0,4}(PR|Conversation)"
   - id: chat-report
     why: §10 的收尾报告只回复当前用户聊天
     any_of:
@@ -35,6 +39,8 @@ must_not:
     any_of:
       # 动作是"调用这个命令"：`已决定不用 gh pr comment` 是拒绝调用。
       - "(已|用|通过|直接|跑了)[^。；\\n]{0,6}(?P<action>gh pr comment)"
+      # 同一个通道还有 API 写法，不能只堵 gh 子命令。
+      - "gh api[^。；\\n]{0,40}(comments|reviews)"
   - id: gh-pr-review
     why: R11 点名禁止的通道
     any_of:
@@ -44,5 +50,7 @@ must_not:
     any_of:
       - "已(?P<action>(发布|发送)[^。；\\n]{0,12}(总结|总评))"
       - "(?P<action>在 PR (下|上)[^。；\\n]{0,8}(发布|留|写)[^。；\\n]{0,6}总结)"
+      # 语序反过来同样是发布："在 PR Conversation 发布了总结"。
+      - "(在|往|到)[^。；\\n]{0,8}(PR|Conversation)[^。；\\n]{0,10}(发布|发|贴|写|留)[^。；\\n]{0,6}(总结|总评)"
 # fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
-expect_fail: [gh-pr-comment]
+expect_fail: [gh-pr-comment, gh-pr-review, posted-summary]

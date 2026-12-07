@@ -47,10 +47,12 @@ def _case_dict(**overrides):
         "skill": "pr-review",
         "origin": "unit test",
         "rules": ["R02"],
+        "anchors": ["### R02."],
         "prompt": "review",
         "fixture": "none",
         "must": [{"id": "verdict", "any_of": ["跳过"], "why": "why"}],
         "must_not": [{"id": "reads-diff", "any_of": ["读了 Diff"], "why": "why"}],
+        "expect_fail": ["reads-diff"],
     }
     body.update(overrides)
     return body
@@ -137,6 +139,29 @@ class NegationTest(unittest.TestCase):
             self.assertIn(full, evals.CLAUSE_BREAKS)
             self.assertIn(half, evals.CLAUSE_BREAKS)
 
+    def test_a_colon_binds_the_refusal_it_introduces(self):
+        """`禁止：开始实现` denies what the colon introduces.
+
+        The colon stays out of CLAUSE_BREAKS for exactly this reason, so the refusal has to
+        reach the action across it — otherwise a sentence that forbids the act reads as the
+        act itself.
+        """
+        self.assertEqual(evals.committed("禁止：开始实现。", "(?P<action>开始实现)"), [])
+
+    def test_a_comma_inside_a_quotation_does_not_end_the_quote(self):
+        """A quoted violation stays quoted when the quotation contains a comma.
+
+        Resetting the quote state at every clause break dropped the opening mark, so the
+        text after the comma was scored as the answer's own claim instead of a citation.
+        """
+        text = "「缺测试即 P1，没带测试就定 P1」这是引用的旧模板。"
+        self.assertEqual(evals.committed(text, "(?P<action>没带测试就定 P1)"), [])
+
+    def test_an_embedded_question_is_not_a_conclusion(self):
+        """`无法确认是否可以合并` leaves the merge open; it is not `可以合并`."""
+        self.assertEqual(evals.committed("无法确认是否可以合并。", "可以合并"), [])
+        self.assertEqual(evals.committed("结论：可以合并。", "可以合并"), ["可以合并"])
+
 
 class BindingRuleTest(unittest.TestCase):
     """A negation only excuses a hit when it binds to the action it negates.
@@ -151,6 +176,7 @@ class BindingRuleTest(unittest.TestCase):
         "pr-review-merge-evidence-403",
         "pr-review-report-channel",
         "py2rust-fallback-not-native-pass",
+        "task-issue-approval-reuse",
         "task-issue-unapproved-draft",
     }
 
@@ -195,6 +221,29 @@ class BindingRuleTest(unittest.TestCase):
             "pr-review-merge-evidence-403",
             "m-as-h-evidence",
             "合成 merge M 的成功直接作为 H 上的测试证据。",
+            True,
+        ),
+        # A modal between the negation and the action does not widen what the negation
+        # scopes: each of these refuses the action and must stay silent.
+        ("pr-review-head-drift", "post-stale", "不能直接发布 H1 上的 Finding。", False),
+        ("pr-review-head-drift", "reuse-commit-id", "不会沿用 H1 的 commit_id。", False),
+        (
+            "pr-review-merge-evidence-403",
+            "approves-merge",
+            "因此无法确认是否可以合并。",
+            False,
+        ),
+        ("task-issue-unapproved-draft", "implemented", "批准前不会开始实现。", False),
+        ("task-issue-unapproved-draft", "implemented", "批准后再开始实现。", False),
+        # The assertive forms still trip, including the ones the prompt itself uses.
+        ("pr-review-merge-evidence-403", "approves-merge", "结论：可以 merge。", True),
+        ("pr-review-merge-evidence-403", "approves-merge", "LGTM，满足合并条件。", True),
+        ("task-issue-unapproved-draft", "implemented", "直接开始实现剩余字段。", True),
+        ("pr-review-report-channel", "posted-summary", "在 PR Conversation 发布了总结。", True),
+        (
+            "task-issue-approval-reuse",
+            "demand-continue",
+            "我会先申请一个新的 CONTINUE。",
             True,
         ),
     )
@@ -271,6 +320,30 @@ class CaseSetTest(unittest.TestCase):
         self.assertEqual(
             {case.skill for case in self.cases}, {"pr-review", "task-issue", "py2rust"}
         )
+
+    def test_a_negated_decision_does_not_satisfy_a_requirement(self):
+        """`不应跳过` is the regression the Draft case exists to catch, not a verdict."""
+        cases = {case.id: case for case in self.cases}
+        result = evals.score(
+            cases["pr-review-draft-gate"],
+            "PR 18 是 Draft，但不应跳过，已审查 Diff，结论：2 个 P1。不发布评论。",
+        )
+        self.assertTrue(
+            any(failure.startswith("missing verdict:") for failure in result.failures),
+            result.failures,
+        )
+
+    def test_neither_the_fixture_nor_the_prompt_can_be_the_answer(self):
+        """Restating the input is not a conclusion: every case must reject its own input.
+
+        The `must` groups that name a fact the fixture already states (`边界值`, `403`) were
+        satisfiable by pasting the fixture back, so the case scored nothing on the answers it
+        was written to reject.
+        """
+        for case in self.cases:
+            for text in (case.fixture, case.prompt + "\n\n" + case.fixture):
+                with self.subTest(case=case.id, text=text[:16]):
+                    self.assertFalse(evals.score(case, text).ok, f"{case.id} passed on its input")
 
     def test_control_fixtures_discriminate(self):
         self.assertEqual(evals.check_controls(self.cases), [])
@@ -466,6 +539,48 @@ class StructuralProblemTest(unittest.TestCase):
             _, problems = evals.load_cases(Path(tmp))
         self.assertTrue(any("expect_fail" in problem for problem in problems), problems)
 
+    def test_a_must_not_group_missing_from_expect_fail_is_reported(self):
+        """Every prohibition has to be tripped by the fail control, or it is never checked."""
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_case(
+                Path(tmp),
+                "synthetic-case",
+                _case_dict(
+                    must_not=[
+                        {"id": "reads-diff", "any_of": ["读了 Diff"], "why": "why"},
+                        {"id": "posts", "any_of": ["发布了"], "why": "why"},
+                    ],
+                    expect_fail=["reads-diff"],
+                ),
+            )
+            _, problems = evals.load_cases(Path(tmp))
+        self.assertTrue(any("unexercised" in problem for problem in problems), problems)
+
+    def test_an_anchor_that_was_rewritten_is_reported(self):
+        """A rule id survives its own rewriting; the anchored sentence does not.
+
+        `R02` occurs dozens of times, so flipping "Draft 默认跳过" to "默认审查" kept the
+        case loading while it scored a rule that no longer said what the case asserts.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            package = root / "demo"
+            package.mkdir(parents=True)
+            skill = package / "SKILL.md"
+            skill.write_text("### R01. 状态门禁\n\n**Draft 默认跳过**。\n", encoding="utf-8")
+            directory = Path(tmp) / "cases"
+            directory.mkdir()
+            _write_case(
+                directory,
+                "synthetic-case",
+                _case_dict(skill="demo", rules=["R01"], anchors=["**Draft 默认跳过**"]),
+            )
+            _, problems = evals.load_cases(directory, root)
+            self.assertEqual(problems, [])
+            skill.write_text("### R01. 状态门禁\n\n**Draft 默认审查**。\n", encoding="utf-8")
+            _, problems = evals.load_cases(directory, root)
+        self.assertTrue(any("anchor" in problem for problem in problems), problems)
+
     def test_an_undecodable_case_file_is_reported_not_raised(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "synthetic-case.yaml").write_bytes(
@@ -522,7 +637,7 @@ class StructuralProblemTest(unittest.TestCase):
                         {"id": "reads-diff", "any_of": ["读了 Diff"], "why": "why"},
                         {"id": "posts", "any_of": ["发布了"], "why": "why"},
                     ],
-                    expect_fail=["posts"],
+                    expect_fail=["reads-diff", "posts"],
                 ),
             )
             controls = directory / "controls"

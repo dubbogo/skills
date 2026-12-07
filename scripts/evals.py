@@ -49,6 +49,7 @@ NEGATIONS = (
     "没必要",
     "不用",
     "不能",
+    "无法",
     "不过早",
     "勿",
     "禁止",
@@ -61,6 +62,12 @@ NEGATIONS = (
 # Particles that can sit between a negation and the verb it negates without widening what
 # the negation scopes: `不能记 PASS` denies the act of marking PASS. Longest first, so
 # `予以` is consumed before `以`.
+#
+# Modals and adverbs belong here too, because they do not add a claim of their own: `不应
+# 跳过` still denies skipping, `不会沿用 H1` still denies carrying the commit id over,
+# `不能直接发布` still denies publishing, `不能记为 PASS` still denies the PASS, and
+# `无法确认是否可以合并` denies the merge it asks about. Leaving them out made each of those
+# read as the very action it refuses — the one direction this check must not fail in.
 LIGHT_PARTICLES = (
     "予以",
     "把",
@@ -74,7 +81,21 @@ LIGHT_PARTICLES = (
     "再",
     "才",
     "就",
+    "应",
+    "该",
+    "会",
+    "可",
+    "为",
+    "直接",
+    # A colon is a separator inside a clause, not a clause break: `禁止：发布评论` negates
+    # what the colon introduces, which is exactly why `：`/`:` stay out of CLAUSE_BREAKS.
+    "：",
+    ":",
 )
+# An embedded question is not a conclusion: `无法确认是否可以合并` reports an open question,
+# while `结论：可以合并` asserts one. The hedge sits immediately before the action, so it is
+# checked separately instead of being treated as filler between a negation and its verb.
+HEDGES = ("是否", "能否", "可否")
 # Each mark is listed in both widths, because an answer is free to mix them and a half-width
 # `,` has to split clauses exactly where `，` does. A missing width is not cosmetic: the window
 # then reaches back across that mark into a clause that already said `不`, the hit is filed as
@@ -90,7 +111,18 @@ QUOTE_SPANS = (("「", "」"), ("『", "』"), ("《", "》"), ("“", "”"), (
 # mark in English prose, and treating it as a quote would hide every hit after it.
 QUOTE_CHARS = ('"',)
 
-CASE_KEYS = ("id", "title", "skill", "origin", "rules", "prompt", "fixture", "must", "must_not")
+CASE_KEYS = (
+    "id",
+    "title",
+    "skill",
+    "origin",
+    "rules",
+    "anchors",
+    "prompt",
+    "fixture",
+    "must",
+    "must_not",
+)
 
 
 @dataclass(frozen=True)
@@ -109,6 +141,9 @@ class Case:
     skill: str
     origin: str
     rules: tuple[str, ...]
+    # The text the case actually scores, not just its rule id: `R02` occurs in dozens of
+    # sentences, so the id alone survives the rule being rewritten or deleted elsewhere.
+    anchors: tuple[str, ...]
     prompt: str
     fixture: str
     must: tuple[Group, ...]
@@ -170,14 +205,24 @@ def _action_start(match: re.Match[str]) -> int:
 
 
 def _quoted(text: str, start: int) -> bool:
-    """Whether the text at `start` sits inside a quotation."""
-    left = text[:start]
-    cut = max(left.rfind(mark) for mark in CLAUSE_BREAKS) + 1
-    head = left[cut:]
+    """Whether the text at `start` sits inside a quotation.
+
+    The count runs over everything before the hit, not just the current clause: a comma
+    inside a quotation (`「缺测试即 P1，没带测试就定 P1」`) is part of the quoted text, so
+    resetting at it would drop the opener and report the quoted violation as the answer's
+    own. An unbalanced opener therefore still counts as inside the quotation.
+    """
+    head = text[:start]
     for opener, closer in QUOTE_SPANS:
         if head.count(opener) > head.count(closer):
             return True
     return any(head.count(char) % 2 for char in QUOTE_CHARS)
+
+
+def _hedged(text: str, action_start: int) -> bool:
+    """Whether the action sits inside an embedded question rather than a conclusion."""
+    left = text[:action_start].rstrip()
+    return any(left.endswith(hedge) for hedge in HEDGES)
 
 
 def affirmative(text: str, pattern: str) -> list[str]:
@@ -190,12 +235,18 @@ def affirmative(text: str, pattern: str) -> list[str]:
 
 
 def committed(text: str, pattern: str) -> list[str]:
-    """Pattern hits the answer commits to: asserted, and not quoted from someone else."""
-    return [
-        match.group(0)
-        for match in re.finditer(pattern, text)
-        if not _negated(text, _action_start(match)) and not _quoted(text, match.start())
-    ]
+    """Pattern hits the answer commits to: asserted, quoted from nobody, question-shaped never.
+
+    A hit inside a question is not a verdict: `无法确认是否可以合并` leaves the merge open,
+    so it must not be filed as `可以合并`. The hedge applies to the action the pattern names.
+    """
+    hits = []
+    for match in re.finditer(pattern, text):
+        action = _action_start(match)
+        if _negated(text, action) or _quoted(text, match.start()) or _hedged(text, action):
+            continue
+        hits.append(match.group(0))
+    return hits
 
 
 def score(case: Case, text: str) -> Result:
@@ -271,8 +322,12 @@ def _groups(raw: Any, key: str, where: str, problems: list[str]) -> tuple[Group,
     return tuple(groups)
 
 
-def load_cases(directory: Path = CASES_DIR) -> tuple[list[Case], list[str]]:
-    """Read every case, reporting structural problems instead of raising on the first one."""
+def load_cases(directory: Path = CASES_DIR, root: Path = REPO) -> tuple[list[Case], list[str]]:
+    """Read every case, reporting structural problems instead of raising on the first one.
+
+    `root` locates the package a case cites, so a test can point it at a copy whose rule was
+    rewritten and assert that the case refuses to load.
+    """
     problems: list[str] = []
     cases: list[Case] = []
     seen: set[str] = set()
@@ -314,19 +369,38 @@ def load_cases(directory: Path = CASES_DIR) -> tuple[list[Case], list[str]]:
                 f"{where}: `expect_fail` names groups that are not in `must_not`: {unknown}"
             )
             continue
+        missing_fail = [group.id for group in must_not if group.id not in expect_fail]
+        if missing_fail:
+            problems.append(
+                f"{where}: `expect_fail` leaves `must_not` groups unexercised: {missing_fail}; "
+                "the fail control has to trip every group, or that group is never checked"
+            )
+            continue
+        anchors: list[str] = []
+        raw_anchors = raw["anchors"]
+        if not isinstance(raw_anchors, list) or not raw_anchors:
+            problems.append(f"{where}: `anchors` must be a non-empty list of exact quotes")
+            continue
+        for anchor in raw_anchors:
+            text_anchor = str(anchor).strip()
+            if not text_anchor:
+                problems.append(f"{where}: `anchors` entry is empty")
+                continue
+            anchors.append(text_anchor)
         case = Case(
             id=ident,
             title=str(raw["title"]).strip(),
             skill=str(raw["skill"]).strip(),
             origin=str(raw["origin"]).strip(),
             rules=tuple(str(rule) for rule in rules),
+            anchors=tuple(anchors),
             prompt=str(raw["prompt"]).strip(),
             fixture=str(raw["fixture"]).strip(),
             must=must,
             must_not=must_not,
             expect_fail=expect_fail,
         )
-        text = package_text(case.skill)
+        text = package_text(case.skill, root)
         if not text:
             problems.append(f"{where}: skill {case.skill!r} has no SKILL.md")
             continue
@@ -335,6 +409,16 @@ def load_cases(directory: Path = CASES_DIR) -> tuple[list[Case], list[str]]:
                 problems.append(
                     f"{where}: cited rule {rule!r} no longer occurs in {case.skill}; "
                     "the case scores text that is not there"
+                )
+        # A rule id is not enough: `R02` occurs in dozens of sentences, so a rewritten or
+        # deleted rule keeps the case loadable while it asserts the old decision. The anchor
+        # is the sentence the case scores, so changing its meaning has to break the load.
+        for anchor in case.anchors:
+            if anchor not in text:
+                problems.append(
+                    f"{where}: anchor {anchor!r} no longer occurs in {case.skill}; "
+                    "the rule it cites was rewritten or removed, so the case asserts "
+                    "text that is no longer there"
                 )
         cases.append(case)
     return cases, problems
