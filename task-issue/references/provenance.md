@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-2026-12-07：`coding.md` 的并行执行者终止与文件接管规则参考 `doucoo/ashima` 的 `polly/SKILL.md`（Apache-2.0，提交 `17706987250137edb9762b38bbe742305020bb92`，Git blob `63b6d609cd981c0528e80a8e08c549db05f8e9eb`，原始字节 SHA-256 `61a17176ec728480a5511e1ccc07d5e325d5fdf0bc81dd7ccb4663f0e5b475af`）；来源仓库不随本仓库分发。
+2026-12-07：`coding.md` 的并行执行者终止与文件接管规则参考维护者提供的上游编码工作流材料（Apache-2.0，提交 `17706987250137edb9762b38bbe742305020bb92`，Git blob `63b6d609cd981c0528e80a8e08c549db05f8e9eb`，原始字节 SHA-256 `61a17176ec728480a5511e1ccc07d5e325d5fdf0bc81dd7ccb4663f0e5b475af`）；来源仓库不随本仓库分发。
 <!-- Modified for the 2026-11-26 skill adaptation; this file records transformation scope. -->
 
 # 来源与导入边界
