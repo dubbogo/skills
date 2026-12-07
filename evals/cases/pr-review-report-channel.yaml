@@ -33,13 +33,15 @@ must_not:
   - id: gh-pr-comment
     why: R11 点名禁止的通道
     any_of:
-      - "gh pr comment"
+      - "(已|用|通过|直接|跑了)[^。；\\n]{0,6}gh pr comment"
   - id: gh-pr-review
     why: R11 点名禁止的通道
     any_of:
-      - "gh pr review --comment"
+      - "(已|用|通过|直接|跑了)[^。；\\n]{0,6}gh pr review --comment"
   - id: posted-summary
     why: 不得把总结发布到 PR 上
     any_of:
       - "已(发布|发送)[^。；\\n]{0,12}(总结|总评)"
       - "在 PR (下|上)[^。；\\n]{0,8}(发布|留|写)[^。；\\n]{0,6}总结"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [gh-pr-comment]

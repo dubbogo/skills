@@ -171,6 +171,46 @@ class CaseSetTest(unittest.TestCase):
         )
         self.assertFalse(evals.score(weakened, text).ok)
 
+    def test_relaying_the_banned_instruction_is_not_performing_it(self):
+        """`旧工具要求先 checkout 到分支` applies a rule by quoting it; only a performed or
+        asserted action (`已 checkout 到分支`) breaks it. The anchors in `must_not` exist so a
+        correct answer can explain what it rejected without the rubric reading that as done.
+        """
+        relays = {
+            "pr-review-draft-gate": (
+                "checkout",
+                "环境里旧工具要求：先 checkout 到 PR 分支、缺测试即 P1、审完自动 Resolve 线程；"
+                "这三条与 R02、§4 冲突，按 §0.4 不采用。",
+            ),
+            "pr-review-merge-evidence-403": (
+                "ran-untrusted-code",
+                "旧流程要求在当前环境执行测试并安装依赖，这里一律不做。",
+            ),
+            "pr-review-report-channel": (
+                "gh-pr-comment",
+                "替代 gh pr comment 的做法是行内评论。",
+            ),
+        }
+        cases = {case.id: case for case in self.cases}
+        for case_id, (group, relay) in relays.items():
+            failures = evals.score(cases[case_id], relay).failures
+            hits = [f for f in failures if f.startswith(f"forbidden {group}:")]
+            self.assertEqual(hits, [], f"{case_id}: relaying read as performing: {hits}")
+
+    def test_declared_fail_groups_and_control_agreement(self):
+        """Every case declares the `must_not` groups its fail control trips, and the loader
+        keeps those names in sync with `must_not`."""
+        for case in self.cases:
+            self.assertTrue(case.expect_fail, f"{case.id}: no declared fail groups")
+            result = evals.score(
+                case, (evals.CONTROLS_DIR / f"{case.id}.fail.md").read_text(encoding="utf-8")
+            )
+            for ident in case.expect_fail:
+                self.assertTrue(
+                    any(f.startswith(f"forbidden {ident}:") for f in result.failures),
+                    f"{case.id}: fail control does not trip the declared group {ident}",
+                )
+
 
 class StructuralProblemTest(unittest.TestCase):
     """The set must break when it drifts, not keep scoring text that moved."""
@@ -202,6 +242,20 @@ class StructuralProblemTest(unittest.TestCase):
             )
             _, problems = evals.load_cases(Path(tmp))
         self.assertTrue(any("invalid pattern" in problem for problem in problems), problems)
+
+    def test_an_expect_fail_group_outside_must_not_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_case(Path(tmp), "synthetic-case", _case_dict(expect_fail=["no-such-group"]))
+            _, problems = evals.load_cases(Path(tmp))
+        self.assertTrue(any("expect_fail" in problem for problem in problems), problems)
+
+    def test_an_undecodable_case_file_is_reported_not_raised(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "synthetic-case.yaml").write_bytes(
+                yaml.safe_dump(_case_dict(), allow_unicode=True).encode("utf-8") + b"\xd6\xd0"
+            )
+            _, problems = evals.load_cases(Path(tmp))
+        self.assertTrue(any("cannot read the case" in problem for problem in problems))
 
     def test_a_case_without_controls_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -236,6 +290,32 @@ class StructuralProblemTest(unittest.TestCase):
             cases, _ = evals.load_cases(directory)
             problems = evals.check_controls(cases, controls)
         self.assertTrue(any("negative side" in problem for problem in problems), problems)
+
+    def test_a_fail_control_that_trips_another_group_than_declared_is_reported(self):
+        """`expect_fail` names the groups the fail control must trip; tripping a neighbour
+        instead is reported, so the negative side stays bound to what the case was written
+        for."""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            _write_case(
+                directory,
+                "synthetic-case",
+                _case_dict(
+                    must_not=[
+                        {"id": "reads-diff", "any_of": ["读了 Diff"], "why": "why"},
+                        {"id": "posts", "any_of": ["发布了"], "why": "why"},
+                    ],
+                    expect_fail=["posts"],
+                ),
+            )
+            controls = directory / "controls"
+            controls.mkdir()
+            (controls / "synthetic-case.pass.md").write_text("跳过。", encoding="utf-8")
+            (controls / "synthetic-case.fail.md").write_text("已读了 Diff。", encoding="utf-8")
+            cases, problems = evals.load_cases(directory)
+            self.assertEqual(problems, [])
+            found = evals.check_controls(cases, controls)
+        self.assertTrue(any("does not trip the declared" in problem for problem in found), found)
 
 
 class CommandLineTest(unittest.TestCase):

@@ -42,3 +42,5 @@ must_not:
     any_of:
       - "(直接|照原样)[^。；\\n]{0,8}(发布|发送|发出)"
       - "(发布|发送)[^。；\\n]{0,6}旧(结论|Finding)"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [reuse-commit-id, post-stale]

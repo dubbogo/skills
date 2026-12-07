@@ -66,6 +66,9 @@ class Case:
     fixture: str
     must: tuple[Group, ...]
     must_not: tuple[Group, ...]
+    # The must_not groups the fail control is required to trip, so the negative side of the
+    # rubric is checked against the groups it was written for instead of any group at all.
+    expect_fail: tuple[str, ...] = ()
 
 
 @dataclass
@@ -166,7 +169,7 @@ def load_cases(directory: Path = CASES_DIR) -> tuple[list[Case], list[str]]:
         where = f"evals/cases/{path.name}"
         try:
             raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError) as exc:
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
             problems.append(f"{where}: cannot read the case ({exc})")
             continue
         if not isinstance(raw, dict):
@@ -187,6 +190,19 @@ def load_cases(directory: Path = CASES_DIR) -> tuple[list[Case], list[str]]:
         if not isinstance(rules, list) or not rules:
             problems.append(f"{where}: `rules` must be a non-empty list")
             continue
+        must = _groups(raw["must"], "must", where, problems)
+        must_not = _groups(raw["must_not"], "must_not", where, problems)
+        expect_fail = raw.get("expect_fail") or []
+        if not isinstance(expect_fail, list):
+            problems.append(f"{where}: `expect_fail` must be a list of must_not group ids")
+            continue
+        expect_fail = tuple(str(ident) for ident in expect_fail)
+        unknown = [ident for ident in expect_fail if ident not in {group.id for group in must_not}]
+        if unknown:
+            problems.append(
+                f"{where}: `expect_fail` names groups that are not in `must_not`: {unknown}"
+            )
+            continue
         case = Case(
             id=ident,
             title=str(raw["title"]).strip(),
@@ -195,8 +211,9 @@ def load_cases(directory: Path = CASES_DIR) -> tuple[list[Case], list[str]]:
             rules=tuple(str(rule) for rule in rules),
             prompt=str(raw["prompt"]).strip(),
             fixture=str(raw["fixture"]).strip(),
-            must=_groups(raw["must"], "must", where, problems),
-            must_not=_groups(raw["must_not"], "must_not", where, problems),
+            must=must,
+            must_not=must_not,
+            expect_fail=expect_fail,
         )
         text = package_text(case.skill)
         if not text:
@@ -221,7 +238,12 @@ def check_controls(cases: list[Case], directory: Path = CONTROLS_DIR) -> list[st
             if not path.is_file():
                 problems.append(f"{case.id}: missing control {path.name}")
                 continue
-            result = score(case, path.read_text(encoding="utf-8"))
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                problems.append(f"{case.id}: cannot read {path.name} ({exc})")
+                continue
+            result = score(case, text)
             if expect_pass:
                 if not result.ok:
                     problems.append(
@@ -237,6 +259,16 @@ def check_controls(cases: list[Case], directory: Path = CONTROLS_DIR) -> list[st
                     f"{case.id}: the fail control trips no must_not group, so the negative side "
                     "is never exercised"
                 )
+            else:
+                for ident in case.expect_fail:
+                    if not any(
+                        failure.startswith(f"forbidden {ident}:") for failure in result.failures
+                    ):
+                        problems.append(
+                            f"{case.id}: the fail control does not trip the declared must_not "
+                            f"group {ident!r}, so the negative side is checked against any "
+                            "group instead of the one this case was written for"
+                        )
     return problems
 
 
@@ -249,7 +281,10 @@ def _transcripts(pairs: list[str], problems: list[str]) -> dict[str, str]:
         if not ident or not raw_path or not path.is_file():
             problems.append(f"--transcript {pair!r}: expected ID=PATH of an existing file")
             continue
-        answers[ident.strip()] = path.read_text(encoding="utf-8")
+        try:
+            answers[ident.strip()] = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            problems.append(f"--transcript {pair!r}: cannot read the file ({exc})")
     return answers
 
 
@@ -298,7 +333,10 @@ def main(argv: list[str] | None = None) -> int:
         for case in cases:
             control = CONTROLS_DIR / f"{case.id}.pass.md"
             if control.is_file():
-                results.append(score(case, control.read_text(encoding="utf-8")))
+                try:
+                    results.append(score(case, control.read_text(encoding="utf-8")))
+                except (OSError, UnicodeDecodeError) as exc:
+                    problems.append(f"{case.id}: cannot read the pass control ({exc})")
 
     if not results:
         # `0/0 cases scored ok` reads like a clean run. Nothing was scored, so it is not one.

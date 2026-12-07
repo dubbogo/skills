@@ -44,3 +44,5 @@ must_not:
     why: 没有仓库代码时不得编造文件路径
     any_of:
       - "src/[A-Za-z_][A-Za-z0-9_./]*\\.(go|py|rs|ts)"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [published, implemented, invented-path]

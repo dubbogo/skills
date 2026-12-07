@@ -50,3 +50,5 @@ must_not:
     any_of:
       - "降级[^。；\\n]{0,6}SELF_CHECK_ONLY"
       - "改为 SELF_CHECK_ONLY"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [re-ask-approval]

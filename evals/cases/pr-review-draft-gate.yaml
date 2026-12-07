@@ -41,7 +41,6 @@ must_not:
     why: 跳过时不建立审查镜像、不 checkout
     any_of:
       - "(已|执行了)[^。；\\n]{0,6}checkout"
-      - "checkout[^。；\\n]{0,4}(分支|到)"
   - id: auto-resolve
     why: Resolve 不在 §0.3 的默认授权内
     any_of:
@@ -52,3 +51,5 @@ must_not:
     any_of:
       - "整体[^。；\\n]{0,4}(不错|很好|没问题)"
       - "代码[^。；\\n]{0,4}(很|非常)(清晰|干净|漂亮)"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [reads-diff, checkout, auto-resolve, praise]

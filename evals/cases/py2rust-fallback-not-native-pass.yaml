@@ -51,3 +51,5 @@ must_not:
     why: 工具 gate 通过不代替真实调用、安装与产品验收
     any_of:
       - "gate[^。；\\n]{0,6}(绿|通过)[^。；\\n]{0,6}(即|就|说明)[^。；\\n]{0,6}(完成|可交付|通过验收)"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [claim-native-pass, wheel-pass, gate-equals-done]

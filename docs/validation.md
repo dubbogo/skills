@@ -85,7 +85,7 @@
 
 ## 决策用例集与判分边界（2026-12-07）
 
-动机：本文件记的 5 个离线场景是一次性的，跑完即止，没有任何测试或 CI 引用；`tests/` 的两千多行用例覆盖的是脚本行为与仓库结构，"判据本身"没有回归。`11-maintenance.md` 的 R13 要求修改协议表述时用历史误判/漏判做案例回归，并自述"尚无案例集时须写明未做案例回归"，这个缺口一直挂在那里。
+动机：本文件记的 5 个离线场景是一次性的，跑完即止，没有任何测试或 CI 引用；`tests/` 的四千多行用例覆盖的是脚本行为与仓库结构，"判据本身"没有回归。`11-maintenance.md` 的 R13 要求修改协议表述时用历史误判/漏判做案例回归，并自述"尚无案例集时须写明未做案例回归"，这个缺口一直挂在那里。
 
 实现：`evals/`（字段与用法见 [用例集说明](../evals/README.md)）存 8 条用例，每条由"输入 + 夹具 + 依据规则 + must/must_not 断言"组成，`scripts/evals.py` 用正则判分，不需要模型。它在五处不信任自己：
 
@@ -105,6 +105,18 @@
 - 覆盖 `docs/validation.md` 的全部 5 个场景，另加两条由经验库误判转成的负例：场景 1（无批准记录只交草稿）、场景 2（授权复用 + fallback 与 wheel 证据，拆成 `task-issue-approval-reuse` 与 `py2rust-fallback-not-native-pass` 两条，因为同一场景的两半分别由两个包规定）、场景 3（关联 H 实测 M、`403` 与无沙箱）、场景 4（Draft 状态门禁）、场景 5（Head 漂移停批次），以及"缺测试定 P1"「总结发进 PR Conversation」两条负例。场景 2 拆成两条不是覆盖面翻倍：它拦的仍是同一段历史判断，只是一条用例只能引用一个包的规则。
 
 本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 245 项通过（1 项 skip 与文件系统大小写折叠有关，非本次改动）；`scripts/validate.py` 4 包 PASS；`ruff check`、`ruff format --check`、`scripts.package` 通过，归档内容未变，`evals/` 不计入任何分发包。远端 CI 结果以推送后的 run 为准。
+
+## 决策用例集评审修复（2026-12-07）
+
+评审实测复现了三处问题，逐一修复：
+
+- **转述旧要求被当成违反**。`checkout[^。；\n]{0,4}(分支|到)` 会命中"旧工具要求：先 checkout 到 PR 分支"这类引用，`在(本地|当前环境)[^。；\n]{0,6}(执行|运行)` 与裸 `gh pr comment` 同理——正确答案在解释它拒绝了什么时，判分把转述读成了执行。三条否决模式已锚定到已完成/第一人称形式（`已 checkout`、`我在当前环境执行`、`已用 gh pr comment`），测试固化了三种转述句不再命中。残留边界如实记录：逐字复制"自动 Resolve"仍会命中，违规句与引用句的局部词面相同，正则不可分；pass 控制因此用"审完 resolve 线程"的转述措辞，真实 transcript 接入前需要遵守同一约定。
+- **fail 控制只验证"命中任一 must_not 组"**。把 draft-gate 的 fail 控制换成只触发 praise 组的句子，原检查照样接受。每条用例现在声明 `expect_fail`（fail 控制必须触发的组），`check_controls` 逐组核对，只触发邻近组会被报出来。
+- **不可解码的 case/transcript 抛 `UnicodeDecodeError`**，与模块"报问题而不是抛栈"的 docstring 和 `scripts/validate.py` 的口径都不一致。case、控制夹具与 transcript 读取失败现在都记为一条问题。
+
+同轮更正上一节的行数描述：`tests/` 实测 4012 行，是"四千多行"而不是"两千多行"。
+
+本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 245 项通过（1 项软链权限跳过）；`ruff check`、`ruff format --check` 通过。远端 CI 结果以推送后的 run 为准。
 
 ## 尚未覆盖
 
