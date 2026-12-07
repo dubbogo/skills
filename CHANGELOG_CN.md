@@ -6,6 +6,8 @@
 
 ## 未发布
 
+- `py2rust` web-service 脚本在 macOS 的 bash 下保持可读（可移植性补修）：九处提示语把命名变量直接贴着全角标点写（`"$f（"`、`"$got，"`、`"$marker」"`），而 bash 3.2（`/bin/bash`）与 4.4 会把该字符的首字节并进变量名，在 `set -u` 下脚本以 `unbound variable` 中止，连它正在拼装的那条报错都打不出来——`lint_structure.sh`、`parity.sh`、`verify-docker.sh` 三个脚本都中招，`verify-docker.sh` 的 `FSC_PRE_BUILD_HOOK` 失败分支也因此丢了退出码。九处统一改为 `${VAR}`。该问题在 CI 上不可见（Ubuntu 腿是 bash 5，Windows 腿跳过这些脚本），故由 `tests/test_shell_script_portability.py` 静态守卫，对修复前的代码会失败。
+
 - `compress-wsl` 承接 #97 评审意见：`append_default_user` 遇到 `[user]` 段内已有的 `default` 键（含空值 `default=`）时改为**原地替换其值**，不再插入第二个同名键——否则解析器若取到空值，导入后仍会进入 root，而脚本已打印成功提示；`quote_windows_arg` 对结尾反斜杠在闭合引号前成对补齐，使含空格且以 `\` 结尾的导入路径生成的 `recovery_command` 仍可执行（否则 `CommandLineToArgvW` 会吞掉闭合引号并把后续参数并进同一个值）。文档与 `--default-user` 措辞同步为"替换而非追加"的语义。
 
 ## v0.3.0 - 2026-12-06
