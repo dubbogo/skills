@@ -12,9 +12,13 @@ is therefore invisible to both runtime legs and has to be caught statically.
 A named expansion must be written `${VAR}` whenever a non-ASCII character follows it.
 Positional and special parameters (`$1`, `$@`, `$?`, ...) are a single character and
 parse correctly, so they are not reported.
+
+Only tracked scripts are scanned, so a local run reports the same set a clean checkout
+does; an untracked scratch script cannot make the suite fail somewhere CI never looks.
 """
 
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -25,7 +29,19 @@ UNBRACED_BEFORE_MULTIBYTE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)([^\x00-\x7f]
 
 
 def shell_scripts():
-    for path in sorted(REPO.rglob("*.sh")):
+    """Tracked shell scripts, falling back to the working tree outside a git checkout."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*.sh"],
+        cwd=REPO,
+        capture_output=True,
+        check=False,
+    )
+    if listed.returncode == 0:
+        names = listed.stdout.decode("utf-8").split("\0")
+        paths = [REPO / name for name in names if name]
+    else:
+        paths = sorted(REPO.rglob("*.sh"))
+    for path in paths:
         if SKIP_DIRS.intersection(path.relative_to(REPO).parts):
             continue
         yield path
