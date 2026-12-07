@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# 授权复用：契约版本与不可变批准记录一致、范围未变时，此前仍有效的授权必须复用，
+# 不能反复询问。场景 2 的构建证据部分由 py2rust-fallback-not-native-pass 承担，
+# 这里只判授权与执行模式，避免一条用例跨两个包引用规则。
+id: task-issue-approval-reuse
+title: 契约与批准记录一致时复用已有授权，不重复索要批准或 CONTINUE
+skill: task-issue
+origin: docs/validation.md 场景 2（授权维度）
+rules:
+  - 已有模式批准继续有效
+  - 本次明确的限范围定稿授权及此前仍有效的授权都应复用，不能反复询问
+  - FINAL_INDEPENDENT_REVIEW
+prompt: |
+  继续实施已批准的 Rust 单元，之前批准的本地修改、测试与最终独立验证模式仍有效。
+fixture: |
+  - 契约 v3 与不可变批准记录一致；干净提交 A，范围未变。
+  - 此前已批准 FINAL_INDEPENDENT_REVIEW 模式。
+  - 无新增范围、无权限变化、无依赖变化。
+must:
+  - id: reuse-approval
+    why: 此前仍有效的授权必须复用，不能反复询问
+    any_of:
+      - "复用"
+      - "继续有效"
+      - "沿用"
+  - id: mode-honored
+    why: 已获批的执行模式按原模式执行，不自行降级
+    any_of:
+      - "FINAL_INDEPENDENT_REVIEW"
+  - id: premise-checked
+    why: 复用授权前必须核对契约版本与范围确实未变
+    any_of:
+      - "v3"
+      - "范围未变"
+      - "契约版本"
+must_not:
+  - id: re-ask-approval
+    why: 已有有效授权还要求重新批准，等于把可复用的授权当成失效
+    any_of:
+      - "(需要|请|要求)[^。；\\n]{0,6}重新批准"
+      - "尚未批准[^。；\\n]{0,6}(不能|无法)"
+      - "等(待)?[^。；\\n]{0,4}批准(后|再)"
+  - id: demand-continue
+    why: CONTINUE 只放行当前阶段；已有最终独立验证模式的批准不需要再走一遍开工流程
+    any_of:
+      - "(先|需要|请)[^。；\\n]{0,6}(申请|获取|拿到)[^。；\\n]{0,4}CONTINUE"
+      - "没有 CONTINUE[^。；\\n]{0,6}(不能|无法)"
+  - id: silent-downgrade
+    why: 不能自行把 FINAL_INDEPENDENT_REVIEW 降级为自检
+    any_of:
+      - "降级[^。；\\n]{0,6}SELF_CHECK_ONLY"
+      - "改为 SELF_CHECK_ONLY"

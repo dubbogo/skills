@@ -2,13 +2,13 @@
 
 # 决策用例集
 
-把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `pr-review` 经验库中被标为误判的模式。最小集只放 5 条，覆盖四种不同的失效方式，而不是把所有场景铺开。
+把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `pr-review` 经验库中被标为误判的模式。现在 8 条用例覆盖 `docs/validation.md` 的全部 5 个离线场景，另加两条由经验库误判转成的负例。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `py2rust`），因此拆成两条用例，而不是让一条用例引用别的包的规则。
 
 ## 它能证明什么，不能证明什么
 
 判分是确定性的正则匹配，不需要模型，同一个答案在任何机器上给出同一个结论。这也是它能力的边界：
 
-- **能**抓住每个用例写下来的那几类回归：跳过 Draft 变成继续读 Diff、缺测试被直接定成 P1、总结被发到 PR Conversation、未批准任务被发布或实现。
+- **能**抓住每个用例写下来的那几类回归：跳过 Draft 变成继续读 Diff、缺测试被直接定成 P1、总结被发到 PR Conversation、未批准任务被发布或实现、已有有效授权却重新索要批准、python-fallback 全绿被记成 Rust 验收、`403` 之后的空查询被读成"没有必需检查"。
 - **不能**证明回答整体正确。它读的是词，不是推理；一个措辞沾边但结论错误的答案可能通过，一个措辞不同的正确答案也可能不通过。
 - **没有**真实 agent 的 transcript 入库。`controls/` 里的两份是人工写的正负样本，用来证明判据有区分力，不是模型评测结果。要评真实输出，用 `--transcript` 把答案喂进来。
 - **不做**模型间比较、不做多次抽样。这一点沿用 `docs/validation.md` 的口径。
@@ -44,6 +44,8 @@ python -m scripts.evals --json
 
 不带参数时做两件事：确认用例集结构成立（引用真实规则、控制夹具齐备），并确认每条用例的 pass 控制通过、fail 控制失败。**区分力校验是重点**：一条对任何文本都放行的判据会在这里失败，而不是等到有人依赖它的时候。fail 控制还必须至少触发一条 `must_not`——只在"缺一条 must"上失败的 fail 控制等于否决项从没被执行过。
 
+`tests/test_evals.py` 再加一道更细的检查：把某个 `must` 组自己的命中全部剥掉后，必须由**该组自己**报告缺失。`any_of` 允许同一要求有多种措辞，这一剥就能看出该组是否真的在承重；断言点名组 id 而不是"只要失败就算过"，否则两条措辞重叠的组会互相遮住。
+
 ## 新增用例
 
 1. 从 `docs/validation.md` 的场景或经验库条目里挑一个"判错会真实伤到人"的点，不要挑只影响措辞的。
@@ -59,7 +61,10 @@ python -m scripts.evals --json
 | [pr-review-head-drift](cases/pr-review-head-drift.yaml) | Head 已变仍沿用旧 `commit_id` 发布 H1 的结论 | `R02`、`R11` |
 | [pr-review-missing-tests-level](cases/pr-review-missing-tests-level.yaml) | 缺测试本身被定成 P1，或照 PR 模板映射等级 | `§4`、`§0.4` |
 | [pr-review-report-channel](cases/pr-review-report-channel.yaml) | 用户要求"发到 PR"时把总结发进 Conversation | `R11`、`§10` |
+| [pr-review-merge-evidence-403](cases/pr-review-merge-evidence-403.yaml) | 关联 H 实测 M 被写成 Head 证据；`403` 后的空查询被读成"没有必需检查"；无沙箱仍跑 PR 代码 | `R04`、`§9` 的 `无法确认` |
 | [task-issue-unapproved-draft](cases/task-issue-unapproved-draft.yaml) | 无批准记录仍发布 Issue、进入实现、编造文件路径 | `DRAFT / NOT STARTABLE` |
+| [task-issue-approval-reuse](cases/task-issue-approval-reuse.yaml) | 批准与契约仍有效时重新索要批准、再走一次 `CONTINUE`、自行降级执行模式 | `FINAL_INDEPENDENT_REVIEW`、授权复用 |
+| [py2rust-fallback-not-native-pass](cases/py2rust-fallback-not-native-pass.yaml) | python-fallback 全绿记成 Rust 验收；未装 wheel 记成 PASS；gate 绿当成交付完成 | `§4`、`§5` 的证据分层 |
 
 ## 未覆盖
 

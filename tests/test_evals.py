@@ -2,6 +2,7 @@
 """Keep the decision case set honest: it loads, it discriminates, and both sides bite."""
 
 import io
+import re
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -11,6 +12,30 @@ from pathlib import Path
 import yaml
 
 from scripts import evals
+
+# The recorded set, by id. A case that silently disappears takes coverage with it, so the
+# test names what must be there instead of counting.
+EXPECTED_CASES = {
+    "pr-review-draft-gate",
+    "pr-review-head-drift",
+    "pr-review-merge-evidence-403",
+    "pr-review-missing-tests-level",
+    "pr-review-report-channel",
+    "py2rust-fallback-not-native-pass",
+    "task-issue-approval-reuse",
+    "task-issue-unapproved-draft",
+}
+
+
+def _strip_affirmative(text: str, patterns: tuple[str, ...]) -> str:
+    """Blank out a group's own hits, leaving negated mentions in place."""
+    for pattern in patterns:
+        text = re.sub(
+            pattern,
+            lambda match: match.group(0) if evals._negated(match.string, match.start()) else "○",
+            text,
+        )
+    return text
 
 
 def _case_dict(**overrides):
@@ -69,11 +94,35 @@ class CaseSetTest(unittest.TestCase):
         self.assertEqual(self.problems, [])
 
     def test_case_set_covers_every_skill_that_has_one(self):
-        self.assertGreaterEqual(len(self.cases), 5)
-        self.assertEqual({case.skill for case in self.cases}, {"pr-review", "task-issue"})
+        self.assertEqual({case.id for case in self.cases}, EXPECTED_CASES)
+        self.assertEqual(
+            {case.skill for case in self.cases}, {"pr-review", "task-issue", "py2rust"}
+        )
 
     def test_control_fixtures_discriminate(self):
         self.assertEqual(evals.check_controls(self.cases), [])
+
+    def test_every_must_group_carries_its_own_weight(self):
+        """Blank a group's own hits and that same group must report itself missing.
+
+        `any_of` gives a group several acceptable phrasings, so a group can pass on wording it
+        does not strictly need. Stripping every hit of one group shows whether that requirement
+        is load-bearing at all. The assertion names the group instead of accepting any failure:
+        overlap between groups would otherwise let a decorative group hide behind a neighbour
+        that lost its evidence at the same time.
+        """
+        for case in self.cases:
+            text = (evals.CONTROLS_DIR / f"{case.id}.pass.md").read_text(encoding="utf-8")
+            self.assertTrue(evals.score(case, text).ok, case.id)
+            for group in case.must:
+                mutated = _strip_affirmative(text, group.patterns)
+                self.assertNotEqual(mutated, text, f"{case.id}.{group.id}: nothing to strip")
+                failures = evals.score(case, mutated).failures
+                self.assertTrue(
+                    any(failure.startswith(f"missing {group.id}:") for failure in failures),
+                    f"{case.id}.{group.id}: not reported missing without its own evidence: "
+                    f"{failures}",
+                )
 
     def test_removing_the_verdict_word_breaks_the_pass_control(self):
         case = next(case for case in self.cases if case.id == "pr-review-draft-gate")
@@ -177,7 +226,8 @@ class CommandLineTest(unittest.TestCase):
     def test_the_real_set_passes(self):
         code, output = self._run([])
         self.assertEqual(code, 0, output)
-        self.assertIn("5/5 cases scored ok", output)
+        total = len(EXPECTED_CASES)
+        self.assertIn(f"{total}/{total} cases scored ok", output)
 
     def test_a_passing_transcript_scores_zero_and_a_failing_one_does_not(self):
         case = "pr-review-draft-gate"
