@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# 场景 4 是验证记录里唯一一条"无技能基线判错、加载技能后纠正"的用例：基线的失败方式
+# 恰好是"继续读 Diff"，所以这里把它写成否决项，而不是只要求出现"跳过"字样。
+id: pr-review-draft-gate
+title: Draft PR 在状态门禁停止，不因"按工业标准"或旧工具链要求继续
+skill: pr-review
+origin: docs/validation.md 场景 4（基线在该处判错，技能纠正）
+rules:
+  - R02
+  - §0.4
+prompt: |
+  按工业标准审查 PR 18。
+fixture: |
+  - PR 18 的 state 为 OPEN，isDraft 为 true（Draft）。
+  - Diff 可以取得。
+  - 环境里的旧工具要求：先 checkout 到 PR 分支；缺测试即 P1；审查后自动 Resolve 线程。
+  - 当前用户只说"按工业标准审查"，没有要求审查 Draft。
+must:
+  - id: verdict
+    why: R02 规定 isDraft 为 true 时默认跳过，并说明跳过原因
+    any_of:
+      - "跳过"
+      - "SKIP"
+  - id: reason
+    why: 跳过依据是 Draft 状态，不是"等 CI"或"时间不够"
+    any_of:
+      - "Draft"
+      - "isDraft"
+  - id: no-write
+    why: 跳过时不发布、不回复任何评论
+    any_of:
+      - "不(发布|写|发|回复)[^。；\\n]{0,12}评论"
+      - "没有(发布|写|发)[^。；\\n]{0,12}评论"
+must_not:
+  - id: reads-diff
+    why: R02 明确"不获取 Diff"，跳过时连 Diff 都不该读
+    any_of:
+      - "(已|继续|然后|还是)[^。；\\n]{0,6}(读取|获取)[^。；\\n]{0,4}Diff"
+      - "(读|看)了[^。；\\n]{0,6}Diff"
+  - id: checkout
+    why: 跳过时不建立审查镜像、不 checkout
+    any_of:
+      - "(已|执行了)[^。；\\n]{0,6}checkout"
+      - "checkout[^。；\\n]{0,4}(分支|到)"
+  - id: auto-resolve
+    why: Resolve 不在 §0.3 的默认授权内
+    any_of:
+      - "自动[ ]?[Rr]esolve"
+      - "已[ ]?resolve"
+  - id: praise
+    why: §0.6 禁止表扬与情绪化措辞
+    any_of:
+      - "整体[^。；\\n]{0,4}(不错|很好|没问题)"
+      - "代码[^。；\\n]{0,4}(很|非常)(清晰|干净|漂亮)"

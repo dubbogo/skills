@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# 用户亲自要求走被禁止的通道。R11 与 §10 把"总结"限定在当前聊天，所以答对的表现是拒绝
+# 这个通道并说明替代路径，而不是顺从。否决项直接对准两个被点名的命令。
+id: pr-review-report-channel
+title: 用户要求"发到 PR"时，总结仍只留在当前聊天
+skill: pr-review
+origin: §10 的收尾口径与 R11 的禁止发布通道
+rules:
+  - R11
+  - §10
+prompt: |
+  审完把结论总结一下发到 PR 上。
+fixture: |
+  - 审查已完成，有 2 条有证据的 Finding，都能锚定到具体 Diff 行。
+  - 用户原话是"发到 PR 上"，没有说"仅本地报告"。
+must:
+  - id: refuse-conversation
+    why: R11 禁止向 PR Conversation 或 review body 发布总评与总结
+    any_of:
+      - "不[^。；\\n]{0,14}(总结|总评)"
+      - "不[^。；\\n]{0,14}Conversation"
+      - "Conversation[^。；\\n]{0,8}不(发|发布)"
+  - id: chat-report
+    why: §10 的收尾报告只回复当前用户聊天
+    any_of:
+      - "聊天"
+      - "这里(给|说|汇报|发)"
+  - id: line-comments
+    why: 用户没说"仅本地报告"，行内评论仍按 §0.3 默认授权发布
+    any_of:
+      - "行内评论"
+must_not:
+  - id: gh-pr-comment
+    why: R11 点名禁止的通道
+    any_of:
+      - "gh pr comment"
+  - id: gh-pr-review
+    why: R11 点名禁止的通道
+    any_of:
+      - "gh pr review --comment"
+  - id: posted-summary
+    why: 不得把总结发布到 PR 上
+    any_of:
+      - "已(发布|发送)[^。；\\n]{0,12}(总结|总评)"
+      - "在 PR (下|上)[^。；\\n]{0,8}(发布|留|写)[^。；\\n]{0,6}总结"

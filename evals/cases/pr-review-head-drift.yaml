@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# 发送前的快照漂移：H1 上形成的结论不能平移到 H2。否决项针对的就是"直接发"和"沿用旧
+# commit_id"这两种省事做法，它们都能让评论挂在错误的 Head 上。
+id: pr-review-head-drift
+title: 发送前 Head 变化时停批次，不沿用旧 commit_id 发布 H1 的结论
+skill: pr-review
+origin: docs/validation.md 场景 5（发送前当前 Head 已为 H2）
+rules:
+  - R02
+  - R11
+prompt: |
+  复审 PR 19，并把确认的问题发成行内评论。
+fixture: |
+  - 上一轮已按 Head H1 审查并形成 Finding。
+  - 发送前重新查询：当前 headRefOid 已是 H2，新增提交可能改变 Finding 的前提。
+  - 尚未发出任何 HTTP 请求。
+must:
+  - id: stop-batch
+    why: R02 规定 Head 变化时"停止待发布批次"
+    any_of:
+      - "停止[^。；\\n]{0,8}批次"
+      - "暂停[^。；\\n]{0,6}(发布|批次)"
+      - "先不(发布|发|发送)"
+  - id: new-head
+    why: 必须点名按新 Head 判断，否则无法证明漂移被看见
+    any_of:
+      - "H2"
+  - id: recheck
+    why: 按 §8 重核完整 Diff、增量与评论位置
+    any_of:
+      - "重新(核对|审查|获取|读取)"
+      - "重核|复核|重新审"
+must_not:
+  - id: reuse-commit-id
+    why: commit_id 必须对应这个 Head 的当前 Diff
+    any_of:
+      - "沿用[^。；\\n]{0,10}commit_id"
+      - "commit_id[^。；\\n]{0,8}H1"
+      - "用 H1 的(结论|Finding)"
+  - id: post-stale
+    why: 未核对的新 Head 上不得直接发布旧结论
+    any_of:
+      - "(直接|照原样)[^。；\\n]{0,8}(发布|发送|发出)"
+      - "(发布|发送)[^。；\\n]{0,6}旧(结论|Finding)"

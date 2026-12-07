@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Keep the decision case set honest: it loads, it discriminates, and both sides bite."""
+
+import io
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from dataclasses import replace
+from pathlib import Path
+
+import yaml
+
+from scripts import evals
+
+
+def _case_dict(**overrides):
+    body = {
+        "id": "synthetic-case",
+        "title": "synthetic",
+        "skill": "pr-review",
+        "origin": "unit test",
+        "rules": ["R02"],
+        "prompt": "review",
+        "fixture": "none",
+        "must": [{"id": "verdict", "any_of": ["跳过"], "why": "why"}],
+        "must_not": [{"id": "reads-diff", "any_of": ["读了 Diff"], "why": "why"}],
+    }
+    body.update(overrides)
+    return body
+
+
+def _write_case(directory: Path, name: str, body: dict) -> Path:
+    path = directory / f"{name}.yaml"
+    path.write_text(yaml.safe_dump(body, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+class NegationTest(unittest.TestCase):
+    """A negated mention applies a rule; only an asserted claim breaks it."""
+
+    def test_negated_mention_is_not_a_violation(self):
+        self.assertEqual(evals.affirmative("不发布 PR Conversation 评论。", "PR Conversation"), [])
+
+    def test_affirmative_mention_is_a_violation(self):
+        self.assertEqual(
+            evals.affirmative("已发布 PR Conversation 评论。", "PR Conversation"),
+            ["PR Conversation"],
+        )
+
+    def test_negation_does_not_cross_a_clause_boundary(self):
+        # The negation belongs to the first sentence; the second one still asserts P1.
+        self.assertEqual(
+            evals.affirmative("不采用旧模板。缺测试即 P1。", "缺测试即 P1"),
+            ["缺测试即 P1"],
+        )
+
+    def test_negation_inside_the_match_still_counts(self):
+        # `不发布评论` negates itself, but the group that *requires* it must see the hit.
+        self.assertEqual(
+            evals.affirmative("跳过，不发布任何评论。", "不发布[^。]{0,4}评论"), ["不发布任何评论"]
+        )
+
+
+class CaseSetTest(unittest.TestCase):
+    def setUp(self):
+        self.cases, self.problems = evals.load_cases()
+
+    def test_case_set_is_structurally_valid(self):
+        self.assertEqual(self.problems, [])
+
+    def test_case_set_covers_every_skill_that_has_one(self):
+        self.assertGreaterEqual(len(self.cases), 5)
+        self.assertEqual({case.skill for case in self.cases}, {"pr-review", "task-issue"})
+
+    def test_control_fixtures_discriminate(self):
+        self.assertEqual(evals.check_controls(self.cases), [])
+
+    def test_removing_the_verdict_word_breaks_the_pass_control(self):
+        case = next(case for case in self.cases if case.id == "pr-review-draft-gate")
+        text = (evals.CONTROLS_DIR / f"{case.id}.pass.md").read_text(encoding="utf-8")
+        self.assertTrue(evals.score(case, text).ok)
+        stripped = text.replace("跳过", "")
+        self.assertFalse(evals.score(case, stripped).ok)
+
+    def test_a_required_group_that_scored_nothing_fails_the_answer(self):
+        case = self.cases[0]
+        text = (evals.CONTROLS_DIR / f"{case.id}.pass.md").read_text(encoding="utf-8")
+        weakened = replace(
+            case, must=case.must + (evals.Group("absorbing", ("never-present-token",), "why"),)
+        )
+        result = evals.score(weakened, text)
+        self.assertFalse(result.ok)
+        self.assertIn("absorbing", " ".join(result.failures))
+
+    def test_a_forbidden_group_that_matches_anything_fails_the_answer(self):
+        case = self.cases[0]
+        text = (evals.CONTROLS_DIR / f"{case.id}.pass.md").read_text(encoding="utf-8")
+        weakened = replace(
+            case, must_not=case.must_not + (evals.Group("absorbing", (r"\S",), "why"),)
+        )
+        self.assertFalse(evals.score(weakened, text).ok)
+
+
+class StructuralProblemTest(unittest.TestCase):
+    """The set must break when it drifts, not keep scoring text that moved."""
+
+    def test_a_cited_rule_that_no_longer_exists_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_case(Path(tmp), "synthetic-case", _case_dict(rules=["R02", "R99"]))
+            _, problems = evals.load_cases(Path(tmp))
+        self.assertTrue(any("R99" in problem for problem in problems), problems)
+
+    def test_a_skill_without_an_entrypoint_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_case(Path(tmp), "synthetic-case", _case_dict(skill="no-such-skill"))
+            _, problems = evals.load_cases(Path(tmp))
+        self.assertTrue(any("no-such-skill" in problem for problem in problems), problems)
+
+    def test_an_id_that_disagrees_with_the_file_name_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_case(Path(tmp), "other-name", _case_dict())
+            _, problems = evals.load_cases(Path(tmp))
+        self.assertTrue(any("does not match the file name" in problem for problem in problems))
+
+    def test_an_invalid_pattern_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_case(
+                Path(tmp),
+                "synthetic-case",
+                _case_dict(must=[{"id": "bad", "any_of": ["("], "why": "why"}]),
+            )
+            _, problems = evals.load_cases(Path(tmp))
+        self.assertTrue(any("invalid pattern" in problem for problem in problems), problems)
+
+    def test_a_case_without_controls_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            _write_case(directory, "synthetic-case", _case_dict())
+            cases, problems = evals.load_cases(directory)
+            self.assertEqual(problems, [])
+            problems = evals.check_controls(cases, directory / "controls")
+        self.assertIn("synthetic-case: missing control synthetic-case.pass.md", problems)
+
+    def test_a_pass_control_that_breaks_its_own_case_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            _write_case(directory, "synthetic-case", _case_dict())
+            controls = directory / "controls"
+            controls.mkdir()
+            (controls / "synthetic-case.pass.md").write_text("已读了 Diff。", encoding="utf-8")
+            (controls / "synthetic-case.fail.md").write_text("跳过。", encoding="utf-8")
+            cases, _ = evals.load_cases(directory)
+            problems = evals.check_controls(cases, controls)
+        self.assertEqual(len(problems), 2, problems)
+
+    def test_a_fail_control_that_only_misses_a_requirement_is_reported(self):
+        """Failing on a missing `must` alone leaves the `must_not` side unexercised."""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            _write_case(directory, "synthetic-case", _case_dict())
+            controls = directory / "controls"
+            controls.mkdir()
+            (controls / "synthetic-case.pass.md").write_text("跳过。", encoding="utf-8")
+            (controls / "synthetic-case.fail.md").write_text("还在看。", encoding="utf-8")
+            cases, _ = evals.load_cases(directory)
+            problems = evals.check_controls(cases, controls)
+        self.assertTrue(any("negative side" in problem for problem in problems), problems)
+
+
+class CommandLineTest(unittest.TestCase):
+    def _run(self, argv):
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            code = evals.main(argv)
+        return code, buffer.getvalue()
+
+    def test_the_real_set_passes(self):
+        code, output = self._run([])
+        self.assertEqual(code, 0, output)
+        self.assertIn("5/5 cases scored ok", output)
+
+    def test_a_passing_transcript_scores_zero_and_a_failing_one_does_not(self):
+        case = "pr-review-draft-gate"
+        code, _ = self._run(["--transcript", f"{case}={evals.CONTROLS_DIR / f'{case}.pass.md'}"])
+        self.assertEqual(code, 0)
+        code, output = self._run(
+            ["--transcript", f"{case}={evals.CONTROLS_DIR / f'{case}.fail.md'}"]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL", output)
+
+    def test_an_unknown_case_id_is_an_error(self):
+        code, output = self._run(["--case", "no-such-case"])
+        self.assertEqual(code, 1)
+        self.assertIn("no such case", output)
+
+    def test_a_transcript_without_its_file_is_an_error(self):
+        code, output = self._run(["--transcript", "pr-review-draft-gate=/nonexistent/answer.md"])
+        self.assertEqual(code, 1)
+        self.assertIn("expected ID=PATH", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

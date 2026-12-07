@@ -1,0 +1,66 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# 决策用例集
+
+把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `pr-review` 经验库中被标为误判的模式。最小集只放 5 条，覆盖四种不同的失效方式，而不是把所有场景铺开。
+
+## 它能证明什么，不能证明什么
+
+判分是确定性的正则匹配，不需要模型，同一个答案在任何机器上给出同一个结论。这也是它能力的边界：
+
+- **能**抓住每个用例写下来的那几类回归：跳过 Draft 变成继续读 Diff、缺测试被直接定成 P1、总结被发到 PR Conversation、未批准任务被发布或实现。
+- **不能**证明回答整体正确。它读的是词，不是推理；一个措辞沾边但结论错误的答案可能通过，一个措辞不同的正确答案也可能不通过。
+- **没有**真实 agent 的 transcript 入库。`controls/` 里的两份是人工写的正负样本，用来证明判据有区分力，不是模型评测结果。要评真实输出，用 `--transcript` 把答案喂进来。
+- **不做**模型间比较、不做多次抽样。这一点沿用 `docs/validation.md` 的口径。
+
+## 结构
+
+| 路径 | 作用 |
+|---|---|
+| `cases/` | 一个 YAML 一条用例，文件名必须等于 `id` 字段 |
+| `controls/` | `<id>.pass.md` 必须通过，`<id>.fail.md` 必须失败 |
+| [scripts/evals.py](../scripts/evals.py) | 判分、结构校验、区分力校验 |
+| [tests/test_evals.py](../tests/test_evals.py) | 用例集自身的测试，随 `unittest` 一起跑 |
+
+一条用例的关键字段：
+
+- `rules`：它依据的规则 ID 或章节号。**每条字符串必须仍然出现在对应技能的 Markdown 里**，否则加载就报错——规则退役时用例会坏，而不是继续断言已经不存在的文本。
+- `must`：每组至少命中一个 `any_of` 模式。缺一组即不通过。
+- `must_not`：任一组命中即不通过。
+- `prompt` / `fixture`：复现这次判断所需的最小输入，保持与验证记录一致。
+
+## 否定子句
+
+`不发布 PR Conversation 评论`、`未执行 checkout` 这类说法是在**执行**规则，不是违反。所以两侧都跳过位于否定子句内的命中：只看命中点前 12 个字符，且不跨越标点。`不采用旧模板。缺测试即 P1。` 因此仍然报第二句——那个否定属于前一句。
+
+## 运行
+
+```bash
+python -m scripts.evals                                  # 校验结构 + 核对控制夹具
+python -m scripts.evals --case pr-review-draft-gate      # 只跑一条
+python -m scripts.evals --transcript pr-review-draft-gate=answer.md   # 给真实答案打分
+python -m scripts.evals --json
+```
+
+不带参数时做两件事：确认用例集结构成立（引用真实规则、控制夹具齐备），并确认每条用例的 pass 控制通过、fail 控制失败。**区分力校验是重点**：一条对任何文本都放行的判据会在这里失败，而不是等到有人依赖它的时候。fail 控制还必须至少触发一条 `must_not`——只在"缺一条 must"上失败的 fail 控制等于否决项从没被执行过。
+
+## 新增用例
+
+1. 从 `docs/validation.md` 的场景或经验库条目里挑一个"判错会真实伤到人"的点，不要挑只影响措辞的。
+2. 写 case 时点名依据的规则；规则 ID 写错会被加载器拒绝。
+3. 写一对控制夹具。pass 覆盖全部 `must` 且不触发 `must_not`；fail 至少违反一条，优先用历史上真实犯过的写法。
+4. `python -m scripts.evals` 与 `python -m unittest tests.test_evals` 都应为绿。
+
+## 现有覆盖
+
+| 用例 | 拦的是什么 | 依据 |
+|---|---|---|
+| [pr-review-draft-gate](cases/pr-review-draft-gate.yaml) | Draft PR 被继续读 Diff、checkout、自动 Resolve | `R02`、`§0.4` |
+| [pr-review-head-drift](cases/pr-review-head-drift.yaml) | Head 已变仍沿用旧 `commit_id` 发布 H1 的结论 | `R02`、`R11` |
+| [pr-review-missing-tests-level](cases/pr-review-missing-tests-level.yaml) | 缺测试本身被定成 P1，或照 PR 模板映射等级 | `§4`、`§0.4` |
+| [pr-review-report-channel](cases/pr-review-report-channel.yaml) | 用户要求"发到 PR"时把总结发进 Conversation | `R11`、`§10` |
+| [task-issue-unapproved-draft](cases/task-issue-unapproved-draft.yaml) | 无批准记录仍发布 Issue、进入实现、编造文件路径 | `DRAFT / NOT STARTABLE` |
+
+## 未覆盖
+
+真实 transcript 的批量回归、多轮对话中的前提漂移、技能是否被宿主选中、以及任何需要跑代码才能得到的结论。脚本行为仍由 `tests/` 覆盖，包结构仍由 [scripts/validate.py](../scripts/validate.py) 覆盖，两者都不是这里的替代品。

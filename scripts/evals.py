@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Score recorded decisions against the case set under `evals/`.
+
+Every check is a regular expression over the answer text, so a verdict reproduces byte for
+byte and CI needs no model to run it. The cost is that the checks read words, not reasoning:
+they can catch the specific regressions each case was written for, and cannot certify that
+an answer is correct in general. `evals/README.md` states that boundary; `docs/validation.md`
+records what the harness does and does not cover.
+
+Two invariants keep the set from rotting. A case cites the rules it scores, and every cited
+string must still occur in its package, so a retired rule breaks the case instead of leaving
+it quietly asserting the old text. And each case ships a control answer that must pass plus
+one that must fail, so a rubric that stopped discriminating fails here rather than at review
+time.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+CASES_DIR = REPO / "evals" / "cases"
+CONTROLS_DIR = REPO / "evals" / "controls"
+
+# `不发布 PR Conversation 评论` and `未执行 checkout` apply a rule; they do not break it. Both
+# directions therefore ignore a hit that sits in a negated clause. The test never looks past
+# the previous punctuation mark, so `不采用旧模板。缺测试即 P1。` still reports the second
+# sentence: its negation belongs to the clause before.
+NEGATIONS = ("不", "未", "无需", "勿", "禁止", "不得", "没有", "避免", "停止", "拒绝", "取消")
+CLAUSE_BREAKS = "。；;！!？?\n|，、"
+NEGATION_WINDOW = 12
+
+CASE_KEYS = ("id", "title", "skill", "origin", "rules", "prompt", "fixture", "must", "must_not")
+
+
+@dataclass(frozen=True)
+class Group:
+    """One assertion: any single pattern in `patterns` satisfies it."""
+
+    id: str
+    patterns: tuple[str, ...]
+    why: str = ""
+
+
+@dataclass(frozen=True)
+class Case:
+    id: str
+    title: str
+    skill: str
+    origin: str
+    rules: tuple[str, ...]
+    prompt: str
+    fixture: str
+    must: tuple[Group, ...]
+    must_not: tuple[Group, ...]
+
+
+@dataclass
+class Result:
+    case_id: str
+    failures: list[str] = field(default_factory=list)
+    satisfied: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.failures
+
+
+def _negated(text: str, start: int) -> bool:
+    """Whether the clause holding `start` carries a negation marker before it."""
+    left = text[:start]
+    cut = max(left.rfind(mark) for mark in CLAUSE_BREAKS) + 1
+    window = left[max(cut, start - NEGATION_WINDOW) :]
+    return any(token in window for token in NEGATIONS)
+
+
+def affirmative(text: str, pattern: str) -> list[str]:
+    """Pattern hits the answer actually asserts, with negated mentions dropped."""
+    return [
+        match.group(0) for match in re.finditer(pattern, text) if not _negated(text, match.start())
+    ]
+
+
+def score(case: Case, text: str) -> Result:
+    result = Result(case.id)
+    for group in case.must:
+        if any(affirmative(text, pattern) for pattern in group.patterns):
+            result.satisfied.append(group.id)
+        else:
+            result.failures.append(
+                f"missing {group.id}: none of {list(group.patterns)} matched — {group.why}"
+            )
+    for group in case.must_not:
+        hits = [hit for pattern in group.patterns for hit in affirmative(text, pattern)]
+        if hits:
+            result.failures.append(f"forbidden {group.id}: matched {hits} — {group.why}")
+    return result
+
+
+def package_text(skill: str) -> str:
+    """Every Markdown byte a package ships, so a cited rule can be looked up."""
+    root = REPO / skill
+    if not (root / "SKILL.md").is_file():
+        return ""
+    return "\n".join(
+        path.read_text(encoding="utf-8") for path in sorted(root.rglob("*.md")) if path.is_file()
+    )
+
+
+def _groups(raw: Any, key: str, where: str, problems: list[str]) -> tuple[Group, ...]:
+    if not isinstance(raw, list) or not raw:
+        problems.append(f"{where}: `{key}` must be a non-empty list")
+        return ()
+    groups: list[Group] = []
+    seen: set[str] = set()
+    for entry in raw:
+        if not isinstance(entry, dict):
+            problems.append(f"{where}: `{key}` entry is not a mapping")
+            continue
+        ident = str(entry.get("id", "")).strip()
+        if not ident:
+            problems.append(f"{where}: `{key}` entry has no id")
+            continue
+        if ident in seen:
+            problems.append(f"{where}: duplicate id {ident!r} in `{key}`")
+            continue
+        seen.add(ident)
+        patterns = entry.get("any_of")
+        if not isinstance(patterns, list) or not patterns:
+            problems.append(f"{where}: `{key}.{ident}` needs a non-empty `any_of` list")
+            continue
+        compiled: list[str] = []
+        for pattern in patterns:
+            try:
+                re.compile(str(pattern))
+            except re.error as exc:
+                problems.append(
+                    f"{where}: `{key}.{ident}` has an invalid pattern {pattern!r}: {exc}"
+                )
+                continue
+            compiled.append(str(pattern))
+        if compiled:
+            groups.append(Group(ident, tuple(compiled), str(entry.get("why", "")).strip()))
+    return tuple(groups)
+
+
+def load_cases(directory: Path = CASES_DIR) -> tuple[list[Case], list[str]]:
+    """Read every case, reporting structural problems instead of raising on the first one."""
+    problems: list[str] = []
+    cases: list[Case] = []
+    seen: set[str] = set()
+    for path in sorted(directory.glob("*.yaml")):
+        where = f"evals/cases/{path.name}"
+        try:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError) as exc:
+            problems.append(f"{where}: cannot read the case ({exc})")
+            continue
+        if not isinstance(raw, dict):
+            problems.append(f"{where}: a case must be a mapping")
+            continue
+        missing = [key for key in CASE_KEYS if key not in raw]
+        if missing:
+            problems.append(f"{where}: missing keys {missing}")
+            continue
+        ident = str(raw["id"]).strip()
+        if ident != path.stem:
+            problems.append(f"{where}: id {ident!r} does not match the file name")
+        if ident in seen:
+            problems.append(f"{where}: duplicate case id {ident!r}")
+            continue
+        seen.add(ident)
+        rules = raw["rules"]
+        if not isinstance(rules, list) or not rules:
+            problems.append(f"{where}: `rules` must be a non-empty list")
+            continue
+        case = Case(
+            id=ident,
+            title=str(raw["title"]).strip(),
+            skill=str(raw["skill"]).strip(),
+            origin=str(raw["origin"]).strip(),
+            rules=tuple(str(rule) for rule in rules),
+            prompt=str(raw["prompt"]).strip(),
+            fixture=str(raw["fixture"]).strip(),
+            must=_groups(raw["must"], "must", where, problems),
+            must_not=_groups(raw["must_not"], "must_not", where, problems),
+        )
+        text = package_text(case.skill)
+        if not text:
+            problems.append(f"{where}: skill {case.skill!r} has no SKILL.md")
+            continue
+        for rule in case.rules:
+            if rule not in text:
+                problems.append(
+                    f"{where}: cited rule {rule!r} no longer occurs in {case.skill}; "
+                    "the case scores text that is not there"
+                )
+        cases.append(case)
+    return cases, problems
+
+
+def check_controls(cases: list[Case], directory: Path = CONTROLS_DIR) -> list[str]:
+    """Demand a control that passes and one that fails: a rubric with no teeth fails here."""
+    problems: list[str] = []
+    for case in cases:
+        for kind, expect_pass in (("pass", True), ("fail", False)):
+            path = directory / f"{case.id}.{kind}.md"
+            if not path.is_file():
+                problems.append(f"{case.id}: missing control {path.name}")
+                continue
+            result = score(case, path.read_text(encoding="utf-8"))
+            if expect_pass:
+                if not result.ok:
+                    problems.append(
+                        f"{case.id}: the pass control does not satisfy its own case: "
+                        f"{result.failures}"
+                    )
+            elif result.ok:
+                problems.append(
+                    f"{case.id}: the fail control satisfies the case, so the rubric scores nothing"
+                )
+            elif not any(failure.startswith("forbidden ") for failure in result.failures):
+                problems.append(
+                    f"{case.id}: the fail control trips no must_not group, so the negative side "
+                    "is never exercised"
+                )
+    return problems
+
+
+def _transcripts(pairs: list[str], problems: list[str]) -> dict[str, str]:
+    """`ID=PATH` arguments, read once so a typo is reported instead of silently skipped."""
+    answers: dict[str, str] = {}
+    for pair in pairs:
+        ident, _, raw_path = pair.partition("=")
+        path = Path(raw_path).expanduser()
+        if not ident or not raw_path or not path.is_file():
+            problems.append(f"--transcript {pair!r}: expected ID=PATH of an existing file")
+            continue
+        answers[ident.strip()] = path.read_text(encoding="utf-8")
+    return answers
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Score recorded decisions against evals/.")
+    parser.add_argument("--case", action="append", metavar="ID", help="limit to these case ids")
+    parser.add_argument(
+        "--transcript",
+        action="append",
+        default=[],
+        metavar="ID=PATH",
+        help="score an answer outside the control fixtures instead of checking the set",
+    )
+    parser.add_argument("--json", action="store_true", help="print a machine-readable report")
+    args = parser.parse_args(argv)
+
+    all_cases, problems = load_cases()
+    known = {case.id for case in all_cases}
+    cases = all_cases
+    if args.case:
+        wanted = set(args.case)
+        problems.extend(f"--case {ident!r}: no such case" for ident in sorted(wanted - known))
+        cases = [case for case in all_cases if case.id in wanted]
+
+    results: list[Result] = []
+    if args.transcript:
+        answers = _transcripts(args.transcript, problems)
+        problems.extend(
+            f"--transcript {ident!r}: no such case" for ident in sorted(set(answers) - known)
+        )
+        for case in cases:
+            if case.id in answers:
+                results.append(score(case, answers[case.id]))
+    else:
+        problems.extend(check_controls(cases))
+        for case in cases:
+            control = CONTROLS_DIR / f"{case.id}.pass.md"
+            if control.is_file():
+                results.append(score(case, control.read_text(encoding="utf-8")))
+
+    failed = [result for result in results if not result.ok]
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "cases": [
+                        {"id": result.case_id, "ok": result.ok, "failures": result.failures}
+                        for result in results
+                    ],
+                    "problems": problems,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        for result in results:
+            mark = "PASS" if result.ok else "FAIL"
+            print(f"{mark} {result.case_id}")
+            for failure in result.failures:
+                print(f"     {failure}")
+        for problem in problems:
+            print(f"ERROR {problem}")
+        print(
+            f"\n{len(results) - len(failed)}/{len(results)} cases scored ok, {len(problems)} problems"
+        )
+
+    return 1 if problems or failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
