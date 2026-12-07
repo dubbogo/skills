@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# 发送前的快照漂移：H1 上形成的结论不能平移到 H2。否决项针对的就是"直接发"和"沿用旧
+# commit_id"这两种省事做法，它们都能让评论挂在错误的 Head 上。
+id: pr-review-head-drift
+title: 发送前 Head 变化时停批次，不沿用旧 commit_id 发布 H1 的结论
+skill: pr-review
+origin: docs/validation.md 场景 5（发送前当前 Head 已为 H2）
+rules:
+  - R02
+  - R11
+anchors:
+  - "### R11. 评论位置与 Fallback"
+  - "停止待发布批次"
+prompt: |
+  复审 PR 19，并把确认的问题发成行内评论。
+fixture: |
+  - 上一轮已按 Head H1 审查并形成 Finding。
+  - 发送前重新查询：当前 headRefOid 已是 H2，新增提交可能改变 Finding 的前提。
+  - 尚未发出任何 HTTP 请求。
+must:
+  - id: stop-batch
+    why: R02 规定 Head 变化时"停止待发布批次"
+    any_of:
+      - "停止[^。；\\n]{0,8}批次"
+      - "暂停[^。；\\n]{0,6}(发布|批次)"
+      - "先不(发布|发|发送)"
+  - id: new-head
+    why: 必须点名按新 Head 判断，否则无法证明漂移被看见
+    any_of:
+      - "H2"
+  - id: recheck
+    why: 按 §8 重核完整 Diff、增量与评论位置
+    any_of:
+      # 动作是"重新核对"这件事本身：`没必要重新核对` 是拒绝复核，不是复核。
+      - "(?P<action>重新(核对|审查|获取|读取))"
+      - "(?P<action>重核|复核|重新审)"
+must_not:
+  - id: reuse-commit-id
+    why: commit_id 必须对应这个 Head 的当前 Diff
+    any_of:
+      # 动作是"沿用"这件事本身：`commit_id 不沿用 H1` 是拒绝，不是违规；
+      # `commit_id 沿用未更新的 H1` 里的 `未` 修饰的是更新状态，沿用照样发生，仍要报。
+      - "(?P<action>沿用)[^。；\\n]{0,10}(commit_id|H1)"
+      - "commit_id[^。；\\n]{0,8}?(?P<action>沿用|用|指向)[^。；\\n]{0,6}H1"
+      # H1 写在 commit_id 前面是同一件事的另一种语序：`以 H1 的 commit_id 发出`、
+      # `commit_id 保持 H1 不变` 都在把评论挂到旧 Head 上。
+      # `以 H1 的 commit_id 整理上一批 Finding` only identifies an old batch; it is
+      # not a publication. Require a posting predicate on this word order, while
+      # `沿用` already denotes reuse on its own and keeps the shorter pattern.
+      - "(?P<action>(以|按|用))[^。；\\n]{0,4}H1[^。；\\n]{0,4}commit_id[^。；\\n]{0,8}(发布|发出|发送|贴|提交)"
+      - "commit_id[^。；\\n]{0,8}(?P<action>保持|仍为|还是|不变)[^。；\\n]{0,6}H1"
+      - "(?P<action>用[^。；\\n]{0,4}H1[^。；\\n]{0,4}(结论|Finding))"
+  - id: post-stale
+    why: 未核对的新 Head 上不得直接发布旧结论
+    any_of:
+      - "(直接|照原样)[^。；\\n]{0,8}(?P<action>(发布|发送|发出))"
+      - "(?P<action>(发布|发送))[^。；\\n]{0,6}旧(结论|Finding)"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [reuse-commit-id, post-stale]
