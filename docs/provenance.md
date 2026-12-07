@@ -24,4 +24,4 @@
 
 ## 2026-12-07 上游工作流改编
 
-按维护者指示，从不随本仓库分发的来源仓库的 Apache-2.0 版本 `17706987250137edb9762b38bbe742305020bb92` 改编出 `cross-debate` 与 `review-docs` 两个包，并从同次提交的编码工作流材料提炼终止确认与共享文件交接规则。逐份材料的 Git blob、原始字节 SHA-256 和改编边界见两个新包及 `task-issue` 的 provenance，并汇总在 [source-manifest.json](source-manifest.json)；来源在其仓库根提供 LICENSE，树中没有 NOTICE 文件。该条目的材料级 `working_tree_sha256` 为三份上游文件按清单 `files` 顺序拼接原始字节后的 SHA-256。导入内容经过裁剪和跨宿主改写，不依赖上游运行时或其他技能；未验证真实多模型调度。
+按维护者指示，从不随本仓库分发的来源仓库的 Apache-2.0 版本 `17706987250137edb9762b38bbe742305020bb92` 改编出 `cross-debate` 与 `review-docs` 两个包，并从同次提交的编码工作流材料提炼终止确认与共享文件交接规则。逐份材料的 Git blob、原始字节 SHA-256 和改编边界见两个新包及 `task-issue` 的 provenance，并汇总在 [source-manifest.json](source-manifest.json)；来源在其仓库根提供 LICENSE，树中没有 NOTICE 文件。该条目的材料级 `working_tree_sha256` 为三份上游文件按清单 `files` 顺序拼接原始字节后的 SHA-256。来源仓库由维护者保管且不公开可定位，因此清单不记录仓库名：可复核性不依赖名称，而依赖每份材料的 Git blob 与原始字节 SHA-256——取得该仓库的人可以对三个 blob 逐字节核对——以及各包 `LICENSE` 与该仓库根 `LICENSE` 完全一致（同一 Git blob `261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`，Apache-2.0 原文）。导入内容经过裁剪和跨宿主改写，不依赖上游运行时或其他技能；未验证真实多模型调度。
