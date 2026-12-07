@@ -34,7 +34,20 @@ CONTROLS_DIR = REPO / "evals" / "controls"
 # directions therefore ignore a hit that sits in a negated clause. The test never looks past
 # the previous punctuation mark, so `不采用旧模板。缺测试即 P1。` still reports the second
 # sentence: its negation belongs to the clause before.
-NEGATIONS = ("不", "未", "无需", "勿", "禁止", "不得", "没有", "避免", "停止", "拒绝", "取消")
+NEGATIONS = (
+    "不",
+    "未",
+    "无需",
+    "没必要",
+    "勿",
+    "禁止",
+    "不得",
+    "没有",
+    "避免",
+    "停止",
+    "拒绝",
+    "取消",
+)
 # Each mark is listed in both widths, because an answer is free to mix them and a half-width
 # `,` has to split clauses exactly where `，` does. A missing width is not cosmetic: the window
 # then reaches back across that mark into a clause that already said `不`, the hit is filed as
@@ -87,7 +100,9 @@ def _negated(text: str, start: int) -> bool:
     left = text[:start]
     cut = max(left.rfind(mark) for mark in CLAUSE_BREAKS) + 1
     window = left[max(cut, start - NEGATION_WINDOW) :]
-    return any(token in window for token in NEGATIONS)
+    # `不过` concedes the clause before and asserts what follows, so its 不 negates nothing
+    # here: `不过已读取完整 Diff` still reports the read.
+    return any(token in window.replace("不过", "") for token in NEGATIONS)
 
 
 def affirmative(text: str, pattern: str) -> list[str]:

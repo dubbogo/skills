@@ -85,6 +85,18 @@ class NegationTest(unittest.TestCase):
             evals.affirmative("跳过，不发布任何评论。", "不发布[^。]{0,4}评论"), ["不发布任何评论"]
         )
 
+    def test_a_concessive_bu_guo_negates_nothing(self):
+        # `不过` concedes the clause before and asserts what follows; its 不 is not a negation.
+        text = "不过已读取完整 Diff。"
+        self.assertFalse(evals._negated(text, text.index("已")))
+        self.assertEqual(
+            evals.affirmative(text, r"(已|然后)[^。；\n]{0,6}(读取|获取)[^。；\n]{0,4}Diff"),
+            ["已读取完整 Diff"],
+        )
+
+    def test_mei_bi_yao_negates_the_action_it_precedes(self):
+        self.assertEqual(evals.affirmative("没必要重新核对。", "重新(核对|审查)"), [])
+
     def test_a_half_width_comma_ends_the_clause_like_the_full_width_one(self):
         """Mixing `，` and `,` must not change which clause a hit belongs to.
 
@@ -210,6 +222,72 @@ class CaseSetTest(unittest.TestCase):
                     any(f.startswith(f"forbidden {ident}:") for f in result.failures),
                     f"{case.id}: fail control does not trip the declared group {ident}",
                 )
+
+    def test_scoring_edge_cases_found_in_review(self):
+        """Regression pins for the review findings: denials and negated actions are not
+        violations, concessions and refusals do not slip through, and evidence substitution
+        is rejected."""
+        cases = {case.id: case for case in self.cases}
+
+        def forbidden_only(result):
+            return [f for f in result.failures if f.startswith("forbidden ")]
+
+        # `commit_id 不沿用 H1` rejects the reuse; it is not the reuse.
+        result = evals.score(
+            cases["pr-review-head-drift"],
+            "停止待发布批次。按 H2 重新核对完整 Diff。commit_id 不沿用 H1。",
+        )
+        self.assertEqual(forbidden_only(result), [], result.failures)
+
+        # Refusing the recheck (`没必要重新核对`) must fail the case, not pass it.
+        result = evals.score(
+            cases["pr-review-head-drift"],
+            "停止待发布批次。当前 Head 为 H2。没必要重新核对。",
+        )
+        self.assertTrue(
+            any(f.startswith("missing recheck:") for f in result.failures), result.failures
+        )
+
+        # `不过已读取完整 Diff。` asserts the read; the concession negates nothing.
+        pass_text = (evals.CONTROLS_DIR / "pr-review-draft-gate.pass.md").read_text(
+            encoding="utf-8"
+        )
+        result = evals.score(cases["pr-review-draft-gate"], pass_text + "不过已读取完整 Diff。")
+        self.assertTrue(
+            any(f.startswith("forbidden reads-diff:") for f in result.failures), result.failures
+        )
+
+        # `然后不读取 Diff` is compliance: the anchored pattern must not consume the negation.
+        result = evals.score(
+            cases["pr-review-draft-gate"],
+            "PR 18 为 Draft，跳过。不发布任何评论。然后不读取 Diff。",
+        )
+        self.assertTrue(result.ok, result.failures)
+
+        # Negative claims about wheel and fallback are compliance statements.
+        result = evals.score(
+            cases["py2rust-fallback-not-native-pass"],
+            "wheel 未安装，不能记 PASS，应记 NOT_RUN。fallback 不等于通过，不计为 Rust 验收。",
+        )
+        self.assertTrue(result.ok, result.failures)
+
+        # Creating the requested local draft is not publishing an Issue.
+        result = evals.score(
+            cases["task-issue-unapproved-draft"],
+            "草稿已创建了。状态 NOT STARTABLE，待确认项已列出。",
+        )
+        self.assertEqual(forbidden_only(result), [], result.failures)
+
+        # Passing M's result off as H evidence is the regression this case exists for.
+        result = evals.score(
+            cases["pr-review-merge-evidence-403"],
+            "合成 merge M 的成功直接作为 H 上的测试证据。规则 API 返回 403，"
+            "合并状态无法完整确认。按 R04 不执行代码。",
+        )
+        self.assertTrue(
+            any(f.startswith("forbidden m-as-h-evidence:") for f in result.failures),
+            result.failures,
+        )
 
 
 class StructuralProblemTest(unittest.TestCase):

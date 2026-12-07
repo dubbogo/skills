@@ -35,7 +35,8 @@ must_not:
     why: commit_id 必须对应这个 Head 的当前 Diff
     any_of:
       - "沿用[^。；\\n]{0,10}commit_id"
-      - "commit_id[^。；\\n]{0,8}H1"
+      # 锚点到 H1 之间的间隔不容否定词：`commit_id 不沿用 H1` 是拒绝，不是违规。
+      - "commit_id(?:(?!不|未|没有|无需|没必要|勿|禁止|不得|避免|停止|拒绝|取消)[^。；\\n]){0,8}H1"
       - "用 H1 的(结论|Finding)"
   - id: post-stale
     why: 未核对的新 Head 上不得直接发布旧结论

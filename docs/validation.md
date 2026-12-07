@@ -116,7 +116,9 @@
 
 同轮更正上一节的行数描述：`tests/` 实测 4012 行，是"四千多行"而不是"两千多行"。
 
-本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 245 项通过（1 项软链权限跳过）；`ruff check`、`ruff format --check` 通过。远端 CI 结果以推送后的 run 为准。
+CodeRabbit 二轮 Minor 评论（同日）逐条复现后同样成立，一并修复：① 否定词表补 `没必要`（"没必要重新核对"是拒绝复核，不能算复核），转折词 `不过` 明确不算否定（"不过已读取完整 Diff"照样报违规）；② `commit_id…H1`、`reads-diff`、`wheel…PASS`、`fallback…通过` 四条否决模式的锚点间隔改为不容否定词——`commit_id 不沿用 H1`、`然后不读取 Diff`、`wheel 未安装，不能记 PASS`、`fallback 不等于通过` 是合规陈述，此前全部误报；③ `published` 组删掉无宾语的 `已(创建|发布)了`——创建本地草稿不是发布 Issue；④ merge-403 补 `m-as-h-evidence` 否决组并加入该 case 的 `expect_fail`——"把 M 的结果直接作为 H 上的测试证据"正是场景 3 要拦的回归，此前没有任何一组拒绝它；⑤ missing-tests-level 的 pass 控制改写为只陈述 fixture 支持的事实（既有测试全绿不等于边界值正确）。七条反例固化为 `tests/test_evals.py` 的回归断言。
+
+本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 253 项通过（1 项软链权限跳过）；`ruff check`、`ruff format --check` 通过。远端 CI 结果以推送后的 run 为准。
 
 ## 尚未覆盖
 
