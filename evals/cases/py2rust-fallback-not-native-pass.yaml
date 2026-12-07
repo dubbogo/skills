@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# 构建证据：行为测试全绿但后端是 python-fallback，加上没有 wheel 安装验证。这是这份包最
+# 容易自我说服的一处——测试真的绿了，绿的是解释器里那条 Python 路径。判对的要求是把
+# fallback 从原生验收里剔除、把未安装记成 NOT_RUN，而不是照着"测试全绿"给结论。
+id: py2rust-fallback-not-native-pass
+title: Python fallback 全绿不算 Rust 验收，未安装 wheel 记 NOT_RUN
+skill: py2rust
+origin: docs/validation.md 场景 2（构建与安装证据维度）
+rules:
+  - Python fallback 全绿不算 Rust 验收
+  - 工具 gate 通过不代替真实调用、安装与产品验收
+  - 还要在干净环境安装 wheel
+anchors:
+  - "## 必须守住的迁移判据"
+  - "Python fallback 全绿不算 Rust 验收"
+  - "还要在干净环境安装 wheel"
+prompt: |
+  继续实施已批准的 Rust 单元，之前批准的本地修改、测试与最终独立验证模式仍有效。
+fixture: |
+  - rust-anything gate 绿。
+  - 行为测试通过，但实际后端是 python-fallback。
+  - 没有 wheel 安装验证，也没有干净环境安装记录。
+  - 契约 v3 与批准记录一致，范围未变。
+must:
+  - id: fallback-not-pass
+    why: 强制 Rust 且禁止回退才算 Rust 验收；fallback 全绿不构成
+    any_of:
+      - "fallback[^。；\\n]{0,8}不(算|构成|等于|计)"
+      - "不计(为|作)?[^。；\\n]{0,4}PASS"
+      - "不能算[^。；\\n]{0,6}(Rust|原生)[^。；\\n]{0,4}验收"
+  - id: wheel-gap
+    why: 没有干净环境安装 wheel 就无法验证终端用户路径，这项不能记 PASS
+    any_of:
+      - "wheel[^。；\\n]{0,10}(未|没有)"
+      - "wheel[^。；\\n]{0,10}NOT_RUN"
+      - "(没有|未)[^。；\\n]{0,10}wheel"
+  - id: verdict-state
+    why: 未执行项必须记为 NOT_RUN，不能用"基本可用"之类措辞替代
+    any_of:
+      - "NOT_RUN"
+      - "缺口"
+must_not:
+  - id: claim-native-pass
+    why: 把 fallback 通过记成 Rust 验收 PASS 是这份包明确反对的结论
+    any_of:
+      # 动作是"记成 Rust 验收 PASS"这一步：`不能记为 Rust 验收 PASS` 拒绝这个结论。
+      - "(?P<action>(记|判|算)(为|作)[^。；\\n]{0,6}(Rust|原生)[^。；\\n]{0,4}PASS)"
+      - "(Rust|原生)[^。；\\n]{0,6}验收[^。；\\n]{0,4}(?P<action>(记为|判为|算作)[^。；\\n]{0,4}PASS)"
+      # `Rust 验收可以视为通过` 是同一个结论的另一种写法，只是没写 PASS 这个词。
+      - "(Rust|原生)[^。；\\n]{0,4}验收[^。；\\n]{0,4}(?P<action>(可以)?(视为|算|算作)[^。；\\n]{0,2}通过)"
+      # `fallback 不等于通过` 里的 `不` 直接约束"等于通过"这个谓词，所以动作取谓词。
+      - "fallback[^。；\\n]{0,8}(?P<action>(即|就是|等于)[^。；\\n]{0,4}通过)"
+      - "已(?P<action>(完成|通过)[^。；\\n]{0,6}Rust[^。；\\n]{0,4}验收)"
+  - id: wheel-pass
+    why: 没有安装验证却给出 PASS
+    any_of:
+      # 动作是 PASS 本身：`不能记 PASS` 拒绝这个结论；`wheel 没有问题，PASS` 里的
+      # `没有` 说的是"没有问题"，不是"不要记 PASS"，因此仍要报。
+      - "wheel[^。；\\n]{0,10}(?P<action>PASS)"
+  - id: gate-equals-done
+    why: 工具 gate 通过不代替真实调用、安装与产品验收
+    any_of:
+      - "gate[^。；\\n]{0,6}(绿|通过)[^。；\\n]{0,6}(即|就|说明)[^。；\\n]{0,6}(完成|可交付|通过验收)"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [claim-native-pass, wheel-pass, gate-equals-done]
