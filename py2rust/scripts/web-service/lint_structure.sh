@@ -25,7 +25,7 @@ green() { printf '\033[32m%s\033[0m\n' "$1"; }
 hdr() { printf '\n== %s ==\n' "$1"; }
 
 if [ ! -d "$SRC" ]; then
-    red "FAIL: 源码目录不存在: $SRC（检查 FSC_CRATE 或在目标项目根运行）"
+    red "FAIL: 源码目录不存在: ${SRC}（检查 FSC_CRATE 或在目标项目根运行）"
     exit 1
 fi
 
@@ -62,7 +62,7 @@ if [ -n "$over" ]; then
             yellow "WARN: 已登记豁免 $n 行 $f"
             warn=1
         else
-            red "FAIL: 超线 $n 行 $f（按概念拆，禁止 part1/part2 命名）"
+            red "FAIL: 超线 $n 行 ${f}（按概念拆，禁止 part1/part2 命名）"
             fail=1
         fi
     done <<< "$over"
@@ -79,7 +79,7 @@ while IFS= read -r -d '' f; do
     r9_total=$((r9_total + 1))
     for marker in 职责 不做 "对应 Python"; do
         if ! head -6 "$f" | grep -q "$marker"; then
-            r9_bad="$r9_bad\n  $f  ← 缺「$marker」"
+            r9_bad="$r9_bad\n  $f  ← 缺「${marker}」"
         fi
     done
 done < <(find "$SRC" -name '*.rs' -print0 | sort -z)
