@@ -1,0 +1,6 @@
+interface:
+  display_name: "证据驱动的技术文档"
+  short_description: "基于源码与验证证据撰写发布说明、迁移指南和 API 文档"
+  default_prompt: "使用 $review-docs 根据实际变更编写并核查文档。"
+policy:
+  allow_implicit_invocation: true
