@@ -139,6 +139,8 @@ CodeRabbit 二轮 Minor 评论（同日）逐条复现后同样成立，一并�
 
 全部反例固化为 `tests/test_evals.py` 的表驱动回归 `BindingRuleTest`，逐条点名用例与 `must_not` 组，断言点名单组而不是“任意一组命中”。判分接口相应拆成两个：违反侧用 `committed()`（否定 + 引号），要求侧仍用 `affirmative()`（只做否定）。
 
+残留边界如实记录：正则分不清否定的是动作还是修饰成分，所以否定词与动作之间隔着实词时一律按“没有绑定”处理——`未隔离环境读取` 报（对），`不能把 M 的结果直接作为 H 的证据` 也报（错）。否定词表只收了用例真正用到的那几个，不是中文否定语义的完整覆盖。
+
 本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 256 项通过（13 项 skip 来自本机文件系统大小写折叠、缺 POSIX bash 与软链权限，与本次改动无关）；`ruff check`、`ruff format --check` 通过，`scripts.validate.py` 4 包 PASS，`scripts.package` 通过。`unittest` 在本机会间歇性出现 1~2 个 `PermissionError`（Windows 删除临时目录时文件仍被占用），在未改动的 `abdb419` 上三次运行复现一次，与本次改动无关。远端 CI 结果以推送后的 run 为准。
 
 ## 尚未覆盖
