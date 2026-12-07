@@ -1,6 +1,6 @@
 ---
 name: cross-debate
-description: Use when the user requests independent perspectives, a structured debate, or cross-critique of a consequential question. 适用于明确要求多观点比较、辩论或交叉质询的场景。
+description: Use when the user requests independent perspectives, a structured debate, or cross-critique of a consequential question. 适用于明确要求多观点比较、辩论或交叉质询的场景；普通比较或单一视角回答不自动增加多 agent 流程。
 license: Apache-2.0
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: review-docs
-description: Use when preparing repository-grounded release notes, changelogs, migration guides, or API documentation that requires source-backed factual verification. 适用于基于实际变更撰写并核查发布、迁移或 API 文档。
+description: Use when preparing repository-grounded release notes, changelogs, migration guides, or API documentation that requires source-backed factual verification. 适用于基于实际变更撰写并核查发布、迁移或 API 文档；一般文字润色与代码注释不适用。
 license: Apache-2.0
 ---
 
