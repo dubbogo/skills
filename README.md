@@ -4,7 +4,7 @@
 
 [中文](README_CN.md) | English
 
-Agent skills for requirement analysis, task handoff, Python-to-Rust optimization and pull request review. The skills provide focused entrypoints with references loaded by role, stage and risk.
+Agent skills for requirement analysis, task handoff, Python-to-Rust optimization, pull request review, WSL2 disk compaction, structured multi-perspective debate and source-backed documentation writing. The skills provide focused entrypoints with references loaded by role, stage and risk.
 
 This is a community repository under the Dubbogo GitHub organization. It does not claim ASF project status or endorsement. Apache-2.0 is the license, not a project-status designation.
 
@@ -16,6 +16,8 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [py2rust](py2rust/SKILL.md) | Analyzing or executing Python-to-Rust optimization units in any Python repository | Semantic, native-path, installed-wheel and performance evidence |
 | [pr-review](pr-review/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with a verified export tar and a default-user check |
+| [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate | Attributed viewpoints and evidence-based synthesis |
+| [review-docs](review-docs/SKILL.md) | Writing source-backed release, migration or API documentation | Evidence-checked technical documentation |
 
 The review package indexes 10 repository profiles and historical diagnostic material. Fork identities remain separate. Diagnostic experience does not automatically add mandatory checks.
 

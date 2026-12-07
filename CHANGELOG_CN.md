@@ -6,6 +6,10 @@
 
 ## 未发布
 
+- `cross-debate` 与 `review-docs` 新技能包（#100）：改编自维护者提供的 Apache-2.0 工作流材料（上游提交 `1770698`）。`cross-debate` 用于比较独立观点、组织交叉质询并给出基于证据的综合结论；只有一条可用执行路径时降级为标注清楚的结构化自检，不冒充独立辩论。`review-docs` 依据当前源码、差异与测试证据撰写 changelog、发布说明、迁移指南和 API 文档，保证高影响陈述可追溯，并区分只读草稿与证据的独立事实核查与同上下文自检。两个包都移除了上游依赖特定宿主的 readiness、模型目录和运行时报表假设，不依赖 sibling 技能或特定 agent 运行时即可使用。
+
+- `task-issue` 执行者交接规则（#100）：coding agent 提示词要求在另一执行者接管同一批文件前，先确认原执行者确实已终止或使用隔离副本，不把「已请求停止」当作「已确认停止」。
+
 - `py2rust` web-service 脚本在 macOS 的 bash 下保持可读（可移植性补修）：九处提示语把命名变量直接贴着全角标点写（`"$f（"`、`"$got，"`、`"$marker」"`），而 bash 3.2（`/bin/bash`）与 4.4 会把该字符的首字节并进变量名，在 `set -u` 下脚本以 `unbound variable` 中止，连它正在拼装的那条报错都打不出来——`lint_structure.sh`、`parity.sh`、`verify-docker.sh` 三个脚本都中招，`verify-docker.sh` 的 `FSC_PRE_BUILD_HOOK` 失败分支也因此丢了退出码。九处统一改为 `${VAR}`。该问题在 CI 上不可见（Ubuntu 腿是 bash 5，Windows 腿跳过这些脚本），故由 `tests/test_shell_script_portability.py` 静态守卫，对修复前的代码会失败。
 
 - `compress-wsl` 承接 #97 评审意见：`append_default_user` 遇到 `[user]` 段内已有的 `default` 键（含空值 `default=`）时改为**原地替换其值**，不再插入第二个同名键——否则解析器若取到空值，导入后仍会进入 root，而脚本已打印成功提示；`quote_windows_arg` 对结尾反斜杠在闭合引号前成对补齐，使含空格且以 `\` 结尾的导入路径生成的 `recovery_command` 仍可执行（否则 `CommandLineToArgvW` 会吞掉闭合引号并把后续参数并进同一个值）。文档与 `--default-user` 措辞同步为"替换而非追加"的语义。

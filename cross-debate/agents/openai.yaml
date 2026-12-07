@@ -1,0 +1,6 @@
+interface:
+  display_name: "多观点分析与辩论"
+  short_description: "围绕明确问题比较观点、开展交叉质询并说明证据与分歧"
+  default_prompt: "使用 $cross-debate 分析这个问题，说明证据和各观点的分歧。"
+policy:
+  allow_implicit_invocation: true
