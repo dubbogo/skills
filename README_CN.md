@@ -28,6 +28,7 @@ Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fo
 克隆仓库后，将需要的技能**整个目录**复制到宿主支持的发现目录。例如，在克隆根目录执行：
 
 ```powershell
+# 从 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
 $skillName = 'task-issue'
 $skillRoot = Join-Path $env:USERPROFILE '.agents\skills'
 $destination = Join-Path $skillRoot $skillName
@@ -37,6 +38,7 @@ Copy-Item -LiteralPath (Join-Path (Get-Location) $skillName) -Destination $desti
 ```
 
 ```sh
+# 从 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
 skill_name=task-issue
 skill_root="$HOME/.agents/skills"
 mkdir -p "$skill_root"

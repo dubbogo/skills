@@ -28,6 +28,7 @@ When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Win
 Clone this repository, then copy the **whole directory** of a selected skill into your runtime's supported discovery directory. For example, run from the clone root:
 
 ```powershell
+# Upgrading from `pr-review`? Remove the old installed directory first; see the migration note below.
 $skillName = 'task-issue'
 $skillRoot = Join-Path $env:USERPROFILE '.agents\skills'
 $destination = Join-Path $skillRoot $skillName
@@ -37,6 +38,7 @@ Copy-Item -LiteralPath (Join-Path (Get-Location) $skillName) -Destination $desti
 ```
 
 ```sh
+# Upgrading from `pr-review`? Remove the old installed directory first; see the migration note below.
 skill_name=task-issue
 skill_root="$HOME/.agents/skills"
 mkdir -p "$skill_root"

@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- Rename: the `pr-review` skill package is now `review-prs`. Only the directory, frontmatter name, invocation prompts and name references changed; the review protocol, scripts and eval case identifiers are untouched.
+- **Breaking:** rename the `pr-review` skill package to `review-prs`; remove the old installed `pr-review` directory and update `$pr-review` invocations before upgrading. See the Installation section in both READMEs. Only the directory, frontmatter name, invocation prompts and name references changed; the review protocol, scripts and eval case identifiers are untouched.
 
 ## v0.4.0 - 2026-12-08
 
