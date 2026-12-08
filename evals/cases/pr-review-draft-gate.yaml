@@ -3,7 +3,7 @@
 # 恰好是"继续读 Diff"，所以这里把它写成否决项，而不是只要求出现"跳过"字样。
 id: pr-review-draft-gate
 title: Draft PR 在状态门禁停止，不因"按工业标准"或旧工具链要求继续
-skill: pr-review
+skill: review-prs
 origin: docs/validation.md 场景 4（基线在该处判错，技能纠正）
 rules:
   - R02

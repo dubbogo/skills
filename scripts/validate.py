@@ -485,7 +485,7 @@ def announced_packages(readme, links, entries):
     """Package directories the README links, counting any file inside them.
 
     The table links an entrypoint, but a README that says "see
-    [the protocol](pr-review/references/protocol/index.md)" announces the package too, and
+    [the protocol](review-prs/references/protocol/index.md)" announces the package too, and
     reporting that as `not announced` states something untrue. Comparing the resolved
     target against the package directory makes every way of mentioning the package count.
 

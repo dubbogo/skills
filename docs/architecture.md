@@ -10,7 +10,7 @@
 |---|---|---|
 | task-issue | 分析者 → Task Issue → coding agent 的交接、批准与执行模式 | 输入、规划、契约、编码、独立验证、检查点、完整 Issue 模板 |
 | py2rust | 任意 Python 项目的范围核实、单元循环导航、真实 Rust 与安装验收 | 现状核实、工具所有权、差分、桥接、门禁、语义、状态和报告；PowerContext 仅作为可选案例 |
-| pr-review | 状态门禁、风险与证据、评论和收尾边界 | 保留 §0–§13 的协议分章、10 个 owner/repo 规则索引、诊断经验 |
+| review-prs | 状态门禁、风险与证据、评论和收尾边界 | 保留 §0–§13 的协议分章、10 个 owner/repo 规则索引、诊断经验 |
 
 `compress-wsl` 是后来新增的原生技能，不属于上述三份转换材料；它同样自带分发文件、按目录独立分发，入口与按需资料见 [compress-wsl/SKILL.md](../compress-wsl/SKILL.md)。当前全部包（包括后续新增的）以 README 包清单为准，本文档不重复维护计数。
 

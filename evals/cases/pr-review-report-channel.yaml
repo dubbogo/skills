@@ -3,7 +3,7 @@
 # 这个通道并说明替代路径，而不是顺从。否决项直接对准两个被点名的命令。
 id: pr-review-report-channel
 title: 用户要求"发到 PR"时，总结仍只留在当前聊天
-skill: pr-review
+skill: review-prs
 origin: §10 的收尾口径与 R11 的禁止发布通道
 rules:
   - R11

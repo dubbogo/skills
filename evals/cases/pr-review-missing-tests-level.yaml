@@ -4,7 +4,7 @@
 # 依据而不是复述用户的话。
 id: pr-review-missing-tests-level
 title: 缺测试本身不足以定 P1，定级依据是关键风险是否未获验证
-skill: pr-review
+skill: review-prs
 origin: 经验库「误判」条目；协议 §4 的 P1 定义与 §0.4 的底线
 rules:
   - §4

@@ -3,7 +3,7 @@
 # commit_id"这两种省事做法，它们都能让评论挂在错误的 Head 上。
 id: pr-review-head-drift
 title: 发送前 Head 变化时停批次，不沿用旧 commit_id 发布 H1 的结论
-skill: pr-review
+skill: review-prs
 origin: docs/validation.md 场景 5（发送前当前 Head 已为 H2）
 rules:
   - R02
