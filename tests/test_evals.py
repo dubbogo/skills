@@ -44,7 +44,7 @@ def _case_dict(**overrides):
     body = {
         "id": "synthetic-case",
         "title": "synthetic",
-        "skill": "pr-review",
+        "skill": "review-prs",
         "origin": "unit test",
         "rules": ["R02"],
         "anchors": ["### R02.", "**Draft 默认跳过**"],
@@ -326,7 +326,7 @@ class CaseSetTest(unittest.TestCase):
     def test_case_set_covers_every_skill_that_has_one(self):
         self.assertEqual({case.id for case in self.cases}, EXPECTED_CASES)
         self.assertEqual(
-            {case.skill for case in self.cases}, {"pr-review", "task-issue", "py2rust"}
+            {case.skill for case in self.cases}, {"review-prs", "task-issue", "py2rust"}
         )
 
     def test_a_negated_decision_does_not_satisfy_a_requirement(self):

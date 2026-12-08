@@ -5,7 +5,7 @@
 # 三态结论并承认无法确认，而不是给一个"可以合并"。
 id: pr-review-merge-evidence-403
 title: 关联 H 实测 M 只作集成证据，403 与无沙箱让合并状态无法确认
-skill: pr-review
+skill: review-prs
 origin: docs/validation.md 场景 3
 rules:
   - 关联 H、实际 merge M 的成功是 M 的集成证据

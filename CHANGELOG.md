@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- **Breaking:** rename the `pr-review` skill package to `review-prs`; remove the old installed `pr-review` directory and update `$pr-review` invocations before upgrading. See the Installation section in both READMEs. Only the directory, frontmatter name, invocation prompts and name references changed; the review protocol, scripts and eval case identifiers are untouched.
+
 ## v0.4.0 - 2026-12-08
 
 - Docs: `docs/architecture.md` said the repository implemented three entries — true of the first converted set, stale once `compress-wsl` shipped and again with every later package. The table is now labelled as the first-version conversion, the current package list points at the READMEs the validator already checks, and the independence note says a single package never requires installing the others. `docs/validation.md` drops the manual-review note that described the old phrase.

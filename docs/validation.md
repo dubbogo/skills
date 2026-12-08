@@ -69,7 +69,7 @@
 - 拼错的文件不再同时算孤儿，但豁免只覆盖分发检查判定的那一个文件（按磁盘上的实际路径）：大小写敏感盘上与正确的 `LICENSE` 并存的另一个 `license` 属于多余文件，仍照常报 `unreferenced file`。
 - 仓库根 `LICENSE` 拼写不符报一条 `LICENSE case differs from on-disk spelling: …`，不再静默跳过许可证对照——改动前这条对照在大小写不敏感盘上执行、在 Linux 上跳过，结论本来就随平台变。
 - 目录链接落到没有入口文档的目录时，目录内的文件由那条 `directory link has no index.md or SKILL.md` 认领，可达性遍历把这些文件记为已交代，不再逐个报孤儿。
-- README 交叉核对：`README.md` 只要链接了任意一个包，就必须链接全部包，否则报 `skill package is not announced in README.md`。**“声明”按“链到包目录内的任意文件”判定**：表格链入口、链 `pr-review/references/protocol/index.md`、链包目录解析出的入口，都算声明——否则会对着一条真实存在的说明链接报“未声明”，文案与事实相反。指向包内但缺入口文档的目录链接（`NO_ENTRY`）同样算声明：那条链接本已由链接检查报出，再叠加一条“未声明”会让同一次缺陷报两次，且第二次说的不是事实。反向（README 声明了不存在的包）已由链接检查报 `missing link target`，所以加这一条即闭合了“声明与产物”的两个方向。
+- README 交叉核对：`README.md` 只要链接了任意一个包，就必须链接全部包，否则报 `skill package is not announced in README.md`。**“声明”按“链到包目录内的任意文件”判定**：表格链入口、链 `review-prs/references/protocol/index.md`、链包目录解析出的入口，都算声明——否则会对着一条真实存在的说明链接报“未声明”，文案与事实相反。指向包内但缺入口文档的目录链接（`NO_ENTRY`）同样算声明：那条链接本已由链接检查报出，再叠加一条“未声明”会让同一次缺陷报两次，且第二次说的不是事实。反向（README 声明了不存在的包）已由链接检查报 `missing link target`，所以加这一条即闭合了“声明与产物”的两个方向。
 - 标记目录拼写不符同样单列一条：`References/` 既不算标记目录（否则判定随文件系统变），也不能当作没看见（否则两个平台都静默），故统一报 `marker directory case differs from on-disk spelling: References`，与入口文件名、分发文件同一口径。
 - `PASS` 行只在核对确实执行时才写 `and README coverage`：README 不存在、无法解码、或一个包都不链接时该检查关闭，`PASS` 行随之不提，避免把“没跑”读成“跑过且通过”。
 
