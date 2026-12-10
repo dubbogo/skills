@@ -127,6 +127,28 @@
 本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 274 项通过（`tests/test_evals.py` 56 项，1 项 skip 来自本机文件系统大小写折叠）；`scripts/validate.py` 6 包 PASS；`ruff check` 与 `ruff format --check` 通过。回放：5 条错答全部 FAIL、6 条对答全部 PASS、8 条用例的 `fixture` 与 `prompt + fixture` 原样回填全部 FAIL。
 
 
+## 回归真值来源规则（2026-12-11）
+
+动机：`R13` 要求"修改判据后必须用已知的历史误判、漏判和撤回案例回归"，并自述"尚无案例集时须写明未做案例回归"。但它没有规定真值从哪来。用同一批评审意见既推导规则又验证规则，规则被改写也不会被发现——仓库里现成的 `evals/` 用例集，其来源正是 `docs/validation.md` 的离线场景与经验库里被标为误判的模式，而"当时认为有问题"不等于"这次改动确实有问题"。外部工程实践给出的做法是用结果侧证据（revert、fix-forward、事故、公开 issue 复现、canary 阻塞）而不是评审意见本身作为真值。
+
+实现：新增 `R20`（回归真值来源），落在 `review-prs` §11，与 `R13` 同处一节：
+
+- 真值分三类——**事实真值**（可核对的仓库或 PR 事实，以及实际发生过的误判、漏判、撤回及其后果）、**结果真值**（revert、fix-forward、线上事故、公开 issue 的复现、可观测的兼容性破坏）、**待验证假设**（由评审意见、机器人告警或静态工具输出直接推导出的结论）。
+- "这段代码对不对、这次改动该不该合入"只能取结果真值：评审意见、机器人告警与 Lint 输出是线索，单独出现时不构成真值。"评审做得对不对"可取事实真值。
+- 同一根因只认一份真值，结果侧证据优先，后到的意见不覆盖它；结果侧证据与当时结论相反时按 `§8` 取证后在原线程补证并改判，保留原记录。
+- 只有意见侧材料的条目必须写明缺哪一类真值；补不上的按 `R13` 记"未做案例回归"。
+
+规则 ID 按 `00-scope.md` 的编号约定追加为 `R20`，登记进 §0.2 索引与 `protocol/index.md` 的规则定位，`R01`–`R19` 未重排、未复用。来源与未采纳部分见 `review-prs/references/provenance.md` 的 2026-12-11 条目。
+
+边界：
+
+- 本次只新增判据，没有改写既有判据的内容，因此不触发 `R13` 自身的案例回归要求。
+- `evals/` 现有 8 条用例的真值仍然成立，它们的真值是可核对的 PR 事实（`isDraft=true`、`headRefOid` 已变为 H2、规则 API 返回 403、CI 关联 SHA 与实际 checkout 不同、用户原话"发到 PR 上"），不是评审意见本身，因此无需重写；`python -m scripts.evals` 复跑 8/8 通过。
+- `R20` 是加在 `review-prs` 协议上的判据，不对 `task-issue` 与 `py2rust` 的协议追加义务。
+- 未使用外部产品，未复现其指标，未核对其仓库与实现。
+
+本地结果（Windows，Python 3.14.0，仓库 `.venv`）：`pip check` 无依赖冲突；`ruff check scripts tests` 与 `ruff format --check scripts tests`（23 个文件已格式化）通过；`ruff check --isolated --select E9,F py2rust/scripts py2rust/assets` 通过；`scripts/validate.py` 6 包 PASS；`scripts.evals` 8/8 用例通过、0 problems；`unittest` 274 项通过、13 项 skip（1 项文件系统大小写折叠、1 项无符号链接权限、11 项需要 POSIX bash，均为本机环境所致，非本次改动引起，POSIX bash 相关用例在 Linux CI 腿上执行）；`scripts.package --output-dir dist` 6 个归档 PASS。远端 CI 结果以推送后的 run 为准。
+
 ## 尚未覆盖
 
 未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。

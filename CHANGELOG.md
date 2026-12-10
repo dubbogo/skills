@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `review-prs` protocol gains `R20` (regression truth source): `R13` already required regressing a rule change against known misjudgements, missed findings and retractions, but never said where the truth comes from, so a case set built from the same review opinions could confirm itself and a rewrite that reversed a rule could still pass. `R20` splits the truth into fact truth (verifiable repository or PR facts, plus the recorded outcome of an actual misjudgement, missed finding or retraction), outcome truth (revert, fix-forward, incident, a public issue reproducing the change, an observable compatibility break) and unverified assumption (a conclusion derived from review comments, bot findings or static analysis). A verdict about the code, or about whether a change may land, now needs outcome truth — opinions, bot findings and lint output are leads, not truth on their own; a verdict about whether the review itself was right may use fact truth. For one root cause only one truth counts and outcome-side evidence wins, a later opinion does not override it, and a case backed only by opinions has to state which kind of truth is missing. `R20` is registered in the §0.2 index of `00-scope.md` and in the rule map of `protocol/index.md`; the package provenance records the external blog the rule was derived from and the parts that were not adopted.
+
 ## v0.5.0 - 2026-12-08
 
 - **Breaking:** rename the `pr-review` skill package to `review-prs`; remove the old installed `pr-review` directory and update `$pr-review` invocations before upgrading. See the Installation section in both READMEs. Only the directory, frontmatter name, invocation prompts and name references changed; the review protocol, scripts and eval case identifiers are untouched.
