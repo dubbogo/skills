@@ -14,7 +14,7 @@ license: Apache-2.0
 
 | 当前请求 | 角色与必读资料 | 交付 |
 |---|---|---|
-| 分析、拆单、Issue 草稿或发布 | [输入与授权](references/inputs.md)、[规划](references/planning.md)、[契约](references/contract.md) | 人类概览、任务依赖、草稿或已回读的 Issue |
+| 分析、拆单、Issue 草稿或发布 | [输入与授权](references/inputs.md)、[规划](references/planning.md)、[契约](references/contract.md)、[检查点](references/checkpoints.md) | 人类概览、任务依赖、草稿或已回读的 Issue |
 | 执行或恢复已批准 Issue | [输入与授权](references/inputs.md)、[契约](references/contract.md)、[编码](references/coding.md)、[检查点](references/checkpoints.md) | 获批范围内的实现与逐项证据 |
 | 独立验证一个检查点 | [契约](references/contract.md)、[验证者](references/verification.md)、[检查点](references/checkpoints.md) | 对实际快照的方向判断、验收结果与下一动作 |
 
