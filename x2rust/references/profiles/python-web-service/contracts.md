@@ -88,7 +88,7 @@ with TestClient(app, raise_server_exceptions=False) as client:
 - 业务异常与 HTTP 异常调用里的字符串字面量：400 / 404 文案逐字复刻。
 - 枚举非法值：确认是 400 还是回落原值，用 case 实测而不是读代码猜。
 
-`export_contract.py diff` 把 Python 模型字段序与 Rust 同名 struct 比对；差异是**信息性提示**，需人工确认是刻意裁剪还是漏了字段，不要自动改码。
+`export_contract.py diff` 把 Python 模型字段序与 Rust 同名 struct 比对；差异是**信息性提示**，需人工确认是刻意裁剪还是漏了字段，不要自动改码。字段名口径：Rust 侧 `r#type` 按 `type` 比（Rust 关键字只能这么写），`#[serde(rename = "...")]` 按序列化名比（那才是对外契约里的键名）；同名 struct 分布在多个文件时脚本按歧义跳过并报出，不跨文件拼字段。
 
 ## 5. 响应形状核对清单
 

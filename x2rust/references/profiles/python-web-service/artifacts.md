@@ -98,3 +98,5 @@ python scripts/verify_artifacts.py bytes <python.file> <rust.file>
 ```
 
 退出码 0 表示一致，非 0 表示找到第一个差异（并打印定位信息）。需要在特定项目里扩展（多 sheet、指定列容差）时，复制脚本改造即可，别把它塞进通用包。
+
+`--rel-tol` 对整数单元格同样生效：openpyxl 把 `100.0` 写成 `<v>100</v>`，读回来是 int，整数值上的差异也走容差判定（超容差仍报 FAIL，容差内记一条「容差内差异」待人工核对）。不传 `--rel-tol` 时默认逐格精确相等。
