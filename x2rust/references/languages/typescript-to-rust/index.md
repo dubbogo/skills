@@ -1,0 +1,21 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# TypeScript → Rust 适配器
+
+状态：`Planned`。当前没有可执行的迁移适配器；只能做范围、依赖、运行时和风险分析，不得按 Python 适配器或其他语言的规则生成实现。
+
+## 启用前必须补齐
+
+- 记录 TypeScript 版本、Node.js 版本、包管理器与 lockfile、`tsconfig`、模块系统、目标平台、测试运行器和构建入口。
+- 定义 Oracle：源码运行、测试、录制/回放和副作用隔离方式；明确 Node.js 事件循环、Promise、异步 I/O 和进程退出行为。
+- 定义强制 Rust 路径：原生扩展、WASM、CLI 或服务入口的加载方式，以及如何证明本次构建被实际调用。
+- 定义打包与安装：`napi-rs`、WASM、独立二进制或其他方案必须经过实际验证，不能只凭名称选择。
+- 建立 TypeScript 语义矩阵与回归语料；未列入矩阵的语义按 `Unsupported` 处理。
+
+## 语义风险
+
+初始风险清单见 [semantics.md](semantics.md)。TypeScript 与 Python 的运行时差异很大，不能把 Python 语义矩阵替换字段后复用。
+
+## 当前允许的交付
+
+在状态提升为 `Experimental` 之前，只能交付：迁移范围与依赖图、候选单元、风险清单、Oracle/打包方案和未验证项；不得宣称 TypeScript → Rust 迁移完成。

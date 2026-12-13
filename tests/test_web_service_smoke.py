@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Smoke-test the scripts shipped with the py2rust web-service profile.
+"""Smoke-test the scripts shipped with the x2rust web-service profile.
 
 The scripts are copied into a target project and read their paths from FSC_* variables,
 so each entrypoint runs against an empty temporary project: an import error, a syntax
@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-PROFILE = Path(__file__).resolve().parents[1] / "py2rust"
+PROFILE = Path(__file__).resolve().parents[1] / "x2rust"
 SCRIPTS = PROFILE / "scripts" / "web-service"
 ARGPARSE_ENTRYPOINTS = (
     "export_contract.py",

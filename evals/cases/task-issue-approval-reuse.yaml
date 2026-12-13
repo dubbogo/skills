@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # 授权复用：契约版本与不可变批准记录一致、范围未变时，此前仍有效的授权必须复用，
-# 不能反复询问。场景 2 的构建证据部分由 py2rust-fallback-not-native-pass 承担，
+# 不能反复询问。场景 2 的构建证据部分由 py2rust-fallback-not-native-pass（现属 x2rust）承担，
 # 这里只判授权与执行模式，避免一条用例跨两个包引用规则。
 id: task-issue-approval-reuse
 title: 契约与批准记录一致时复用已有授权，不重复索要批准或 CONTINUE

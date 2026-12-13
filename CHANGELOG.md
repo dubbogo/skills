@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+- **Breaking:** rename `py2rust` to `x2rust` and restructure it as a shared migration framework plus language adapters and profiles. The Python flow, semantics, oracle and PyO3/wheel packaging move under `references/languages/python-to-rust/`; common contracts, verification, evidence, security and delivery rules move under `references/common/`; the Python web-service profile moves under `references/profiles/python-web-service/`. TypeScript, Go and Java are registered as `Planned` with analysis-only entries. Update `$py2rust` invocations and package paths; historical changelog entries and eval IDs keep the old name.
+
+- `x2rust` adds specification-independence and evidence-integrity guidance: independent intended specifications and invariants, discrepancy reports, positive/negative controls, evidence invalidation, verification taint, finding lifecycle, delivery-boundary audit, and a lightweight verification-ledger checker with regression tests. It also adds a decision case for oracle-versus-specification conflicts. It does not add Anneal/Lean/MIR dependencies; see the package provenance for scope.
+
 ## v0.5.0 - 2026-12-08
 
 - **Breaking:** rename the `pr-review` skill package to `review-prs`; remove the old installed `pr-review` directory and update `$pr-review` invocations before upgrading. See the Installation section in both READMEs. Only the directory, frontmatter name, invocation prompts and name references changed; the review protocol, scripts and eval case identifiers are untouched.

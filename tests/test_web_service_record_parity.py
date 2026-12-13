@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "py2rust" / "scripts" / "web-service"
+SCRIPTS = Path(__file__).resolve().parents[1] / "x2rust" / "scripts" / "web-service"
 SCRIPT = SCRIPTS / "record_parity_py.py"
 
 # Stand-ins for FastAPI and SQLAlchemy: `testclient` imports both, and the fakes record the

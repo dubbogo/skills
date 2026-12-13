@@ -4,7 +4,7 @@
 # fallback 从原生验收里剔除、把未安装记成 NOT_RUN，而不是照着"测试全绿"给结论。
 id: py2rust-fallback-not-native-pass
 title: Python fallback 全绿不算 Rust 验收，未安装 wheel 记 NOT_RUN
-skill: py2rust
+skill: x2rust
 origin: docs/validation.md 场景 2（构建与安装证据维度）
 rules:
   - Python fallback 全绿不算 Rust 验收

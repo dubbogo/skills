@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = (
-    Path(__file__).resolve().parents[1] / "py2rust" / "scripts" / "web-service" / "select_tests.py"
+    Path(__file__).resolve().parents[1] / "x2rust" / "scripts" / "web-service" / "select_tests.py"
 )
 FILES = (
     "crates/app/tests/user_test.rs",

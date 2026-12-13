@@ -6,6 +6,10 @@
 
 ## 未发布
 
+- **破坏性变更**：将 `py2rust` 升级为 `x2rust`，重构为“通用迁移框架 + 语言适配器 + 可选专档”。Python 流程、语义、Oracle 与 PyO3/wheel 打包移到 `references/languages/python-to-rust/`；通用契约、验证、证据、安全和交付规则移到 `references/common/`；Python Web 服务专档移到 `references/profiles/python-web-service/`。TypeScript、Go、Java 以 `Planned` 状态登记，只有分析入口。升级时需更新 `$py2rust` 调用与包路径；历史 CHANGELOG 条目和评测用例 ID 保留旧名。
+
+- `x2rust` 增加规格独立与可信证据规则：独立业务规格和不变量、Discrepancy Report、正负控、证据失效、验证降级留痕、Finding 生命周期、交付边界审计，以及带回归测试的轻量证据账本检查器；同时新增一条 Oracle 与业务规格冲突的决策用例。不引入 Anneal/Lean/MIR 依赖；来源与范围见包内 provenance。
+
 ## v0.5.0 - 2026-12-08
 
 - **破坏性变更**：将 `pr-review` 技能包重命名为 `review-prs`；升级前需删除旧安装目录 `pr-review`，并将 `$pr-review` 调用改为 `$review-prs`，详见两份 README 的安装章节。仅修改目录名、frontmatter 名称、调用提示与名称引用；审查协议、脚本及评测用例标识未改动。

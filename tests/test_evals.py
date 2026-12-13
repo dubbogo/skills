@@ -22,6 +22,7 @@ EXPECTED_CASES = {
     "pr-review-missing-tests-level",
     "pr-review-report-channel",
     "py2rust-fallback-not-native-pass",
+    "py2rust-spec-conflict-not-complete",
     "task-issue-approval-reuse",
     "task-issue-unapproved-draft",
 }
@@ -326,7 +327,7 @@ class CaseSetTest(unittest.TestCase):
     def test_case_set_covers_every_skill_that_has_one(self):
         self.assertEqual({case.id for case in self.cases}, EXPECTED_CASES)
         self.assertEqual(
-            {case.skill for case in self.cases}, {"review-prs", "task-issue", "py2rust"}
+            {case.skill for case in self.cases}, {"review-prs", "task-issue", "x2rust"}
         )
 
     def test_a_negated_decision_does_not_satisfy_a_requirement(self):

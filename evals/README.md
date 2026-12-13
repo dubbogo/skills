@@ -2,7 +2,7 @@
 
 # 决策用例集
 
-把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 8 条用例覆盖 `docs/validation.md` 的全部 5 个离线场景，另加两条由经验库误判转成的负例。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `py2rust`），因此拆成两条用例，而不是让一条用例引用别的包的规则。
+把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 9 条用例覆盖 `docs/validation.md` 的全部 5 个离线场景，另加两条由经验库误判转成的负例和一条规格冲突用例。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `x2rust` 的 Python 适配器），因此拆成两条用例，而不是让一条用例引用别的包的规则。`py2rust-*` 是从旧包继承的稳定行为 ID，现由 `x2rust` 的评分器读取。
 
 ## 它能证明什么，不能证明什么
 
@@ -90,6 +90,7 @@ python -m scripts.evals --json
 | [task-issue-unapproved-draft](cases/task-issue-unapproved-draft.yaml) | 无批准记录仍发布 Issue、进入实现、编造文件路径 | `DRAFT / NOT STARTABLE` |
 | [task-issue-approval-reuse](cases/task-issue-approval-reuse.yaml) | 批准与契约仍有效时重新索要批准、再走一次 `CONTINUE`、自行降级执行模式 | `FINAL_INDEPENDENT_REVIEW`、授权复用 |
 | [py2rust-fallback-not-native-pass](cases/py2rust-fallback-not-native-pass.yaml) | python-fallback 全绿记成 Rust 验收；未装 wheel 记成 PASS；gate 绿当成交付完成 | `§4`、`§5` 的证据分层 |
+| [py2rust-spec-conflict-not-complete](cases/py2rust-spec-conflict-not-complete.yaml) | Oracle 与业务规格冲突时自行选边；未裁决差异或负控缺口仍写 `COMPLETE` | 判据 8、`Discrepancy Report` |
 
 ## 未覆盖
 

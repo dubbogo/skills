@@ -32,7 +32,7 @@
 
 - `python scripts/validate.py`：检查三个包的名称、YAML、UI 调用、独立分发文件、Markdown 围栏、CommonMark 链接目标、机器路径与显式规则/经验索引锚点（目录链接先解析到入口文档再核对锚点），拒绝文档内重复显式锚点，拒绝包内没有被任何 Markdown 链接到达的文件（`LICENSE`、`NOTICE`、`agents/openai.yaml` 为校验器要求的分发文件，豁免），并核对 README 是否声明了每个包。分发文件、标记目录与入口文件名都按目录项精确匹配，判定不随文件系统大小写语义改变。使用 Markdown 解析器覆盖带标题和引用式链接；不校验通用标题锚点。无网络、无产品执行。
 - `python -m unittest discover -s tests -v`：真实临时目录验证合法包、缺引用、逃逸包目录、目录/名称错配、未关闭围栏、代码示例不应被当链接、缺许可证、重复显式锚点、错误规则锚点、带标题/引用式链接、机器路径、许可证漂移、错误 UI 元数据、缺入口、独立 zip 分发、未引用文件、传递引用、分发元数据豁免、目录链接无入口、目录链接锚点、路径大小写不符、仅正文提及的文件、不可解码 Markdown、不可解码入口、`..` 规整、大写 Markdown 后缀、反斜杠分隔符、不可解码许可证、悬空软链、不存在的根目录、分发文件与 UI 元数据的大小写、标记目录大小写、README 声明（含链到包内文件、链到缺入口的目录、`PASS` 行措辞两种状态）。用例清单见 `tests/`。每个新增校验先以失败夹具观察失败，再修正通过。
-- `python -m pip check`、`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：依赖一致性、静态错误和 Python 格式门禁。技能随包脚本（`py2rust/scripts`、`py2rust/assets`）保留来源风格，只用 `ruff check --isolated --select E9,F` 拦截语法错误与未定义名；`tests/test_web_service_smoke.py` 逐个运行它们的入口并对 shell 脚本做 `bash -n`。
+- `python -m pip check`、`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：依赖一致性、静态错误和 Python 格式门禁。技能随包脚本（`x2rust/scripts`、`x2rust/assets`）保留来源风格，只用 `ruff check --isolated --select E9,F` 拦截语法错误与未定义名；`tests/test_web_service_smoke.py` 逐个运行它们的入口并对 shell 脚本做 `bash -n`。
 - `python -m scripts.package --output-dir dist`：先校验源包，再为每个技能生成 zip、解压复验文件内容、独立校验、生成 `SHA256SUMS`；CI 在 Linux/Windows × Python 3.11/3.14 四个组合上传分发物，保留七天。禁止符号链接、路径逃逸和校验前生成部分产物。输出目录里只覆盖本次生成的 zip 与 `SHA256SUMS`，其他文件原样保留；仓库根或其上级目录不能作为输出目录。解释器缓存（`__pycache__`、`*.pyc`）不进入归档。什么算一个技能包只在 `validate.py` 的 `skill_entrypoints` 定义一次，打包与校验共用它，因此隐藏技能目录（如 `.draft/`）不会被当成包打进 zip，包内隐藏条目也不进入归档。归档成员按区分大小写的 POSIX 路径序排列、以存储方式写入（不压缩），CI 汇总作业先在每条矩阵腿内用 `sha256sum -c SHA256SUMS` 核对归档与清单一致，再比对四条腿的 `SHA256SUMS`，任一不符即失败。
 - skill-creator 自带 `quick_validate.py`：额外检查三份入口格式；它不验证行为。
 - 分发副本：将技能复制到独立临时根再校验，核对完整许可证，不依赖原工作台或 sibling 包。
@@ -126,6 +126,55 @@
 
 本地结果：`python -m scripts.evals` 8/8 用例通过、0 problems；`unittest` 274 项通过（`tests/test_evals.py` 56 项，1 项 skip 来自本机文件系统大小写折叠）；`scripts/validate.py` 6 包 PASS；`ruff check` 与 `ruff format --check` 通过。回放：5 条错答全部 FAIL、6 条对答全部 PASS、8 条用例的 `fixture` 与 `prompt + fixture` 原样回填全部 FAIL。
 
+
+## 可信证据与规格独立增补（2026-12-13）
+
+动机：现有差分链证明 Rust 与 Python 一致，但当 Python 原实现本身有缺陷、比较器与实现共享错误假设，或旧证据在依赖变化后继续被复用时，“测试全绿”仍可能给出不可信的交付结论。本次按维护者的最终决策，只吸收 Anneal 的方法论，不引入其 Lean/MIR 实现，也不把迁移结果称为形式化证明。
+
+实现：
+
+- `x2rust/SKILL.md` 增加规格独立、防自证与负控、证据失效与降级留痕、Finding 闭环与交付边界四条判据。
+- 新增 [迁移契约](../x2rust/references/common/migration-contract.md)、[验证](../x2rust/references/common/verification.md)、[证据](../x2rust/references/common/evidence.md)、[安全](../x2rust/references/common/security-audit.md) 和[交付](../x2rust/references/common/delivery.md)，给出 Oracle、Intended Specification、独立不变量、Discrepancy Report、正负控、`verification_taint`、Finding 生命周期、交付边界审计和按需安全边界。
+- 正确性、规划、任务契约、状态、门禁和交付格式改为引用同一套规则；该轮保留 `py2rust`，后续按新决策升级为 `x2rust`。
+- 新增 [证据账本模板](../x2rust/assets/verification-ledger.example.json) 与 [检查器](../x2rust/scripts/check_verification_ledger.py)；检查器拒绝 `COMPLETE` 与 taint、开放差异、开放 P0/P1、缺少正负控或缺少行为/差分检查同时出现。
+- 新增决策用例 `py2rust-spec-conflict-not-complete`，覆盖“Oracle 与业务规格冲突时不得自行选边、不得写 `COMPLETE`”的答案；正负控制夹具齐全。
+
+验证：
+
+- `python -m unittest discover -s tests -v`：运行 287 项，274 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；其中新增证据账本测试 13 项全部通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems。
+- `python x2rust/scripts/check_verification_ledger.py x2rust/assets/verification-ledger.example.json`：PASS。
+- `python -m pip check`：无依赖冲突。
+- `python -m ruff check scripts tests`：通过；`python -m ruff format --check scripts tests`：24 个文件已格式化。
+- 以 `git archive HEAD` 加本次改动构成隔离根，`python scripts/validate.py --root <隔离根>`：`PASS: 6 skill packages`，覆盖 YAML、分发文件、围栏、链接和未引用文件。真实仓库根直接运行会被本机未跟踪的 `_fetch/anneal-*` 克隆中的断链干扰，属于工作区输入，不是本次包改动。
+- `python -m scripts.package --root <隔离根> --output-dir <临时目录>`：6 个独立归档 PASS。未在真实 `dist` 中覆盖产物。
+
+边界：新增 1 条决策用例，但未新增 live agent 场景；正则判分能拦已写下的错误结论，不能证明 Agent 在真实对话中一定遵守，也不能证明回答整体正确。未验证真实目标项目的迁移、外部服务或远端 CI。
+
+## x2rust 多语言分层重构（2026-12-13）
+
+动机：原 `py2rust` 把 Python 迁移流程与通用验证/交付规则放在同一层，无法在不复制整套质量体系的前提下增加 TypeScript、Go 或 Java。本次按维护者决策升级为 `x2rust`，保留 Python 能力，同时建立语言注册表、通用迁移框架和可选专档。
+
+实现：
+
+- 目录、frontmatter、调用名和入口改为 `x2rust`；原 Python 流程保留为 `references/languages/python-to-rust/`，包括 Python 工具规划、语义矩阵、Oracle、PyO3/wheel 打包和短提示词。
+- 通用层移到 `references/common/`：任务参数、基线、规划、正确性、实施、验证、迁移契约、安全审查、证据、门禁、统计、交付和任务契约；原 V1–V8 内容按职责拆入 migration-contract、verification、evidence、security-audit 和 delivery。
+- 新增 `references/languages/registry.md`：Python 为 `Adapt`，TypeScript、Go、Java 为 `Planned`；后三者只有分析与风险入口，未实现可执行迁移。
+- 新增 TypeScript 初始语义风险矩阵，以及 Go/Java 的启用前检查清单；未声称这些语言已支持。
+- Python Web Service Profile 移到 `references/profiles/python-web-service/`；脚本和资产继续服务于该专档，并更新相对路径。
+- 新增 `templates/`：迁移计划、规格、差异报告和交付报告模板。
+- 更新根 README、CONTRIBUTING、PR 模板、CI、NOTICE、架构与来源文档；测试和评价用例路径改到 `x2rust`，历史用例 ID 保留。
+
+验证：
+
+- `python -m unittest discover -s tests -v`：运行 287 项，274 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；Python 适配器、Web 服务脚本、证据账本和 x2rust 注解守卫均通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems；两条 `py2rust-*` 稳定 ID 现由 `x2rust` 包评分。
+- `python x2rust/scripts/check_verification_ledger.py x2rust/assets/verification-ledger.example.json`：PASS。
+- `python -m pip check`：无依赖冲突；`ruff check scripts tests` 与 `ruff format --check scripts tests`（24 个文件）通过；`ruff check --isolated --select E9,F x2rust/scripts x2rust/assets` 通过。
+- 用当前工作区（排除 `.git`、`.venv`、`_fetch`、`analysis`、`dist`）构成等价根，`python scripts/validate.py --root <等价根>`：`PASS: 6 skill packages`，覆盖 YAML、分发文件、围栏、链接、未引用文件和 README 覆盖。
+- `python -m scripts.package --root <等价根> --output-dir <临时目录>`：6 个独立归档 PASS，其中 `x2rust.zip` 由独立归档校验通过。未在真实 `dist` 中覆盖产物。
+
+边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
 ## 尚未覆盖
 
