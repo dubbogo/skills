@@ -38,8 +38,11 @@ python scripts/check_verification_ledger.py <ledger.json>
 账本字段再按以下规则校验：
 
 - `PASS` 必须退出码为 `0`；`FAIL` 必须为非零退出码；`BLOCKED` 与 `NOT_RUN` 的退出码必须为空。结构合法仍不代表证据真实。
+- 正控的结果是 `PASS`（正确实现通过）、`FAIL`（正控本身失败）或 `NOT_RUN`；负控的结果是 `FAIL_AS_EXPECTED`（种子 bug 被抓住）、`UNEXPECTED_PASS`（种子 bug 存活）或 `NOT_RUN`。非 `COMPLETE` 账本必须能如实记录失败值——只填 `NOT_RUN` 或删掉条目等于把缺口藏起来；`COMPLETE` 仍要求正控 `PASS`、负控 `FAIL_AS_EXPECTED`。
 - `execution.performed_by` 必须声明执行迁移的身份；`ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`，且 `adjudicated_by` 不能等于 `execution.performed_by`；`WAIVED` 差异必须记录 `authorized_by`，且同样不能等于 `execution.performed_by`。
 - `WAIVED`/`REJECTED` Finding 必须记录 `evidence`、`authorization` 和 `authorized_by`，且 `authorized_by` 不能等于 `execution.performed_by`；`REJECTED` 的 `evidence` 是反证。
+- `independence: independent` 时，`specifications.intended.source` 与每条 `specifications.invariants[].source` 都不能等于 `behavioral_oracle.source`，且至少有一条来源与 Oracle 不同（否则整份规格就是 Oracle 自己）；`specifications.intended.approved_by` 不能等于 `execution.performed_by`，执行者不能批准自己写的预期规格。
+- 占位符只认模板形态：尖括号内不含 `@`、左邻不是标识符字符也不是 `::`。这样 Rust 泛型（`Option<String>`、`parser::parse_frame::<Vec<u8>>`）和 git 风格身份（`Alice <alice@example.com>`）不会被当成未替换的占位符；`<sha>`、`<command>`、`<migration-executor>` 这类模板占位符仍会被拦下。
 - `checks`、`specifications.invariants`、`specifications.discrepancies`、`findings` 的 ID 分别在各自集合内唯一；`controls` 的 ID 在正负控之间全局唯一。
 - 枚举字段、集合字段或嵌套对象形状非法时返回校验错误，不能让检查器抛出未处理异常。
 - `schema_version` 必须是整数 `1`；布尔值、浮点数或字符串都不能冒充该版本。

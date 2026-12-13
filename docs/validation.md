@@ -176,6 +176,25 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## 证据账本检查器的占位符、负控与独立性口径（2026-12-14）
+
+动机：账本检查器把任何尖括号内容当成未替换的占位符，Rust 泛型（`parser::parse_frame::<Vec<u8>>`、`Option<String>`）和 git 风格身份（`Alice <alice@example.com>`）因此永远到不了 `COMPLETE`；正负控只允许写期望结果或 `NOT_RUN`，控制失败与种子 bug 存活这类必须上报的缺口反而写不进去；`independence: independent` 只比对 `intended.source`，把 `intended` 置为 `NOT_AVAILABLE`、让唯一的 invariant 指向 Oracle 文件即可冒充独立规格；`intended.approved_by` 也允许等于执行者。
+
+实现：
+
+- `check_verification_ledger.py` 的占位符正则收窄到模板形态：尖括号内不含 `@`，且左邻不是标识符字符、也不是 `::`。`<sha>`、`<command>`、`<migration-executor>` 仍会被拦下，Rust 泛型与邮件身份不再误报；`TODO`/`TBD`/`FIXME` 的判定不变。
+- 正控结果允许 `PASS` / `FAIL` / `NOT_RUN`，负控结果允许 `FAIL_AS_EXPECTED` / `UNEXPECTED_PASS` / `NOT_RUN`；非 `COMPLETE` 账本可以如实记录控制失败与种子 bug 存活，`COMPLETE` 仍要求正控 `PASS`、负控 `FAIL_AS_EXPECTED`。
+- `independence: independent` 现在逐条比对 `intended.source` 与每条 `invariants[].source` 是否等于 `behavioral_oracle.source`（`strip()` + `casefold()`），并要求至少有一条来源与 Oracle 不同；`intended.approved_by` 等于 `execution.performed_by` 时报错。
+- `references/common/evidence.md` 补上这三条口径；`tests/test_check_verification_ledger.py` 的 `concrete()` 改为按字段路径生成不同占位值——原先统一替换成 `concrete` 会让 `performed_by` 与 `approved_by` 相等，与新增的审批人规则冲突。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 321 项，全部通过；新增 7 项覆盖泛型与邮件身份不算占位符、非 `COMPLETE` 账本记录正控 `FAIL` 与负控 `UNEXPECTED_PASS`、`COMPLETE` 仍要求期望结果、未知控制结果仍被拒、invariant 来源指向 Oracle 被拒、所有来源都指向 Oracle 被拒、审批人等于执行者被拒。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 321 项，13 项跳过；一次运行出现已知的 `test_workflow.ReproducibilityJobTests::test_summary_step_checks_archives_against_their_manifest` 临时目录清理 `PermissionError [WinError 32]`，重跑通过，该问题在 `main`（`4b7ea85`）上同样可复现，与本次改动无关。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：通过；`python x2rust/scripts/check_verification_ledger.py x2rust/assets/verification-ledger.example.json`：PASS；`python -m scripts.evals`：9/9 通过；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
+
+边界：检查器只核对结构与结论一致性，不读取证据文件、不验证日志真实性；正负控失败仍只由人写进账本，检查器不会验证失败证据本身；占位符收窄后，`{{...}}` 形态的占位符不被识别（模板用的是尖括号形态）。
+
 ## 尚未覆盖
 
 未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。
