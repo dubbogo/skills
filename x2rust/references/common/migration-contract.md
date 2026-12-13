@@ -55,7 +55,7 @@ Oracle 与业务规格或独立不变量冲突时，记录差异并停止把该�
 - 如果决定保留源程序的已知缺陷，把它记录为有授权的兼容性决定，并单独提出修复；不能把缺陷包装成正确需求。
 - 可以自行修复实现错误；不能自行裁决“业务到底要哪一个结果”。
 
-账本中 `ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`；`WAIVED` 差异必须记录 `authorized_by`。裁决人不能是执行迁移的 Agent 自己，授权记录应能定位到 `DECISIONS.md` 或等价审批来源。
+账本中必须用 `execution.performed_by` 声明迁移执行者。`ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`；`WAIVED` 差异必须记录 `authorized_by`。裁决人不能是 `execution.performed_by` 声明的执行者，授权记录应能定位到 `DECISIONS.md` 或等价审批来源。
 
 `differential` 检查的 `inputs` 必须绑定 Rust 实现、工具链和固定的 Oracle 快照，不能只写实现路径；Oracle 快照或其比较规则变化时，旧差分结果失效。
 

@@ -1,6 +1,9 @@
 {
   "schema_version": 1,
   "unit": "example.unit",
+  "execution": {
+    "performed_by": "<migration-executor>"
+  },
   "snapshot": {
     "reference": "git:python-ref@<sha>",
     "implementation": "git:rust@<sha>",

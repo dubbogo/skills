@@ -33,14 +33,15 @@
 python scripts/check_verification_ledger.py <ledger.json>
 ```
 
-检查器只核对结构、结论和证据之间的一致性，不验证日志内容是否真实，也不替代项目测试。账本中的 `snapshot`、`specifications`、`checks`、`controls`、`taint`、`findings` 和 `conclusion` 是最终结论的最小索引；完整日志仍按项目的敏感信息政策保存。`COMPLETE` 还要求 `behavior`、`differential` 和 `execution_path` 三类检查存在且全部 `PASS`/exit 0，并且每类检查都绑定 `snapshot.implementation`；`differential` 还必须绑定 `snapshot.toolchain` 和固定的 `specifications.behavioral_oracle.snapshot`；`execution_path` 另外用于证明真实 Rust 入口与本次构建身份。正负控必须有效；占位符、未裁决差异、taint 或开放 P0/P1 都会阻止 `COMPLETE`。示例模板默认是 `INCOMPLETE`/`NOT_RUN`，不能直接改成 `COMPLETE`。检查器的回归测试在仓库根 `tests/test_check_verification_ledger.py`，随仓库 CI 运行，不进入技能归档。
+检查器只核对结构、结论和证据之间的一致性，不验证日志内容是否真实，也不替代项目测试。账本中的 `execution`、`snapshot`、`specifications`、`checks`、`controls`、`taint`、`findings` 和 `conclusion` 是最终结论的最小索引；完整日志仍按项目的敏感信息政策保存。`COMPLETE` 还要求 `behavior`、`differential` 和 `execution_path` 三类检查存在且全部 `PASS`/exit 0，并且每类检查都绑定 `snapshot.implementation`；`differential` 还必须绑定 `snapshot.toolchain` 和固定的 `specifications.behavioral_oracle.snapshot`；`execution_path` 另外用于证明真实 Rust 入口与本次构建身份。正负控必须有效；占位符、未裁决差异、taint 或开放 P0/P1 都会阻止 `COMPLETE`。示例模板默认是 `INCOMPLETE`/`NOT_RUN`，不能直接改成 `COMPLETE`。检查器的回归测试在仓库根 `tests/test_check_verification_ledger.py`，随仓库 CI 运行，不进入技能归档。
 
 账本字段再按以下规则校验：
 
 - `PASS` 必须退出码为 `0`；`FAIL` 必须为非零退出码；`BLOCKED` 与 `NOT_RUN` 的退出码必须为空。结构合法仍不代表证据真实。
-- `ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`；`WAIVED` 差异必须记录 `authorized_by`。
+- `execution.performed_by` 必须声明执行迁移的身份；`ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`，且 `adjudicated_by` 不能等于 `execution.performed_by`；`WAIVED` 差异必须记录 `authorized_by`。
 - `checks`、`specifications.invariants`、`specifications.discrepancies`、`findings` 的 ID 分别在各自集合内唯一；`controls` 的 ID 在正负控之间全局唯一。
 - 枚举字段、集合字段或嵌套对象形状非法时返回校验错误，不能让检查器抛出未处理异常。
+- `schema_version` 必须是整数 `1`；布尔值、浮点数或字符串都不能冒充该版本。
 
 ## 验证降级留痕
 

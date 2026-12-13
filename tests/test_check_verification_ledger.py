@@ -70,6 +70,18 @@ class VerificationLedgerTest(unittest.TestCase):
     def test_complete_ledger_is_valid(self):
         self.assertEqual([], self.errors(complete_ledger()))
 
+    def test_schema_version_requires_integer_one(self):
+        for version in (True, False, 1.0, "1"):
+            ledger = complete_ledger()
+            ledger["schema_version"] = version
+            with self.subTest(version=version):
+                self.assertTrue(any("schema_version" in error for error in self.errors(ledger)))
+
+    def test_execution_performed_by_is_required(self):
+        ledger = complete_ledger()
+        del ledger["execution"]["performed_by"]
+        self.assertTrue(any("performed_by" in error for error in self.errors(ledger)))
+
     def test_taint_blocks_complete(self):
         ledger = complete_ledger()
         ledger["taint"] = [
@@ -239,6 +251,23 @@ class VerificationLedgerTest(unittest.TestCase):
         discrepancy["adjudicated_by"] = "product-owner"
         discrepancy["authorization"] = "DECISIONS.md#D1"
         self.assertEqual([], self.errors(ledger))
+
+    def test_adjudicator_must_differ_from_migration_executor(self):
+        ledger = complete_ledger()
+        ledger["execution"]["performed_by"] = "migration-agent"
+        ledger["specifications"]["discrepancies"] = [
+            {
+                "id": "D1",
+                "summary": "oracle differs from intended specification",
+                "status": "ADJUDICATED",
+                "decision": "keep the intended specification",
+                "adjudicated_by": "migration-agent",
+                "authorization": "DECISIONS.md#D1",
+            }
+        ]
+        self.assertTrue(
+            any("must differ from migration executor" in error for error in self.errors(ledger))
+        )
 
     def test_ids_are_unique_within_collections(self):
         ledger = complete_ledger()

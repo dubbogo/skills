@@ -85,7 +85,11 @@ def _enum(
     return value
 
 
-def _check_specifications(specs: dict[str, Any], errors: list[str]) -> None:
+def _check_specifications(
+    specs: dict[str, Any],
+    errors: list[str],
+    performed_by: str | None,
+) -> None:
     """Validate the recorded specification sources and any discrepancy entries."""
     path = "ledger.specifications"
     independence = _enum(
@@ -148,8 +152,14 @@ def _check_specifications(specs: dict[str, Any], errors: list[str]) -> None:
         status = _enum(entry, "status", DISCREPANCY_STATUSES, entry_path, errors)
         if status == "ADJUDICATED":
             _string(entry, "decision", entry_path, errors)
-            _string(entry, "adjudicated_by", entry_path, errors)
+            adjudicated_by = _string(entry, "adjudicated_by", entry_path, errors)
             _string(entry, "authorization", entry_path, errors)
+            if (
+                adjudicated_by
+                and performed_by
+                and adjudicated_by.strip().casefold() == performed_by.strip().casefold()
+            ):
+                errors.append(f"{entry_path}: adjudicator must differ from migration executor")
         elif status == "WAIVED":
             _string(entry, "authorized_by", entry_path, errors)
 
@@ -266,16 +276,24 @@ def validate_ledger(data: Any) -> list[str]:
     """Return human-readable errors; an empty list means the ledger is consistent."""
     errors: list[str] = []
     ledger = _map(data, "ledger", errors)
-    if ledger.get("schema_version") != 1:
-        errors.append("ledger.schema_version: must be 1")
+    schema_version = ledger.get("schema_version")
+    if (
+        not isinstance(schema_version, int)
+        or isinstance(schema_version, bool)
+        or schema_version != 1
+    ):
+        errors.append("ledger.schema_version: must be integer 1")
     _string(ledger, "unit", "ledger", errors)
+
+    execution = _map(ledger.get("execution"), "ledger.execution", errors)
+    performed_by = _string(execution, "performed_by", "ledger.execution", errors)
 
     snapshot = _map(ledger.get("snapshot"), "ledger.snapshot", errors)
     for key in ("reference", "implementation", "diff_sha256", "toolchain", "platform"):
         _string(snapshot, key, "ledger.snapshot", errors)
 
     specs = _map(ledger.get("specifications"), "ledger.specifications", errors)
-    _check_specifications(specs, errors)
+    _check_specifications(specs, errors, performed_by)
 
     checks = _list(ledger.get("checks"), "ledger.checks", errors)
     if not checks:
