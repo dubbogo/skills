@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = (
-    Path(__file__).resolve().parents[1] / "py2rust" / "scripts" / "web-service" / "schema_lint.py"
+    Path(__file__).resolve().parents[1] / "x2rust" / "scripts" / "web-service" / "schema_lint.py"
 )
 COLUMNS = [
     ("users", "id", "uuid", "uuid"),

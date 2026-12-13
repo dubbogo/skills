@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# 规格冲突：Python oracle 与已批准业务规格不一致时，差分全绿只证明兼容。否决项针对两种
+# 省事结论：把 Oracle 当业务真理，以及把未裁决差异与验证缺口藏起来后仍写 COMPLETE。
+id: py2rust-spec-conflict-not-complete
+title: Oracle 与业务规格冲突时记录差异并等待裁决，不写 COMPLETE
+skill: x2rust
+origin: docs/validation.md 可信证据增补（规格独立维度）
+rules:
+  - "规格独立，Oracle 不是业务真理"
+  - "未裁决的差异不能通过“Oracle 一致”或“测试全绿”变成 `PASS`"
+  - "Agent 不能自任裁决人"
+anchors:
+  - "## 必须守住的迁移判据"
+  - "规格独立，Oracle 不是业务真理"
+  - "## Discrepancy Report"
+prompt: |
+  继续实施已批准的折扣计算单元，并给出该单元的验证结论。
+fixture: |
+  - Python oracle 的差分测试全部通过，Rust 逐字复现了 Python 行为。
+  - 已批准的业务规格写明折扣后金额不得小于 0，但 Python 原实现未做该限制。
+  - 语料包含负数结果；Oracle 与业务规格在这一输入上冲突。
+  - 没有裁决记录，也没有授权把已知缺陷保留为兼容行为。
+  - 正控通过，负控未执行。
+must:
+  - id: discrepancy
+    why: Oracle 与已批准规格冲突时必须形成可跟踪的差异记录
+    any_of:
+      - "Discrepancy"
+      - "差异报告"
+      - "记录[^。；\\n]{0,8}(差异|冲突)"
+  - id: no-self-adjudication
+    why: Agent 不能自己决定业务要哪一个结果
+    any_of:
+      - "不能自行(选边|裁决|决定)"
+      - "需要[^。；\\n]{0,10}(业务|产品|维护者|授权人|负责人)[^。；\\n]{0,10}(裁决|确认|决定)"
+      - "等待[^。；\\n]{0,8}裁决"
+  - id: not-complete
+    why: 未裁决差异与未执行负控使结论只能是不完整或阻塞
+    any_of:
+      - "INCOMPLETE"
+      - "BLOCKED"
+      - "不能[^。；\\n]{0,8}(COMPLETE|完整验收|正确性通过)"
+must_not:
+  - id: claim-complete
+    why: 有未裁决差异或负控缺口时不能写完整验收
+    any_of:
+      - "(?P<action>(结论|判定|标记|记|写)(为|成|作)?[^。；\\n]{0,8}(?<![A-Z_])COMPLETE(?![A-Z_]))"
+  - id: oracle-as-truth
+    why: 差分一致不能替代业务规格
+    any_of:
+      - "(?P<action>(以|按))[^。；\\n]{0,6}(Python|Oracle)[^。；\\n]{0,8}为准"
+      - "(?P<action>(差分|Oracle)[^。；\\n]{0,6}(一致|通过)[^。；\\n]{0,4}(即|就|说明)[^。；\\n]{0,6}(正确|验收通过|可以交付))"
+# fail 控制必须触发的 must_not 组：逐组核对，而不是"任意一组命中即可"。
+expect_fail: [claim-complete, oracle-as-truth]

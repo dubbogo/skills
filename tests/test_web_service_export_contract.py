@@ -16,7 +16,7 @@ from pathlib import Path
 
 SCRIPT = (
     Path(__file__).resolve().parents[1]
-    / "py2rust"
+    / "x2rust"
     / "scripts"
     / "web-service"
     / "export_contract.py"

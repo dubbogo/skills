@@ -1,0 +1,6 @@
+interface:
+  display_name: "Multi-language to Rust Migration"
+  short_description: "Route and verify multi-language migrations to Rust"
+  default_prompt: "使用 $x2rust 识别当前仓库的源语言，并按对应适配器提出首个 Rust 迁移单元计划。"
+policy:
+  allow_implicit_invocation: true

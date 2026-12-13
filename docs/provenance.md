@@ -18,10 +18,22 @@
 
 ## 2026-11-30 追加导入
 
-按维护者指示，`py2rust` 增加可选的 Web 服务专档，来源为 `py2rs-migration-expert` 1.5.0 的随包技能 `fastapi-to-rust-migration`。该来源的 `plugin.json` 声明 MIT、作者为 `WorkBuddy Community`，但源包没有附带独立 `LICENSE` 文件或版权行；本包新增 [MIT 文本](../py2rust/licenses/MIT-py2rs-migration-expert.txt)，版权行按来源 author 字段填写（来源未提供年份），改编文件按 `Apache-2.0 AND MIT` 分发。本仓库保留来源归属与摘要（`b2bd0a71…f666f4`，30 个文件），并把专档作为 `py2rust` 的可选分支维护，不改变 `py2rust` 主体 Apache-2.0 分发。若来源版权方要求不同的许可措辞或版权行，应先更新 `py2rust/NOTICE` 与该专档的 `provenance.md`。
+按维护者指示，`py2rust` 增加可选的 Web 服务专档，来源为 `py2rs-migration-expert` 1.5.0 的随包技能 `fastapi-to-rust-migration`。该来源的 `plugin.json` 声明 MIT、作者为 `WorkBuddy Community`，但源包没有附带独立 `LICENSE` 文件或版权行；本包新增 [MIT 文本](../x2rust/licenses/MIT-py2rs-migration-expert.txt)，版权行按来源 author 字段填写（来源未提供年份），改编文件按 `Apache-2.0 AND MIT` 分发。本仓库保留来源归属与摘要（`b2bd0a71…f666f4`，30 个文件），并把专档作为 Python 适配器的可选分支维护，不改变 `x2rust` 主体 Apache-2.0 分发。若来源版权方要求不同的许可措辞或版权行，应先更新 `x2rust/NOTICE` 与该专档的 `provenance.md`。
 
 本次导入未运行目标项目的数据库探测、双跑、容器构建或 CI；脚本在本包合成夹具上做了冒烟测试，但仍不构成对具体目标项目的行为验收。来源中与具体项目绑定的默认路径、字段名、辅助模块名单和排序白名单已移除，通用默认值改为可用环境变量覆盖。
 
 ## 2026-12-07 上游工作流改编
 
 按维护者指示，从不随本仓库分发的来源仓库的 Apache-2.0 版本 `17706987250137edb9762b38bbe742305020bb92` 改编出 `cross-debate` 与 `review-docs` 两个包，并从同次提交的编码工作流材料提炼终止确认与共享文件交接规则。逐份材料的 Git blob、原始字节 SHA-256 和改编边界见两个新包及 `task-issue` 的 provenance，并汇总在 [source-manifest.json](source-manifest.json)；来源在其仓库根提供 LICENSE，树中没有 NOTICE 文件。该条目的材料级 `working_tree_sha256` 为三份上游文件按清单 `files` 顺序拼接原始字节后的 SHA-256。来源仓库由维护者保管且不公开可定位，因此清单不记录仓库名：可复核性不依赖名称，而依赖每份材料的 Git blob 与原始字节 SHA-256——取得该仓库的人可以对三个 blob 逐字节核对——以及各包 `LICENSE` 与该仓库根 `LICENSE` 完全一致（同一 Git blob `261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`，Apache-2.0 原文）。导入内容经过裁剪和跨宿主改写，不依赖上游运行时或其他技能；未验证真实多模型调度。
+
+## 2026-12-13 `py2rust` 可信证据方法增补
+
+按维护者提供的 Anneal 综合评估报告，为 `py2rust` 增加规格独立、Discrepancy Report、正负控、证据失效、验证降级留痕、Finding 生命周期、交付边界审计和按需安全边界的方法论，并新增轻量证据账本检查器与测试。包内来源边界见 [x2rust 的 provenance](../x2rust/references/provenance.md)。
+
+本次只吸收工程方法，不复制 Anneal 的 Lean/MIR 证明体系、Receipt Schema、CI workflow 或源码，也不把 Anneal 作为运行依赖。新增规则不把迁移结果称为形式化证明。该增补未使用目标项目的真实迁移数据、外部服务或 live agent 会话。
+
+## 2026-12-13 `py2rust` → `x2rust` 分层重构
+
+按维护者的新决策，将 `py2rust` 升级为 `x2rust`：目录、frontmatter、调用名和包内入口同步改名；原 Python 迁移能力保留为 Python 适配器，通用规则拆到 `references/common/`，TypeScript/Go/Java 以 `Planned` 状态登记，Python Web Service Profile 迁到 `references/profiles/python-web-service/`。本次重构不引入 Anneal 依赖，不复制其 Lean/MIR/Receipt Schema/CI，也未实现 TypeScript、Go 或 Java 的可执行适配器。
+
+历史 CHANGELOG 和本节早期条目中的 `py2rust` 保留为历史名称；当前维护源是 [x2rust 的 provenance](../x2rust/references/provenance.md)。

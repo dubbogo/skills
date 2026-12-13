@@ -13,7 +13,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | Skill | Use when | Deliverable |
 |---|---|---|
 | [task-issue](task-issue/SKILL.md) | Clarifying requirements, preparing Task Issues, or implementing approved contracts | Reviewable contracts and evidence-bound handoffs |
-| [py2rust](py2rust/SKILL.md) | Analyzing or executing Python-to-Rust optimization units in any Python repository | Semantic, native-path, installed-wheel and performance evidence |
+| [x2rust](x2rust/SKILL.md) | Migrating Python, TypeScript, Go or Java code to Rust, or profiling a migration unit | Shared migration framework, language adapters, verification/evidence and optional Python web-service profile |
 | [review-prs](review-prs/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with a verified export tar and a default-user check |
 | [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate | Attributed viewpoints and evidence-based synthesis |
@@ -28,7 +28,7 @@ When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Win
 Clone this repository, then copy the **whole directory** of a selected skill into your runtime's supported discovery directory. For example, run from the clone root:
 
 ```powershell
-# Upgrading from `pr-review`? Remove the old installed directory first; see the migration note below.
+# Upgrading from `py2rust` or `pr-review`? Remove the old installed directory first; see the migration notes below.
 $skillName = 'task-issue'
 $skillRoot = Join-Path $env:USERPROFILE '.agents\skills'
 $destination = Join-Path $skillRoot $skillName
@@ -38,7 +38,7 @@ Copy-Item -LiteralPath (Join-Path (Get-Location) $skillName) -Destination $desti
 ```
 
 ```sh
-# Upgrading from `pr-review`? Remove the old installed directory first; see the migration note below.
+# Upgrading from `py2rust` or `pr-review`? Remove the old installed directory first; see the migration notes below.
 skill_name=task-issue
 skill_root="$HOME/.agents/skills"
 mkdir -p "$skill_root"
@@ -48,6 +48,8 @@ if [ -e "$skill_root/$skill_name" ]; then
 fi
 cp -R "./$skill_name" "$skill_root/$skill_name"
 ```
+
+**Migration from `py2rust`:** this release renamed the skill directory from `py2rust` to `x2rust`. Installing `x2rust` does not remove an installed `py2rust`: both packages would be discovered, the stale copy would keep resolving, and `$py2rust` invocations would not migrate. Remove the old `py2rust` directory from your skill root and update existing invocations to `$x2rust`.
 
 **Migration from `pr-review`:** this release renamed the skill directory from `pr-review` to `review-prs`. Installing `review-prs` does not remove an installed `pr-review`: both packages would be discovered, the stale copy would keep resolving, and `$pr-review` invocations would not migrate. Remove the old `pr-review` directory from your skill root and update existing invocations to `$review-prs`.
 
@@ -60,7 +62,7 @@ These examples refuse to replace an existing installation. Use your runtime's co
 ```text
 Use $task-issue to prepare Task Issue drafts only for this requirement.
 Use $task-issue to implement the approved Issue using its existing authorization.
-Use $py2rust to assess a first Python-to-Rust unit; do not implement yet.
+Use $x2rust to identify the source language and assess a first Rust migration unit; do not implement yet.
 Use $review-prs to review this PR locally without posting comments.
 ```
 
@@ -83,7 +85,7 @@ python -m pip install -r requirements-dev.txt
 python -m pip check
 python -m ruff check scripts tests
 python -m ruff format --check scripts tests
-python -m ruff check --isolated --select E9,F py2rust/scripts py2rust/assets
+python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets
 python scripts/validate.py
 python -m unittest discover -s tests -v
 python -m scripts.package --output-dir dist
@@ -98,4 +100,4 @@ On Windows without activation, use `.venv\Scripts\python.exe` for subsequent Pyt
 
 See [Contributing](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), [Security](SECURITY.md), [Support](SUPPORT.md) and [Changelog](CHANGELOG.md), each with a Chinese version.
 
-Licensed under [Apache-2.0](LICENSE). [LICENSE_CN.md](LICENSE_CN.md) is an unofficial reading translation; the unmodified English license governs. Preserve [NOTICE](NOTICE) and [attribution](docs/provenance.md) when redistributing. Names and trademarks remain with their owners. The `py2rust` web-service profile additionally carries `Apache-2.0 AND MIT` code (see [NOTICE](NOTICE) and `py2rust/licenses/`); its copy-out scripts and templates carry an `SPDX-License-Identifier: Apache-2.0 AND MIT` header.
+Licensed under [Apache-2.0](LICENSE). [LICENSE_CN.md](LICENSE_CN.md) is an unofficial reading translation; the unmodified English license governs. Preserve [NOTICE](NOTICE) and [attribution](docs/provenance.md) when redistributing. Names and trademarks remain with their owners. The `x2rust` Python web-service profile additionally carries `Apache-2.0 AND MIT` code (see [NOTICE](NOTICE) and `x2rust/licenses/`); its copy-out scripts and templates carry an `SPDX-License-Identifier: Apache-2.0 AND MIT` header.

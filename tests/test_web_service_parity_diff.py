@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = (
-    Path(__file__).resolve().parents[1] / "py2rust" / "scripts" / "web-service" / "parity_diff.py"
+    Path(__file__).resolve().parents[1] / "x2rust" / "scripts" / "web-service" / "parity_diff.py"
 )
 OK_JSON = 'HTTP/1.1 200 OK\ncontent-type: application/json\n\n{"data":{"id":1}}'
 

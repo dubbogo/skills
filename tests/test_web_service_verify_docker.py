@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = (
-    Path(__file__).resolve().parents[1] / "py2rust" / "scripts" / "web-service" / "verify-docker.sh"
+    Path(__file__).resolve().parents[1] / "x2rust" / "scripts" / "web-service" / "verify-docker.sh"
 )
 FAKE_DOCKER = '#!/bin/sh\nprintf "%s\\n" "$@" > "$FAKE_DOCKER_ARGS"\n'
 

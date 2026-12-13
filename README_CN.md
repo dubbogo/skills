@@ -13,7 +13,7 @@
 | 技能 | 使用场景 | 交付物 |
 |---|---|---|
 | [task-issue](task-issue/SKILL.md) | 核实需求、拆 Task Issue、执行已批准契约 | 可审阅的契约与带证据的编码交接 |
-| [py2rust](py2rust/SKILL.md) | 分析或实施任意 Python 项目的 Python → Rust 单元 | 行为差分、原生路径、wheel 安装及性能证据 |
+| [x2rust](x2rust/SKILL.md) | 分析或实施 Python、TypeScript、Go、Java → Rust 迁移 | 通用迁移框架、语言适配器、验证与证据、可选 Python Web 服务专档 |
 | [review-prs](review-prs/SKILL.md) | PR 初审、更新复审、合并条件判断 | 当前快照的问题及获授权的行内评论 |
 | [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附已校验的导出 tar 与默认用户检查 |
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询 | 标明来源的观点与基于证据的综合结论 |
@@ -28,7 +28,7 @@ Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fo
 克隆仓库后，将需要的技能**整个目录**复制到宿主支持的发现目录。例如，在克隆根目录执行：
 
 ```powershell
-# 从 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
+# 从 `py2rust` 或 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
 $skillName = 'task-issue'
 $skillRoot = Join-Path $env:USERPROFILE '.agents\skills'
 $destination = Join-Path $skillRoot $skillName
@@ -38,7 +38,7 @@ Copy-Item -LiteralPath (Join-Path (Get-Location) $skillName) -Destination $desti
 ```
 
 ```sh
-# 从 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
+# 从 `py2rust` 或 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
 skill_name=task-issue
 skill_root="$HOME/.agents/skills"
 mkdir -p "$skill_root"
@@ -48,6 +48,8 @@ if [ -e "$skill_root/$skill_name" ]; then
 fi
 cp -R "./$skill_name" "$skill_root/$skill_name"
 ```
+
+**从 `py2rust` 迁移：** 该版本把技能目录从 `py2rust` 重命名为 `x2rust`。安装 `x2rust` 不会删除已安装的 `py2rust`：两个包会同时被主机发现，旧副本继续生效，`$py2rust` 调用也不会迁移。请从技能根目录删除旧的 `py2rust`，并把现有调用改为 `$x2rust`。
 
 **从 `pr-review` 迁移：** 该版本把技能目录从 `pr-review` 重命名为 `review-prs`。安装 `review-prs` 不会删除已安装的 `pr-review`：两个包会同时被主机发现，旧副本继续生效，`$pr-review` 调用也不会迁移。请从技能根目录删除旧的 `pr-review`，并把现有调用改为 `$review-prs`。
 
@@ -60,7 +62,7 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 ```text
 使用 $task-issue 核实需求，仅给出 Task Issue 草稿。
 使用 $task-issue 执行已批准 Issue，沿用有效的权限与执行模式。
-使用 $py2rust 分析首个 Python 项目候选单元，先不实施。
+使用 $x2rust 识别源语言并分析首个 Rust 迁移候选单元，先不实施。
 使用 $review-prs 审查这个 PR，仅本地报告，不发评论。
 ```
 
@@ -83,7 +85,7 @@ python -m pip install -r requirements-dev.txt
 python -m pip check
 python -m ruff check scripts tests
 python -m ruff format --check scripts tests
-python -m ruff check --isolated --select E9,F py2rust/scripts py2rust/assets
+python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets
 python scripts/validate.py
 python -m unittest discover -s tests -v
 python -m scripts.package --output-dir dist
@@ -98,4 +100,4 @@ Windows 不激活环境时，后续 Python 命令改用 `.venv\Scripts\python.ex
 
 请阅读[贡献指南](CONTRIBUTING_CN.md)、[行为准则](CODE_OF_CONDUCT_CN.md)、[安全政策](SECURITY_CN.md)、[支持渠道](SUPPORT_CN.md)、[变更记录](CHANGELOG_CN.md)，各文档均有英文入口。
 
-采用 [Apache-2.0 英文原文](LICENSE)。[中文许可证](LICENSE_CN.md) 是便于阅读的非官方译文，不替代英文原文。分发时保留 [NOTICE](NOTICE) 与[来源归属](docs/provenance.md)。名称与商标归各自权利人所有。 `py2rust` 的 Web 服务专档额外含 `Apache-2.0 AND MIT` 代码（见 [NOTICE](NOTICE) 与 `py2rust/licenses/`），其复制脚本与模板自带 `SPDX-License-Identifier: Apache-2.0 AND MIT` 头。
+采用 [Apache-2.0 英文原文](LICENSE)。[中文许可证](LICENSE_CN.md) 是便于阅读的非官方译文，不替代英文原文。分发时保留 [NOTICE](NOTICE) 与[来源归属](docs/provenance.md)。名称与商标归各自权利人所有。 `x2rust` 的 Python Web 服务专档额外含 `Apache-2.0 AND MIT` 代码（见 [NOTICE](NOTICE) 与 `x2rust/licenses/`），其复制脚本与模板自带 `SPDX-License-Identifier: Apache-2.0 AND MIT` 头。

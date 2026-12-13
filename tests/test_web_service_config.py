@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-CONFIG = Path(__file__).resolve().parents[1] / "py2rust" / "scripts" / "web-service" / "_config.py"
+CONFIG = Path(__file__).resolve().parents[1] / "x2rust" / "scripts" / "web-service" / "_config.py"
 
 
 def load_config():

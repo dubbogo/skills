@@ -9,9 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = (
-    Path(__file__).resolve().parents[1] / "py2rust" / "scripts" / "web-service" / "preflight.py"
-)
+SCRIPT = Path(__file__).resolve().parents[1] / "x2rust" / "scripts" / "web-service" / "preflight.py"
 
 
 class PreflightTest(unittest.TestCase):

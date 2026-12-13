@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "py2rust" / "scripts" / "web-service"
+SCRIPTS = Path(__file__).resolve().parents[1] / "x2rust" / "scripts" / "web-service"
 FAKE_DOCKER = '#!/bin/sh\nprintf "%s\\n" "$@" > "$FAKE_DOCKER_ARGS"\n'
 # Health probes ask for the status code only; case requests ask for the full response.
 FAKE_CURL = """#!/bin/sh

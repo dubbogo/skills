@@ -10,11 +10,11 @@ The cross-debate and review-docs skills, and a worker handoff rule in
 task-issue, are adapted from maintainer-supplied Apache-2.0 workflow material.
 See docs/provenance.md.
 
-The optional py2rust web-service profile is adapted from the
+The optional x2rust Python web-service profile is adapted from the
 py2rs-migration-expert 1.5.0 package, whose plugin metadata declares MIT and
 names WorkBuddy Community as author. The source package did not include a
-standalone LICENSE file. Attribution is retained in py2rust/NOTICE and
-py2rust/references/web-service/provenance.md.
+standalone LICENSE file. Attribution is retained in x2rust/NOTICE and
+x2rust/references/profiles/python-web-service/provenance.md.
 
 Apache, Apache Software Foundation, Apache Dubbo and related marks
 belong to their respective owners. This repository does not claim ASF

@@ -15,7 +15,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-PROFILE = Path(__file__).resolve().parents[1] / "py2rust"
+PROFILE = Path(__file__).resolve().parents[1] / "x2rust"
 SCRIPT = PROFILE / "scripts" / "web-service" / "record_parity_py.py"
 TEMPLATE = PROFILE / "assets" / "web-service" / "golden_export_template.py"
 

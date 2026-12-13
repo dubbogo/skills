@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "unit": "example.unit",
+  "execution": {
+    "performed_by": "<migration-executor>"
+  },
+  "snapshot": {
+    "reference": "git:python-ref@<sha>",
+    "implementation": "git:rust@<sha>",
+    "diff_sha256": "sha256:<diff-digest>",
+    "toolchain": "rustc <version>; python <version>",
+    "platform": "<os>-<arch>"
+  },
+  "specifications": {
+    "independence": "independent",
+    "behavioral_oracle": {
+      "source": "tests/oracle.py",
+      "snapshot": "sha256:<oracle-digest>"
+    },
+    "intended": {
+      "source": "docs/specification.md",
+      "snapshot": "sha256:<spec-digest>",
+      "approved_by": "<owner-or-approval-record>"
+    },
+    "invariants": [
+      {
+        "id": "I1",
+        "source": "docs/invariants.md",
+        "snapshot": "sha256:<invariant-digest>"
+      }
+    ],
+    "discrepancies": []
+  },
+  "checks": [
+    {
+      "id": "behavior-tests",
+      "kind": "behavior",
+      "command": "<command>",
+      "result": "NOT_RUN",
+      "exit_code": null,
+      "inputs": [
+        "snapshot.implementation",
+        "snapshot.toolchain"
+      ],
+      "evidence": "logs/behavior-tests.txt"
+    },
+    {
+      "id": "oracle-differential",
+      "kind": "differential",
+      "command": "<command>",
+      "result": "NOT_RUN",
+      "exit_code": null,
+      "inputs": [
+        "snapshot.implementation",
+        "snapshot.toolchain",
+        "specifications.behavioral_oracle.snapshot"
+      ],
+      "evidence": "logs/oracle-differential.txt"
+    },
+    {
+      "id": "rust-entry",
+      "kind": "execution_path",
+      "command": "<command>",
+      "result": "NOT_RUN",
+      "exit_code": null,
+      "inputs": [
+        "snapshot.implementation",
+        "snapshot.toolchain"
+      ],
+      "evidence": "logs/rust-entry.txt"
+    }
+  ],
+  "controls": {
+    "positive": [
+      {
+        "id": "P1",
+        "result": "NOT_RUN",
+        "evidence": "logs/positive-control.txt"
+      }
+    ],
+    "negative": [
+      {
+        "id": "N1",
+        "result": "NOT_RUN",
+        "evidence": "logs/negative-control.txt"
+      }
+    ]
+  },
+  "taint": [],
+  "findings": [],
+  "conclusion": "INCOMPLETE"
+}
