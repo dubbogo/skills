@@ -527,7 +527,7 @@ Windows 上给 Python subprocess 相关新用例判红/判绿前，先分清「�
 
 ## `pulls/<N>/files` 端点持续 TLS 超时时用裸克隆对账，不必等端点恢复（2026-11-22 实测 oceanbase/powercontext #2728）
 
-- 现象：`gh api repos/<o>/<r>/pulls/<N>/files?per_page=100 --paginate` 连续多次 `net/http: TLS handshake timeout`
+- 现象：`gh api "repos/<o>/<r>/pulls/<N>/files?per_page=100" --paginate --slurp` 连续多次 `net/http: TLS handshake timeout`
   （同一时刻 `pulls/<N>` 单对象请求也会偶发），而本地裸克隆的 `git fetch refs/pull/<N>/head` 正常。
 - 替代路径：`git --git-dir=<bare> diff --name-status <merge-base> <head>` 得到文件清单，
   与 `pulls/<N>` 的 `changed_files` 三向对账（本层用 REST 的 changed_files 数 == 本地 diff 行数）；

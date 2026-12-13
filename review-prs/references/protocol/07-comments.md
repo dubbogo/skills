@@ -41,6 +41,8 @@ API 成功后回读评论，核验 `body`、`html_url`、`commit_id`、`path`、
 
 **行号失败的处理**：API 返回 409/422 或行号失败时，先按 `R02` 复检快照。仅当 Head 仍等于 `reviewedHeadOid` 且 Finding 的相关前提已复核，才重新获取目标 Diff hunk 和 comments、校正 `path`、`line`、`side` 后重试一次；Head 已变化时不得按旧快照重试。仍失败则按 `R11` 的 Fallback 记入当前用户聊天的收尾报告，不换用总评接口绕过行号要求。
 
+**传输中断的处理**：写请求在响应阶段返回 `EOF` / `unexpected EOF` / 超时 / 连接中断时，服务端是否已落库是不确定的，**不得盲目重发**。重试前先按 `R02` 复检快照，再用 `--paginate --slurp` 拉全量评论并展平每一页（`jq 'add'`），按 `path`、`line` + `side`、`body` 三项同时匹配已有评论；确认未落库且目标行仍属于当前 Diff hunk 后，才在**同一 Head 上最多重试一次**。同一 Head 的重试上限是 1 次，不做多轮间隔重放；重试仍失败时把本条记为发布缺口并按 `R11` 的 Fallback 记入 `§10`，Head 已漂移时不得按旧快照重试，转 `§8` 复核新 Head。**禁止用评论总数是否变化判断是否落库**：只读第一页的计数在评论数超过一页时不可靠，会把已落库的评论重复发布一次。
+
 **线程身份与去重判据**：判断"是否已有同根因线程"时，不得只看行号或评论摘要——同时核对 `path`、`original_commit_id`、当前 `commit_id`、`position`，以及 GraphQL review thread 的 `isResolved` / `isOutdated`。REST review comment 本身不提供 `isResolved`、`isOutdated`；`position == null` 不能替代线程状态。必须通过 GraphQL 查询 `reviewThreads`，并持续分页直到 `hasNextPage=false`；每个 thread 的 `comments` 连接也必须检查 `pageInfo`，若超过 100 条则对该 thread 单独继续分页，不能只读取第一页。
 
 可使用以下查询获取 thread 状态及首批评论；`after` 为空时省略该变量或传入 null：
@@ -74,10 +76,11 @@ query($owner:String!, $repo:String!, $number:Int!, $cursor:String) {
 已有机器人或人工评论覆盖同根因时，**复用原线程**，不重复创建评论；只有新增实质性证据、修复状态或必要的定级修正时才补充回复。回复必须使用原线程的顶层 review comment ID：
 
 ```bash
-gh api repos/<OWNER>/<REPO>/pulls/[PR_NO]/comments \
-  -f body='补充的实质性证据' \
-  -F in_reply_to=[TOP_LEVEL_REVIEW_COMMENT_ID]
+# reply.json: {"body": "补充的实质性证据", "in_reply_to": [TOP_LEVEL_REVIEW_COMMENT_ID]}
+gh api repos/<OWNER>/<REPO>/pulls/[PR_NO]/comments --input reply.json
 ```
+
+回复正文必须先落成 JSON 文件再 `--input` 提交：`-f body='...'` 遇到正文里的单引号会破坏命令，改用双引号又把反引号当命令替换执行，正文被静默截损（见 `exp-027`、`exp-158`）；`-f body=@file` 发送的是字面量 `@file`，也不是文件内容。
 
 使用 `in_reply_to` 时不得同时提交新的 `path`、`line`、`side` 或 `commit_id`；该回复接口以顶层评论为父节点，不得把另一条回复当作父节点。仓库内存在其他自动审查（CodeRabbit / Copilot 等）时同样适用，见 `R05`。
 
