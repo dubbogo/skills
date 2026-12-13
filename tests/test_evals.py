@@ -274,6 +274,24 @@ class BindingRuleTest(unittest.TestCase):
         hits = [hit for pattern in group.patterns for hit in evals.committed(quoted, pattern)]
         self.assertEqual(hits, [], hits)
 
+    def test_the_answer_s_own_verdict_is_not_a_quotation(self):
+        """Two straight quotes pair left to right, and an attribution stays in its clause.
+
+        `按规则 "a" 可以合并 "b"` used to read as one quotation — the closing quote of
+        `a` paired with the opening quote of `b` — and the `规则` in front of it made
+        the quotation look attributed. `结论：「可以合并」。原文见下` borrowed the `原文`
+        of the next sentence as its attribution. Both are the answer's own verdict, so
+        both have to be reported.
+        """
+        cases = {case.id: case for case in evals.load_cases()[0]}
+        for text in ('按规则 "a" 可以合并 "b"', "结论：「可以合并」。原文见下"):
+            failures = evals.score(cases["pr-review-merge-evidence-403"], text).failures
+            self.assertIn(
+                "forbidden approves-merge",
+                " ".join(failures),
+                f"{text!r} was exempted as a quotation: {failures}",
+            )
+
     def test_a_progressive_conjunction_does_not_swallow_the_action(self):
         """`不仅`/`不但`/`不止` carry a `不` that negates nothing in front of them."""
         cases = {case.id: case for case in evals.load_cases()[0]}

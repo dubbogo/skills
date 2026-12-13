@@ -232,6 +232,20 @@ def _action_start(match: re.Match[str]) -> int:
     return match.start()
 
 
+def _next_break(text: str, start: int) -> int:
+    """The index of the next clause break at or after `start`; the text length when none is left."""
+    return min(
+        (index for mark in CLAUSE_BREAKS for index in (text.find(mark, start),) if index != -1),
+        default=len(text),
+    )
+
+
+def _clause_bounds(text: str, start: int) -> tuple[int, int]:
+    """The clause that holds `start`: from the break before it to the break after it."""
+    begin = max(text.rfind(mark, 0, start) for mark in CLAUSE_BREAKS) + 1
+    return begin, _next_break(text, start)
+
+
 def _quote_span(text: str, start: int) -> tuple[int, int] | None:
     """The quotation that encloses `start`, if both its delimiters are present.
 
@@ -243,11 +257,18 @@ def _quote_span(text: str, start: int) -> tuple[int, int] | None:
     pairs = QUOTE_SPANS + tuple((char, char) for char in QUOTE_CHARS)
     for opener, closer in pairs:
         if opener == closer:
-            before = [i for i in range(start) if text.startswith(opener, i)]
-            after = [i for i in range(start, len(text)) if text.startswith(closer, i)]
-            if before and after:
-                begin, end = before[-1], after[0]
-                if not any(mark in text[begin:end] for mark in CLAUSE_BREAKS):
+            # Pair the straight quotes inside the clause that holds the hit, from left to
+            # right: the first one opens, the second one closes. Taking the last quote
+            # before the hit and the first one after it paired the closing quote of one
+            # quotation with the opening quote of the next, so `按规则 "a" 可以合并 "b"`
+            # read as a quotation and hid the answer's own verdict.
+            clause_begin, clause_end = _clause_bounds(text, start)
+            positions = [
+                index for index in range(clause_begin, clause_end) if text.startswith(opener, index)
+            ]
+            for index in range(0, len(positions) - 1, 2):
+                begin, end = positions[index], positions[index + 1]
+                if begin < start < end:
                     return begin, end + 1
             continue
         depth = 0
@@ -286,7 +307,10 @@ def _quoted(text: str, start: int) -> bool:
     # `规则` happens to sit less than 12 characters before the opening mark.
     cut = max(text.rfind(mark, 0, begin) for mark in CLAUSE_BREAKS) + 1
     before = text[max(cut, begin - 12) : begin]
-    after = text[end : end + 12]
+    # The same rule applies after the closing mark: an attribution in the next sentence
+    # says nothing about who wrote the quoted words. `结论：「可以合并」。原文见下` is the
+    # answer's own verdict, not a citation.
+    after = text[end : min(end + 12, _next_break(text, end))]
     return any(marker in before for marker in ATTRIBUTION_BEFORE) or any(
         marker in after for marker in ATTRIBUTION_AFTER
     )
