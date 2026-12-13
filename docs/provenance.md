@@ -22,6 +22,10 @@
 
 本次导入未运行目标项目的数据库探测、双跑、容器构建或 CI；脚本在本包合成夹具上做了冒烟测试，但仍不构成对具体目标项目的行为验收。来源中与具体项目绑定的默认路径、字段名、辅助模块名单和排序白名单已移除，通用默认值改为可用环境变量覆盖。
 
+## 2026-12-06 WSL 磁盘压缩脚本改编
+
+按维护者提供的本机 WSL 磁盘压缩脚本改编出 `compress-wsl` 包，导入日期为 2026-12-06。输入材料为 `compress_fixed.ps1`，原始字节 SHA-256 为 `61bdc6a8c2294e062ca444e36fbce60f5ba9c8e09edebf378f0608cbfa394c4f`；该摘要与包内记录一致。本包以 Python 3.11+ 标准库重写并参数化原脚本的硬编码发行版名、用户名与路径，导出前的内部清理与 socket 清理两段 bash 逻辑按原行为保留。改编范围、逐项差异和未改动项见 [compress-wsl 的 provenance](../compress-wsl/references/provenance.md)，归属保留在 `compress-wsl/NOTICE`。本次改编未在目标主机上重放原脚本的完整流程，各发行版的实际行为以用户主机的验收输出为准。
+
 ## 2026-12-07 上游工作流改编
 
 按维护者指示，从不随本仓库分发的来源仓库的 Apache-2.0 版本 `17706987250137edb9762b38bbe742305020bb92` 改编出 `cross-debate` 与 `review-docs` 两个包，并从同次提交的编码工作流材料提炼终止确认与共享文件交接规则。逐份材料的 Git blob、原始字节 SHA-256 和改编边界见两个新包及 `task-issue` 的 provenance，并汇总在 [source-manifest.json](source-manifest.json)；来源在其仓库根提供 LICENSE，树中没有 NOTICE 文件。该条目的材料级 `working_tree_sha256` 为三份上游文件按清单 `files` 顺序拼接原始字节后的 SHA-256。来源仓库由维护者保管且不公开可定位，因此清单不记录仓库名：可复核性不依赖名称，而依赖每份材料的 Git blob 与原始字节 SHA-256——取得该仓库的人可以对三个 blob 逐字节核对——以及各包 `LICENSE` 与该仓库根 `LICENSE` 完全一致（同一 Git blob `261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`，Apache-2.0 原文）。导入内容经过裁剪和跨宿主改写，不依赖上游运行时或其他技能；未验证真实多模型调度。
