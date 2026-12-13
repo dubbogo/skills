@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the pure helpers of compress-wsl's script without touching WSL."""
 
+import contextlib
 import importlib.util
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -312,13 +314,96 @@ class RejectDockerDesktopTest(unittest.TestCase):
     def test_main_exits_on_docker_desktop(self):
         # 伪装成 Windows，否则平台检查会先退出，测不到 docker-desktop 拒绝分支。
         self.module.sys.platform = "win32"
-        with self.assertRaises(SystemExit):
-            self.module.main(["--distro", "docker-desktop"])
+
+        def forbidden(*args, **kwargs):
+            raise AssertionError("list_distros() must not run for a refused distro")
+
+        self.module.list_distros = forbidden
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as raised:
+                self.module.main(["--distro", "docker-desktop"])
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("docker-desktop", stderr.getvalue())
+        self.assertIn("Docker Desktop", stderr.getvalue())
 
     def test_main_exits_off_windows(self):
         self.module.sys.platform = "linux"
         with self.assertRaises(SystemExit):
             self.module.main(["--distro", "Ubuntu"])
+
+
+class VolumeKeyTest(unittest.TestCase):
+    """卷标识要解析成绝对路径并折叠大小写，否则一个卷会被拆成两个键。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_drive_letters_fold_to_one_key(self):
+        # `d:\\wsl-backup` 与 `D:\\WSL\\Ubuntu` 在 Windows 上是同一个卷。
+        self.assertEqual(
+            self.module.volume_key("d:\\", Path("d:/wsl-backup")),
+            self.module.volume_key("D:\\", Path("D:/WSL/Ubuntu")),
+        )
+
+    def test_unc_anchors_fold_case(self):
+        self.assertEqual(
+            self.module.volume_key("\\\\SERVER\\Share\\", Path("x")),
+            self.module.volume_key("\\\\server\\share\\", Path("x")),
+        )
+
+    def test_two_relative_paths_on_one_volume_are_merged(self):
+        # 相对路径的 anchor 为空：不解析就会把路径字符串本身当成卷标识，
+        # 两个产物落在同一卷上却各算一份，预检会低估一半空间。
+        requirements = self.module.space_requirements(Path("wsl-backup"), Path("ubuntu-new"), 40.0)
+        self.assertEqual(list(requirements.values()), [80.0])
+
+
+class PrepareImportDirTest(unittest.TestCase):
+    """导入目标的问题必须在注销发行版之前暴露出来。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def test_an_existing_file_is_refused(self):
+        target = self.root / "target"
+        target.write_text("not a directory\n", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            self.module.prepare_import_dir(str(target))
+
+    def test_a_foreign_vhdx_is_refused(self):
+        target = self.root / "target"
+        target.mkdir()
+        (target / "ext4.vhdx").write_bytes(b"")
+        with self.assertRaises(SystemExit):
+            self.module.prepare_import_dir(str(target), str(self.root / "original"))
+
+    def test_the_original_path_may_still_hold_the_current_vhdx(self):
+        # 原路径里的 vhdx 属于当前发行版，注销时会被删除，不能因此拒绝导入。
+        target = self.root / "target"
+        target.mkdir()
+        (target / "ext4.vhdx").write_bytes(b"")
+        self.assertEqual(self.module.prepare_import_dir(str(target), str(target)), target)
+
+
+class ShutdownTest(unittest.TestCase):
+    """关闭 WSL 失败时不能继续导出运行中的发行版。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_a_failed_shutdown_stops_the_flow(self):
+        self.module.run_wsl = lambda args, capture=False: (1, [])
+        with self.assertRaises(SystemExit):
+            self.module.shutdown_wsl("关闭 WSL")
+
+    def test_the_final_shutdown_only_warns(self):
+        # 导入已经完成，最后一次关闭失败只影响配置何时生效。
+        self.module.run_wsl = lambda args, capture=False: (1, [])
+        self.module.shutdown_wsl("关闭 WSL", fatal=False)
 
 
 if __name__ == "__main__":
