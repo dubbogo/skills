@@ -70,6 +70,7 @@ with TestClient(app, raise_server_exceptions=False) as client:
 
 - `name` 全局唯一（重名会让响应文件互相覆盖）。
 - `path` 以 `/` 开头；`query` 里的非 ASCII 字符要 percent-encode。
+- case 文件本身要能被解析：JSON 非法或不是对象的文件会让 `parity_diff` / `check` / `fingerprint` / `testclient` 直接报错并点名文件，不会被静默跳过——被跳过的 case 会从比对范围里消失，最后只剩一句「全部 case A=0」。
 - `ignore_fields` 用 payload 相对路径，**不带 `body.` 前缀**；`*` 通配数组元素。
 - 带 `body` 的 case 由 `parity.sh` 按 `content-type` 发送：JSON 直接发，multipart 由 `parity_multipart.py` 生成边界与二进制体（文件上传类接口的鉴权层对照常用它）。multipart case **不要**在 `headers` 里声明 `Content-Type`——两侧客户端都会忽略它并改用生成的 boundary，只打印 WARN。
 - `headers` 会原样透传给两侧；token 值写 `${ENV_NAME}` 或 `env:ENV_NAME`，由环境变量解析，不提交明文凭据。

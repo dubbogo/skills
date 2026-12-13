@@ -18,7 +18,9 @@ from urllib.parse import parse_qsl, urlencode
 def _need(name: str) -> str:
     v = os.environ.get(name, "").strip()
     if not v:
-        raise SystemExit(f"ERROR: 请设置环境变量 {name}（参见 assets/config.example.env）")
+        raise SystemExit(
+            f"ERROR: 请设置环境变量 {name}（参见 assets/web-service/config.example.env）"
+        )
     return v
 
 
@@ -59,7 +61,9 @@ def load_cases() -> dict[str, dict]:
     """读取顶层 `cases/*.json` 与嵌套 `cases/*/*.json`，按 case name 索引。
 
     顶层与嵌套使用同一套归一化配置；重名时后读到的嵌套 case 覆盖顶层，
-    preflight 会把重名报成 WARN。
+    preflight 会把重名报成 WARN。读不到、JSON 非法或不是对象的 case 文件
+    直接报错退出并点名文件：静默跳过会让这条 case 从 parity_diff、check、
+    fingerprint 与 testclient 的范围里消失，最后只留下「全部 case A=0」。
     """
     out: dict[str, dict] = {}
     root = cases_dir()
@@ -69,10 +73,10 @@ def load_cases() -> dict[str, dict]:
     for p in files:
         try:
             case = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SystemExit(f"ERROR: case 文件无法解析: {p}（{exc}）")
         if not isinstance(case, dict):
-            continue
+            raise SystemExit(f"ERROR: case 文件必须是 JSON 对象: {p}")
         case["_name"] = case.get("name") or p.stem
         out[case["_name"]] = case
     return out

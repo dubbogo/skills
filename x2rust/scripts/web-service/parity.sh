@@ -91,13 +91,20 @@ for case_file in "$CASES"/*.json "$CASES"/*/*.json; do
   # 域归档后顶层可能无 .json：glob 不展开时为字面量路径，跳过。
   [ -f "$case_file" ] || continue
   # 用 \x1f（unit separator）分隔：空 query 不会被空白分词吞掉，body 里的 `|` 也不会错位。
-  IFS=$'\x1f' read -r name query expected path method body mp <<< "$("$PY" -c '
+  # 提取失败要能看到是哪个文件：非法 JSON / 非对象的 case 文件在这里就报错退出。
+  case_line=$("$PY" -c '
 import json, os, sys
-with open(sys.argv[1], encoding="utf-8") as f:
-    d = json.load(f)
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        d = json.load(f)
+except (OSError, json.JSONDecodeError) as exc:
+    sys.exit(f"ERROR: case 文件无法解析: {sys.argv[1]}（{exc}）")
+if not isinstance(d, dict):
+    sys.exit(f"ERROR: case 文件必须是 JSON 对象: {sys.argv[1]}")
 name = d.get("name") or os.path.splitext(os.path.basename(sys.argv[1]))[0]
 sys.stdout.write("\x1f".join([name, d.get("query") or "", "" if d.get("expected_status") is None else str(d["expected_status"]), d.get("path") or "/", d.get("method") or "GET", json.dumps(d.get("body") if d.get("body") is not None else ""), "1" if d.get("multipart") else ""]) + "\n")
-' "$case_file")"
+' "$case_file") || exit 1
+  IFS=$'\x1f' read -r name query expected path method body mp <<< "$case_line"
   if [ -z "$expected" ]; then
     echo "ERROR: case $name 缺少 expected_status" >&2
     exit 1
