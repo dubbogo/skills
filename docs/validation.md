@@ -158,6 +158,7 @@
 实现：
 
 - 目录、frontmatter、调用名和入口改为 `x2rust`；原 Python 流程保留为 `references/languages/python-to-rust/`，包括 Python 工具规划、语义矩阵、Oracle、PyO3/wheel 打包和短提示词。
+- 重构后的维护者核对项（不属于技能包正文）：Python 适配器入口可发现、common 规则未丢失、Web 服务脚本和测试仍可按原路径运行、证据账本检查器仍可用。
 - 通用层移到 `references/common/`：任务参数、基线、规划、正确性、实施、验证、迁移契约、安全审查、证据、门禁、统计、交付和任务契约；原 V1–V8 内容按职责拆入 migration-contract、verification、evidence、security-audit 和 delivery。
 - 新增 `references/languages/registry.md`：Python 为 `Adapt`，TypeScript、Go、Java 为 `Planned`；后三者只有分析与风险入口，未实现可执行迁移。
 - 新增 TypeScript 初始语义风险矩阵，以及 Go/Java 的启用前检查清单；未声称这些语言已支持。
