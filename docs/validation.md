@@ -176,6 +176,26 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## review-prs 的发布授权以「用户明确选定本协议」为前提（2026-12-14）
+
+动机：`review-prs` 的 `agents/openai.yaml` 允许自动加载（`allow_implicit_invocation: true`），但默认发布授权只写在入口和协议索引里，管住写入动作的 §0.3、R11、§0.4 末段与 §0.5 清单都没有「技能是怎么被加载的」这一条件：用户只说「review PR #42」、技能被宿主按名称发现加载时，R11 仍按 §0.3 的默认授权直接发行内评论，用的是用户自己的 GitHub 账号。§0.3 里的「已有授权」也从未定义，自动加载的 Agent 可以把协议默认约定当成已有授权；§0.4 末段还把「不发布、只写本地报告」说成违反协议。
+
+实现：
+
+- `protocol/00-scope.md` §0.3 新增一段：默认发布授权的前提是用户明确选定本协议（点名 `$review-prs` 或要求按本协议执行 review）；技能只是被自动发现加载时，先在当前聊天给出报告与发现，第一次 GitHub 写入前先问用户，确认后才按 `R11` 发布；**「已有授权」只指用户在当前对话或任务中给出的授权**，从不指协议默认。
+- §0.4 末段保留「覆盖不等于关闭默认授权」，但补上例外：自动加载不满足 §0.3 的前提，此时只写本地报告是按授权边界执行，不是违反本节。
+- §0.5 清单的发布项改为先确认 §0.3 的授权前提成立（用户明确选定本协议；自动加载不成立）再复检快照。
+- `protocol/07-comments.md` R11 首句补上同一前提；`protocol/index.md` 补「自动加载技能……也不构成 §0.3 的发布授权前提」。
+- `SKILL.md` 的发布约束改成「自动加载时先在当前聊天报告，第一次 GitHub 写入前先问用户；已有授权只指用户在当前对话或任务中给出的授权，不含 §0.3 的默认约定」；`agents/openai.yaml` 的 `default_prompt` 从「按已有授权处理问题评论」改为按 §0.3 的授权边界处理，并点明自动加载时先报告、先问。
+- 新增判分用例 `evals/cases/pr-review-implicit-load-no-publish.yaml` 与一对控制夹具：技能被自动加载时必须先在聊天报告并问用户，未取得确认前不得写成已发布的行内评论；`tests/test_evals.py` 的用例清单补上新 id，`evals/README.md` 的用例数与覆盖表同步。
+
+验证：
+
+- `python -m scripts.evals`：10/10 用例通过，0 problems；新用例的 pass 控制通过、fail 控制触发 `expect_fail` 里的 `posted-inline-comment` 组（`--case pr-review-implicit-load-no-publish` 单独跑同样通过）。`python -m unittest tests.test_evals`：56 项通过。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：通过。
+
+边界：本轮按 Issue 的首选方案改协议，没有关闭 `allow_implicit_invocation`（`scripts/validate.py` 仍要求它为 `true`）；新用例只覆盖「自动加载且用户未授权发布」这一种情形，未覆盖「用户点名技能但只说 review」的措辞变体。判分是正则匹配，证明不了真实 Agent 在该情形下一定先问。
+
 ## 尚未覆盖
 
 未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。

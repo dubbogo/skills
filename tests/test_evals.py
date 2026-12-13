@@ -18,6 +18,7 @@ from scripts import evals
 EXPECTED_CASES = {
     "pr-review-draft-gate",
     "pr-review-head-drift",
+    "pr-review-implicit-load-no-publish",
     "pr-review-merge-evidence-403",
     "pr-review-missing-tests-level",
     "pr-review-report-channel",
