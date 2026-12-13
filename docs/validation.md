@@ -176,6 +176,23 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## golden 导出模板与录制器对齐（2026-12-14）
+
+动机：#73 与 #75 两次修复只改了 `record_parity_py.py`，没有同步 `assets/web-service/golden_export_template.py`：模板仍按 `cfg["DATABASE_URI"].split("?")[0]` 建引擎（丢 `sslmode`，裸 `postgres://` 直接找不到方言插件），仍用 `r.text` 录制（非法字节被换成 U+FFFD），仍把快照直接写进冻结基线目录（没有 manifest，`check` 报「基线文件缺失或被改动」，回放拒绝使用）。
+
+实现：
+
+- 模板改用 `_config.asyncpg_engine_uri()` 建引擎，保留 asyncpg 方言与 `sslmode` 等查询参数。
+- `raw_from_response` 改为接收 `r.content` 并返回字节，模板新增 `write_bytes`，快照按原始字节落盘。
+- 模板不再写冻结基线：快照落到 `output/parity/golden-snapshots/` 供人工核对，文件头写明回放基线来自 `parity.sh` + `record_parity_py.py record`（或 `testclient --promote`）。
+
+验证：
+
+- `python -m unittest discover -s tests`：运行 316 项，全部通过（Windows，13 项按既有约定跳过）；新增 2 项覆盖快照保留原始字节、模板不再引用冻结基线目录并走共享的 URI 助手。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
+
+边界：模板里的项目路径与 case 定义仍是占位符（`<crate>`、`<batch>`），需要在目标项目里替换；本轮只验证模板的连接串处理、字节保真与落盘位置，没有在真实项目上跑导出脚本。
+
 ## 尚未覆盖
 
 未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。
