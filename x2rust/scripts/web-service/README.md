@@ -19,7 +19,7 @@
 | `FSC_ENV_FILE` | 部分脚本 | Python 的 `.env`，默认 `<FSC_PY_REF>/.env` |
 | `FSC_PYTHON` | 否 | Python 解释器，默认 `python3` |
 | `FSC_CASES_DIR` | 否 | parity case 目录，默认 `<FSC_CRATE>/tests/parity/cases` |
-| `FSC_HELPER_MODULES` | 否 | 无路由辅助模块名（空格分隔），接线检查时豁免 |
+| `FSC_HELPER_MODULES` | 否 | 无路由辅助模块名（空格分隔），接线检查时豁免（顶层域与聚合域的子模块都算） |
 | `FSC_TESTCLIENT_HOOK` | `testclient` | 项目适配模块或 `.py` 文件，须提供 `build_app(session_factory, cfg)` |
 | `FSC_ALLOW_WRITES` | 否 | 设为 `1` 才允许 parity 发送非 GET case（仍须隔离库授权） |
 | `FSC_DOCKER_IMAGE` | 容器脚本 | 构建镜像 |

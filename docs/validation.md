@@ -176,6 +176,25 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## 预检接线、CTE 判定与结构计数口径（2026-12-14）
+
+动机：`preflight.py` 在 `routes/<域>/mod.rs` 里没有自己的 router 函数时直接跳过该域，router() 已按 layout §3 拆到子模块的域整域不检查，未注册的子模块（如 `forgotten`）不会被报出来；`FSC_HELPER_MODULES` 只在聚合域生效，顶层 `pub mod extract;` 恒报警；CTE 检查把任何含 `WITH` 且少于两个 `SELECT` 的常量判为缺主体 SELECT，可写 CTE（主体是 INSERT）和 `timestamp with time zone` 都误报；`lint_structure.sh` 的 R6 对 `mod.rs` 全文匹配，R9 的文件头「不做：不写 async fn」被判成逻辑；R2 只在 `pub fn` 所在行数 `Result<Value,`，rustfmt 折行的签名全部漏数。
+
+实现：
+
+- `preflight.py` 的聚合域检查改为把 `mod.rs` 与该域目录下的同级文件一起当接线证据：`pub use` 重导出的子模块算已注册，任一 `router()` 引用的子模块算已注册，其余子模块报「已声明但 router() 未接线」；顶层域同样减去 `FSC_HELPER_MODULES`。
+- CTE 判定先遮蔽 `with time zone` / `with ordinality`，再解析 CTE 列表后的主语句关键字：`SELECT` / `INSERT` / `UPDATE` / `DELETE` / `MERGE` 都算有主体，可写 CTE 不再误报；确实缺主体 SELECT 的写法仍报 WARN。
+- `lint_structure.sh` 的 R6 先剥掉行注释再看代码，R9 文件头不再触发误判；R2 改为按整段签名（到 `{` 为止）计数，折行签名不再漏数。`code-rules.md` 的「收工验收」副本命令同步改成同一口径。
+- `layout.md` §3 与 `scripts/web-service/README.md` 补上拆分布局下预检的接线证据口径与 `FSC_HELPER_MODULES` 的适用范围。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 323 项，全部通过；新增 9 项覆盖拆分布局下的未注册子域、顶层辅助模块豁免、可写 CTE、`timestamp with time zone`、仍缺主体 SELECT 的回归，以及 R6 忽略文件头注释、R6 仍报真实逻辑、R2 计入折行签名、R2 不误计非 `Result<Value,` 返回。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 323 项，全部通过、17 项跳过（shell 脚本用例按既有约定在本机跳过）；一次运行出现已知的 Windows 临时目录清理 `PermissionError [WinError 32]`，重跑通过，该问题在 `main` 上同样可复现，与本次改动无关。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
+
+边界：预检与结构检查只对着合成目录与替身文件验证，未在真实迁移项目上跑过；CTE 主语句解析按常见写法实现，非常规 CTE 语法（物化视图刷新等）未覆盖；`FSC_HELPER_MODULES` 仍按名字豁免，不校验该模块是否真的无路由。
+
 ## 尚未覆盖
 
 未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。
