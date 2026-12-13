@@ -6,9 +6,13 @@
 
 ## 未发布
 
+## v0.6.0 - 2026-12-13
+
 - **破坏性变更**：将 `py2rust` 升级为 `x2rust`，重构为“通用迁移框架 + 语言适配器 + 可选专档”。Python 流程、语义、Oracle 与 PyO3/wheel 打包移到 `references/languages/python-to-rust/`；通用契约、验证、证据、安全和交付规则移到 `references/common/`；Python Web 服务专档移到 `references/profiles/python-web-service/`。TypeScript、Go、Java 以 `Planned` 状态登记，只有分析入口。安装 `x2rust` 前需先移除旧的 `py2rust` 目录，再更新 `$py2rust` 调用与包路径；历史 CHANGELOG 条目和评测用例 ID 保留旧名。
 
 - `x2rust` 增加规格独立与可信证据规则：独立业务规格和不变量、Discrepancy Report、正负控、证据失效、验证降级留痕、Finding 生命周期、交付边界审计，以及带回归测试的轻量证据账本检查器。`COMPLETE` 要求所有记录检查通过且退出码为 0、必需检查绑定 `snapshot.implementation`、Differential 额外绑定工具链与固定 Oracle 快照、正负控有效、集合 ID 唯一、差异裁决具备授权且裁决人不同于 `execution.performed_by`，并拒绝未替换的占位符（含大小写混合、空格和非 ASCII 形式）和退出码语义不一致。`WAIVED`/`REJECTED` Finding 必须记录证据、授权记录和不同于 `execution.performed_by` 的 `authorized_by`。账本 schema 严格校验：`schema_version` 拒绝布尔值和其他非整数，未知顶层或嵌套字段（包括字面量 `verification_taint` 键）一律拒绝；非法 JSON 形状返回校验错误而不是让检查器崩溃。示例账本默认是 `INCOMPLETE`/`NOT_RUN`。同时新增一条 Oracle 与业务规格冲突的决策用例。不引入 Anneal/Lean/MIR 依赖；来源与范围见包内 provenance。
+
+已从 `main` 发布为 `v0.6.0`；不表示真实任务验收。
 
 ## v0.5.0 - 2026-12-08
 
