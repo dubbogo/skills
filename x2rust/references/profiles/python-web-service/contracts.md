@@ -70,13 +70,13 @@ with TestClient(app, raise_server_exceptions=False) as client:
 
 - `name` 全局唯一（重名会让响应文件互相覆盖）。
 - `path` 以 `/` 开头；`query` 里的非 ASCII 字符要 percent-encode。
-- `ignore_fields` 用 payload 相对路径，**不带 `body.` 前缀**；`*` 通配数组元素。
+- `ignore_fields` 用 payload 相对路径，**不带 `body.` 前缀**；`*` 通配数组元素。命中后脚本把该字段的**值**替换成固定哨兵，键仍然保留——字段在一侧缺失照样报「只在一侧存在」。新 DTO 最容易漏的就是这类被登记忽略的易变字段，删键式归一化会把漏字段藏起来。
 - 带 `body` 的 case 由 `parity.sh` 按 `content-type` 发送：JSON 直接发，multipart 由 `parity_multipart.py` 生成边界与二进制体（文件上传类接口的鉴权层对照常用它）。multipart case **不要**在 `headers` 里声明 `Content-Type`——两侧客户端都会忽略它并改用生成的 boundary，只打印 WARN。
 - `headers` 会原样透传给两侧；token 值写 `${ENV_NAME}` 或 `env:ENV_NAME`，由环境变量解析，不提交明文凭据。
 - 覆盖 200 / 400 / 401 / 404 / 500 各分支，以及分页边界、空结果、非法枚举、无 token。
 - 只用幂等只读请求；写接口的鉴权层对照可用「无 token → 401」，不会真写库。
-- **语义无序的数组**（两侧 `array_agg` 都无 `ORDER BY`）要用 case 的 `unordered_arrays` 声明 payload 相对路径，脚本只对登记路径排序；否则会周期性冒假 A 类差异。元素完整性仍逐个校验，不删键。
-- `unordered_rows` 用于**行级无序**：SQL 里 `ORDER BY` 没有二级排序键，兄弟行顺序随执行计划漂移。声明后两侧按行内 `id` 升序排序再 diff（元素不删、不忽略）；`id` 重复时再按整行 canonical JSON 兜底，避免同 id 行保留各自响应顺序。声明 `unordered_rows` 的行集应保证 `id` 唯一，确实重复时排序列必须能覆盖整行差异。与 `ignore_fields`（整字段剔除）、`unordered_arrays`（按值排序的数组）用途不同，别混用。
+- **语义无序的数组**（两侧 `array_agg` 都无 `ORDER BY`）要用 case 的 `unordered_arrays` 声明 payload 相对路径，脚本只对登记路径排序；否则会周期性冒假 A 类差异。元素完整性仍逐个校验，不删键。路径支持 `*` 通配，嵌套在行内的数组写成 `data.items.*.tags`，不必为每行写一条数字下标路径。
+- `unordered_rows` 用于**行级无序**：SQL 里 `ORDER BY` 没有二级排序键，兄弟行顺序随执行计划漂移。声明后两侧按行内 `id` 升序排序再 diff（元素不删、不忽略）；`id` 支持整数与字符串（UUID、雪花 id 等按字符串出现），同类型内按值升序；`id` 重复或缺失时再按整行 canonical JSON 兜底，避免同 id 行保留各自响应顺序。声明 `unordered_rows` 的行集应保证 `id` 唯一，确实重复时排序列必须能覆盖整行差异。路径同样支持 `*` 通配（如 `data.items.*.children`）。与 `ignore_fields`（抹掉字段的值）、`unordered_arrays`（按值排序的数组）用途不同，别混用。
 - `ignore_key_order: true` 只跳过 JSON 对象的键顺序检查，键集合与值仍逐个比较。键顺序默认属于契约（见 methodology.md「字段声明序」）：出现「键顺序不一致」时先按 DTO 字段声明序修 Rust 侧，确认调用方不依赖键顺序后才登记。
 
 ## 4. 错误文案与枚举

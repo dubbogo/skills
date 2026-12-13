@@ -176,6 +176,26 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## Web 服务 parity diff 归一化口径修正（2026-12-14）
+
+动机：`x2rust/scripts/web-service/parity_diff.py` 的实现与 Web 服务专档写明的归一化口径不一致，会把真实差异判成 PASS。`ignore_fields` 删键而不是替换值，Rust 侧漏掉同一字段就被藏起来；响应体在切分之前整体做 CRLF 归一化，Python `csv` 模块默认的 `\r\n` 行尾被抹平；缺 case 定义的响应对在「有响应但缺少 case 定义」行计过一次之后，又走一遍逐 case 循环被计第二次 A。
+
+实现：
+
+- `ignore_fields` 命中后写入固定哨兵：只抹「值」，键仍在，字段在一侧缺失照报「只在一侧存在」；与 methodology.md「归一化的边界」、contracts.md §3 的写法一致。
+- 响应头与响应体按第一个空行切分（`\r\n\r\n` 或 `\n\n`，取先出现者），CRLF 归一化只作用于响应头，body 保持原始字节。
+- 逐 case 循环只处理「两侧都有响应且有 case 定义」的组合，缺定义的组合只报一行。
+- `unordered_arrays` / `unordered_rows` 支持 `*` 通配路径（如 `data.items.*.tags`）；`unordered_rows` 的 `id` 支持整数与字符串（UUID 等），同类型内按值升序，缺 `id` 或 `id` 重复时用整行 canonical JSON 兜底。
+
+验证：
+
+- `python -m unittest discover -s tests`：运行 322 项，309 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；新增 8 项覆盖哨兵归一化的字段存在性、CRLF body 差异、缺定义响应对只报一次、`*` 通配排序与字符串 id 行排序。
+- `python scripts/validate.py`：`PASS: 6 skill packages`。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS。
+
+边界：只改 `parity_diff.py` 与其文档；`record_parity_py.py` 的进程内录制比对与 `parity.sh` 的采集行为未在本轮改动范围内；未在真实目标项目上跑双跑录制，证据来自合成 run 目录的回归测试。
+
 ## 尚未覆盖
 
 未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。
