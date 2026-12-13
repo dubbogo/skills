@@ -176,6 +176,24 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## 容器内环境重写与选测口径（2026-12-14）
+
+动机：容器内的 `.env` 重写只认 `@host:` / `//host:`（带端口），无端口的 URL（`postgres://u:p@localhost/db`）与裸 `DB_HOST=localhost` 留在容器里指向容器自己的回环，测试以 connection refused 收场；`test-changed` 只输出 `--test <套名>`，改了 `src/` 里带内联单测的 service 时那些单测不会跑；只改 parity case 或文档时选测脚本返回「无可判定改动 -> 全量」，于是每次都跑全套。
+
+实现：
+
+- `verify-docker.sh` 的 `.env` 重写改为按锚点：`localhost` / `127.0.0.1` 后跟 `: / ?`、空白或行尾才算主机名，`*_HOST=localhost` 同样重写；`mylocalhost` 这类子串不受影响。
+- `select_tests.py` 在 `src/` 改动选中测试套时附带 crate 的单元测试目标（`--lib` / `--bins`，按 crate 实际有没有 lib / bin 目标决定）；`picked &= set(ALL_TESTS)` 提前到判空之前，映射表里的套名写错时回落全量而不是空选择；只改双跑资产 / 文档时返回独立结果（退出码 3 = 无需 cargo test）。
+- `verify-docker.sh test-changed` 识别退出码 3 并跳过 `cargo test`；cargo 命令在存在 `Cargo.lock` 时带 `--locked`（`FSC_NO_LOCKED=1` 可退出）；`FSC_RUST_TARGET` 默认改为官方镜像自带的 `x86_64-unknown-linux-gnu`，`rustup target add` 失败时打印 WARN 而不是静默。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 323 项，全部通过；新增 9 项覆盖 `.env` 重写的无端口 URL 与 `*_HOST` 形式、子串不受影响、`--locked` 的开关、默认目标、只改双跑资产时跳过 `cargo test`、`src/` 改动附带 `--lib`、映射表套名写错回落全量。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 323 项，全部通过、19 项跳过（shell 脚本用例按既有约定在本机跳过）。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
+
+边界：容器内命令只对着替身 `docker` 验证了参数与内层命令文本，没有真的起镜像跑 cargo；`--locked` 是否与目标仓库的锁文件状态一致，需要在真实项目里核对。
+
 ## 尚未覆盖
 
 未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。

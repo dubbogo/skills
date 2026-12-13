@@ -25,7 +25,7 @@ docker run --rm \
 
 要点：
 
-- `.env` 只读挂载，容器内生成把 `localhost` 换成 `host.docker.internal` 的临时副本，不改原文件、不打印凭据。
+- `.env` 只读挂载，容器内生成把 `localhost` 换成 `host.docker.internal` 的临时副本，不改原文件、不打印凭据。重写按锚点进行：主机名后跟 `: / ?`、空白或行尾才算，`*_HOST=localhost` 也算——无端口的 URL（`postgres://u:p@localhost/db`）和裸 `DB_HOST=localhost` 在容器里指向容器自己的回环，不重写会以 connection refused 收场。
 - 缓存卷只挂 `CARGO_HOME` 下的 `registry` 与 `git`（官方 `rust` 镜像的 `CARGO_HOME` 是 `/usr/local/cargo`，换镜像时用 `FSC_CARGO_HOME_IN` 覆盖）。工具链始终来自镜像：命名卷只在首次为空时从镜像填充，挂在整个 `CARGO_HOME` / `RUSTUP_HOME` 上会让换过的镜像继续用卷里的旧工具链，构建身份与配置不符。需要缓存 rustup 时显式设置 `FSC_RUSTUP_VOLUME`，换镜像版本时同步换卷。
 - target 卷里默认开增量（`CARGO_INCREMENTAL=1`，`verify-docker.sh` 用 `FSC_INCREMENTAL` 覆盖）；冷全量与大改后重链按本文 §7 关增量。
 - 用**独立 target 目录**（命名卷）避开 IDE 语言服务器的并发检查，同时让增量产物跨容器复用：冷编译几分钟，挂卷后稳态几秒。
@@ -40,7 +40,8 @@ docker run --rm \
 
 - 直接改某测试文件 → 只跑该套；
 - 改公共测试工具 → 只跑引用方；
-- 改 parity case → 不触发 cargo test，改跑双跑回放；golden 由 Rust 测试断言，改动后退回全量；
+- 改 parity case → 不触发 cargo test，改跑双跑回放；只改了双跑资产 / 文档时选测返回「无需 cargo test」，**不会**被当成「无可判定改动」而跑全量；golden 由 Rust 测试断言，改动后退回全量；
+- 改 `src/` → 除了映射到的集成测试套，还带上 crate 的单元测试目标（`--lib` / `--bins`）：`src/` 里的 `#[cfg(test)]` 模块不在集成测试目标下编译，漏掉它们会「改了 service 却报绿」；
 - 改 crate 内 `src/`、`tests/` 以外的文件（migrations、模板、`.sqlx` 等，文档除外）→ 退回全量；
 - 改公共层（路由汇总、状态、锁文件、配置）或无法判定的域 → **保守退回全量**；
 - 新增域时同步维护映射表（映射缺失会默默退回全量，看起来「慢」但不会漏测）。
