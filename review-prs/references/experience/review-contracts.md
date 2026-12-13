@@ -901,7 +901,7 @@ import 抄；生成器里 `del`/`next(iter(...))` 打到不存在的键会把 `S
   （license 头、banner、生成器版本号）写进产物，任何"用宿主默认换行改写脚本"的补丁都会让产物变形，
   `--check` 报 drift 且 diff 只落在产物头部。判据：drift 的区域若正好是脚本自引用的那段文本，
   先比对补丁后脚本的 `\r\n` 计数（Windows 上 `Path.write_text()` 默认 CRLF），再谈被测产物。
-- 仓库专属执行细节（命令、版本、覆盖范围）见 `review-oceanbase-powercontext.md` 的 `R-PC114`。
+- 仓库专属执行细节（命令、版本、覆盖范围）见 [PowerContext 规则索引](../projects/oceanbase-powercontext.md) 的 `R-PC114`。
 
 <a id="exp-127"></a>
 
