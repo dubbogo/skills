@@ -33,7 +33,7 @@
 python scripts/check_verification_ledger.py <ledger.json>
 ```
 
-检查器只核对结构、结论和证据之间的一致性，不验证日志内容是否真实，也不替代项目测试。账本中的 `snapshot`、`specifications`、`checks`、`controls`、`taint`、`findings` 和 `conclusion` 是最终结论的最小索引；完整日志仍按项目的敏感信息政策保存。
+检查器只核对结构、结论和证据之间的一致性，不验证日志内容是否真实，也不替代项目测试。账本中的 `snapshot`、`specifications`、`checks`、`controls`、`taint`、`findings` 和 `conclusion` 是最终结论的最小索引；完整日志仍按项目的敏感信息政策保存。`COMPLETE` 还要求 `behavior`、`differential` 和 `execution_path` 三类检查存在且全部 `PASS`/exit 0；`execution_path` 必须绑定 `snapshot.implementation`；正负控必须有效；占位符、未裁决差异、taint 或开放 P0/P1 都会阻止 `COMPLETE`。示例模板默认是 `INCOMPLETE`/`NOT_RUN`，不能直接改成 `COMPLETE`。检查器的回归测试在仓库根 `tests/test_check_verification_ledger.py`，随仓库 CI 运行，不进入技能归档。
 
 ## 验证降级留痕
 

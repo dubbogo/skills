@@ -11,15 +11,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 RESULTS = {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
-CHECK_KINDS = {"behavior", "differential", "performance", "security", "boundary", "other"}
+CHECK_KINDS = {
+    "behavior",
+    "differential",
+    "execution_path",
+    "performance",
+    "security",
+    "boundary",
+    "other",
+}
+REQUIRED_COMPLETE_KINDS = ("behavior", "differential", "execution_path")
 CONCLUSIONS = {"COMPLETE", "INCOMPLETE", "BLOCKED"}
 DISCREPANCY_STATUSES = {"OPEN", "ADJUDICATED", "WAIVED"}
 FINDING_STATUSES = {"OPEN", "ACCEPTED", "FIXED", "WAIVED", "REJECTED"}
 SEVERITIES = {"P0", "P1", "P2", "P3"}
+PLACEHOLDER = re.compile(r"<[a-z0-9][a-z0-9_.:/@+-]*>|\b(?:TODO|TBD|FIXME)\b")
 
 
 def _map(value: Any, path: str, errors: list[str]) -> dict[str, Any]:
@@ -45,19 +56,6 @@ def _string(
     value = mapping.get(key)
     if not isinstance(value, str) or not value.strip():
         errors.append(f"{path}.{key}: must be a nonempty string")
-        return None
-    return value
-
-
-def _integer(
-    mapping: dict[str, Any],
-    key: str,
-    path: str,
-    errors: list[str],
-) -> int | None:
-    value = mapping.get(key)
-    if not isinstance(value, int) or isinstance(value, bool):
-        errors.append(f"{path}.{key}: must be an integer")
         return None
     return value
 
@@ -137,8 +135,12 @@ def _check_checks(checks: list[Any], errors: list[str]) -> set[str]:
         result = entry.get("result")
         if result not in RESULTS:
             errors.append(f"{path}.result: must be one of {sorted(RESULTS)}")
-        exit_code = _integer(entry, "exit_code", path, errors)
-        if result == "PASS" and exit_code not in (None, 0):
+        exit_code = entry.get("exit_code")
+        if exit_code is not None and (
+            not isinstance(exit_code, int) or isinstance(exit_code, bool)
+        ):
+            errors.append(f"{path}.exit_code: must be an integer or null")
+        elif result == "PASS" and exit_code != 0:
             errors.append(f"{path}: PASS requires exit_code 0")
         inputs = _list(entry.get("inputs"), f"{path}.inputs", errors)
         if not inputs:
@@ -152,6 +154,7 @@ def _check_checks(checks: list[Any], errors: list[str]) -> set[str]:
 def _check_controls(controls: dict[str, Any], errors: list[str], complete: bool) -> None:
     for name, expected in (("positive", "PASS"), ("negative", "FAIL_AS_EXPECTED")):
         path = f"ledger.controls.{name}"
+        allowed = {expected, "NOT_RUN"}
         raw = controls.get(name)
         if raw is None:
             if complete:
@@ -165,8 +168,11 @@ def _check_controls(controls: dict[str, Any], errors: list[str], complete: bool)
             entry = _map(item, entry_path, errors)
             _string(entry, "id", entry_path, errors)
             _string(entry, "evidence", entry_path, errors)
-            if entry.get("result") != expected:
-                errors.append(f"{entry_path}.result: must be {expected}")
+            result = entry.get("result")
+            if result not in allowed:
+                errors.append(f"{entry_path}.result: must be one of {sorted(allowed)}")
+            elif complete and result != expected:
+                errors.append(f"{entry_path}.result: COMPLETE requires {expected}")
 
 
 def _check_taint(taint: list[Any], errors: list[str]) -> None:
@@ -198,6 +204,24 @@ def _check_findings(findings: list[Any], errors: list[str]) -> None:
             _string(entry, "evidence", path, errors)
         elif status == "WAIVED":
             _string(entry, "authorization", path, errors)
+
+
+def _placeholder_error(value: Any, path: str = "ledger") -> str | None:
+    if isinstance(value, str):
+        match = PLACEHOLDER.search(value)
+        if match:
+            return f"{path}: placeholder {match.group(0)!r} must be replaced before COMPLETE"
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            found = _placeholder_error(item, f"{path}.{key}")
+            if found:
+                return found
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            found = _placeholder_error(item, f"{path}[{index}]")
+            if found:
+                return found
+    return None
 
 
 def validate_ledger(data: Any) -> list[str]:
@@ -252,9 +276,31 @@ def validate_ledger(data: Any) -> list[str]:
             for item in findings
         ):
             errors.append("ledger: COMPLETE is not allowed with an open P0/P1 finding")
-        for required in ("behavior", "differential"):
+        for required in REQUIRED_COMPLETE_KINDS:
             if required not in kinds:
                 errors.append(f"ledger: COMPLETE requires a {required} check")
+        for check in checks:
+            if not isinstance(check, dict):
+                continue
+            if check.get("result") != "PASS":
+                errors.append(
+                    "ledger.checks: COMPLETE requires every check to PASS; "
+                    f"{check.get('id')!r} is {check.get('result')!r}"
+                )
+            elif check.get("exit_code") != 0:
+                errors.append(
+                    "ledger.checks: COMPLETE requires exit code 0; "
+                    f"{check.get('id')!r} has {check.get('exit_code')!r}"
+                )
+        for check in checks:
+            if not isinstance(check, dict) or check.get("kind") != "execution_path":
+                continue
+            inputs = check.get("inputs")
+            if not isinstance(inputs, list) or "snapshot.implementation" not in inputs:
+                errors.append("ledger.checks: execution_path must bind snapshot.implementation")
+        placeholder = _placeholder_error(ledger)
+        if placeholder:
+            errors.append(placeholder)
 
     return errors
 

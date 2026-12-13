@@ -33,8 +33,8 @@
       "id": "behavior-tests",
       "kind": "behavior",
       "command": "<command>",
-      "result": "PASS",
-      "exit_code": 0,
+      "result": "NOT_RUN",
+      "exit_code": null,
       "inputs": [
         "snapshot.implementation",
         "snapshot.toolchain"
@@ -45,32 +45,44 @@
       "id": "oracle-differential",
       "kind": "differential",
       "command": "<command>",
-      "result": "PASS",
-      "exit_code": 0,
+      "result": "NOT_RUN",
+      "exit_code": null,
       "inputs": [
         "snapshot.implementation",
         "specifications.behavioral_oracle.snapshot"
       ],
       "evidence": "logs/oracle-differential.txt"
+    },
+    {
+      "id": "rust-entry",
+      "kind": "execution_path",
+      "command": "<command>",
+      "result": "NOT_RUN",
+      "exit_code": null,
+      "inputs": [
+        "snapshot.implementation",
+        "snapshot.toolchain"
+      ],
+      "evidence": "logs/rust-entry.txt"
     }
   ],
   "controls": {
     "positive": [
       {
         "id": "P1",
-        "result": "PASS",
+        "result": "NOT_RUN",
         "evidence": "logs/positive-control.txt"
       }
     ],
     "negative": [
       {
         "id": "N1",
-        "result": "FAIL_AS_EXPECTED",
+        "result": "NOT_RUN",
         "evidence": "logs/negative-control.txt"
       }
     ]
   },
   "taint": [],
   "findings": [],
-  "conclusion": "COMPLETE"
+  "conclusion": "INCOMPLETE"
 }
