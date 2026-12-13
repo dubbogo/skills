@@ -26,6 +26,11 @@ CHECK_KINDS = {
     "other",
 }
 REQUIRED_COMPLETE_KINDS = ("behavior", "differential", "execution_path")
+DIFFERENTIAL_INPUTS = (
+    "snapshot.implementation",
+    "snapshot.toolchain",
+    "specifications.behavioral_oracle.snapshot",
+)
 CONCLUSIONS = {"COMPLETE", "INCOMPLETE", "BLOCKED"}
 DISCREPANCY_STATUSES = {"OPEN", "ADJUDICATED", "WAIVED"}
 FINDING_STATUSES = {"OPEN", "ACCEPTED", "FIXED", "WAIVED", "REJECTED"}
@@ -295,9 +300,9 @@ def validate_ledger(data: Any) -> list[str]:
     if conclusion == "COMPLETE":
         if taint:
             errors.append("ledger: COMPLETE is not allowed while verification_taint is nonempty")
-        if any(
-            isinstance(item, dict) and item.get("status") == "OPEN"
-            for item in specs.get("discrepancies", [])
+        discrepancies = specs.get("discrepancies", [])
+        if isinstance(discrepancies, list) and any(
+            isinstance(item, dict) and item.get("status") == "OPEN" for item in discrepancies
         ):
             errors.append("ledger: COMPLETE is not allowed with an OPEN discrepancy")
         if any(
@@ -332,8 +337,14 @@ def validate_ledger(data: Any) -> list[str]:
             if kind not in REQUIRED_COMPLETE_KINDS:
                 continue
             inputs = check.get("inputs")
-            if not isinstance(inputs, list) or "snapshot.implementation" not in inputs:
-                errors.append(f"ledger.checks: {kind} must bind snapshot.implementation")
+            if not isinstance(inputs, list):
+                continue
+            required_inputs = (
+                DIFFERENTIAL_INPUTS if kind == "differential" else ("snapshot.implementation",)
+            )
+            missing = [item for item in required_inputs if item not in inputs]
+            if missing:
+                errors.append(f"ledger.checks: {kind} must bind {', '.join(missing)}")
         placeholder = _placeholder_error(ledger)
         if placeholder:
             errors.append(placeholder)

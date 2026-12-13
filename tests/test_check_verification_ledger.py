@@ -118,6 +118,17 @@ class VerificationLedgerTest(unittest.TestCase):
                     )
                 )
 
+    def test_differential_must_bind_oracle_snapshot_and_toolchain(self):
+        for dependency in ("snapshot.toolchain", "specifications.behavioral_oracle.snapshot"):
+            ledger = complete_ledger()
+            entry = next(check for check in ledger["checks"] if check["kind"] == "differential")
+            entry["inputs"] = [item for item in entry["inputs"] if item != dependency]
+            with self.subTest(dependency=dependency):
+                self.assertTrue(
+                    any(dependency in error for error in self.errors(ledger)),
+                    self.errors(ledger),
+                )
+
     def test_complete_requires_exit_code_zero(self):
         ledger = complete_ledger()
         ledger["checks"][0]["exit_code"] = 1
@@ -323,6 +334,25 @@ class VerificationLedgerTest(unittest.TestCase):
                 self.assertTrue(errors)
                 self.assertTrue(any("must be a string" in error for error in errors))
 
+    def test_invalid_ledger_shapes_are_reported_without_raising(self):
+        malformed = [
+            None,
+            [],
+            {"schema_version": []},
+            {"specifications": {"discrepancies": None}, "conclusion": "COMPLETE"},
+            {"specifications": {"discrepancies": 3}, "conclusion": "COMPLETE"},
+            {"checks": [{"kind": [], "result": {}, "inputs": {}}], "conclusion": "COMPLETE"},
+            {"controls": {"positive": {}, "negative": []}, "conclusion": "COMPLETE"},
+            {
+                "findings": [{"severity": {}, "status": []}],
+                "conclusion": "COMPLETE",
+            },
+        ]
+        for index, ledger in enumerate(malformed):
+            with self.subTest(index=index):
+                errors = self.errors(ledger)
+                self.assertTrue(errors)
+
     def test_compatibility_only_requires_reason(self):
         ledger = template_ledger()
         ledger["specifications"]["independence"] = "compatibility_only"
@@ -335,6 +365,16 @@ class VerificationLedgerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "ledger.json"
             path.write_text("{not json", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(1, self.checker.main([str(path)]))
+
+    def test_invalid_ledger_shape_is_reported_by_main(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.json"
+            path.write_text(
+                json.dumps({"specifications": {"discrepancies": None}, "conclusion": "COMPLETE"}),
+                encoding="utf-8",
+            )
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(1, self.checker.main([str(path)]))
 

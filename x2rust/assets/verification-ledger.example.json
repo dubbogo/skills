@@ -49,6 +49,7 @@
       "exit_code": null,
       "inputs": [
         "snapshot.implementation",
+        "snapshot.toolchain",
         "specifications.behavioral_oracle.snapshot"
       ],
       "evidence": "logs/oracle-differential.txt"
