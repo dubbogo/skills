@@ -18,6 +18,7 @@
 由此产生三条硬约束：
 
 - HTTP 逐字段双跑**不能**替代强制 Rust、真实入口和本次构建身份的核验；黑盒响应一致仍可能由 Python 回退产生。
+- 本专档把 Python 侧真实响应当作**行为 Oracle**（证明线上行为兼容），不当作业务真理：涉及业务语义的接口按[迁移契约](../../common/migration-contract.md)提供独立规格或声明 `compatibility_only`，与业务规格冲突时生成 Discrepancy Report 并由执行者以外的人裁决；规格、差异与结论登记到[证据账本](../../common/evidence.md)。
 - 目标项目已有分层、命名、运行时和 CI 入口优先；本专档的 R1–R9、四层目录、Docker 示例都只是起始模板。
 - 本专档不因出现“写族”“外部副作用”“部署”字样就授予相应权限；仍按任务已有授权和隔离要求执行。
 
@@ -51,7 +52,7 @@
 2. 按 [配置样例](../../../assets/web-service/config.example.env) 设置 `FSC_*` 环境变量；不要把真实凭据写进仓库。
 3. 把 [工具链目录](../../../scripts/web-service/README.md) 的内容复制到目标项目的 `scripts/` 下。脚本以自身上一级目录作为项目根，并调用同目录的 `_config.py`；在本技能目录内直接运行会把技能目录误当成项目根。
 4. 按 [方法论](methodology.md) 分批，按 [布局](layout.md) 落地，从第一条接口起按 [代码规则](code-rules.md) 收敛写法。
-5. 写码后跑 [验证链](verification.md) 的静态预检与分层测试；批次收尾跑离线 parity 和完整门禁。
+5. 写码后跑 [验证链](verification.md) 的静态预检与分层测试；批次收尾跑离线 parity、完整门禁与证据账本检查（`check_verification_ledger.py`）。
 6. 差异按 [方法论](methodology.md) §3 的 A/B/C 分类处理；非 JSON 产物按 [产物对照](artifacts.md)，外部调用按 [副作用对齐](external-effects.md)。
 7. 并行会话按 [协作规则](collaboration.md) 预约命名和批次；高频问题查 [坑表](pitfalls.md)。
 
