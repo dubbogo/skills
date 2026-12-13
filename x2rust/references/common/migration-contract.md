@@ -55,4 +55,6 @@ Oracle 与业务规格或独立不变量冲突时，记录差异并停止把该�
 - 如果决定保留源程序的已知缺陷，把它记录为有授权的兼容性决定，并单独提出修复；不能把缺陷包装成正确需求。
 - 可以自行修复实现错误；不能自行裁决“业务到底要哪一个结果”。
 
+账本中 `ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`；`WAIVED` 差异必须记录 `authorized_by`。裁决人不能是执行迁移的 Agent 自己，授权记录应能定位到 `DECISIONS.md` 或等价审批来源。
+
 模板见 [specification.md](../../templates/specification.md) 与 [discrepancy-report.md](../../templates/discrepancy-report.md)。证据账本字段与结论规则见[证据管理](evidence.md)，交付时按[交付格式](delivery.md)记录规格与差异状态。

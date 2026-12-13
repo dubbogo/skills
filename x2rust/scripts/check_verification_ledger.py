@@ -30,7 +30,10 @@ CONCLUSIONS = {"COMPLETE", "INCOMPLETE", "BLOCKED"}
 DISCREPANCY_STATUSES = {"OPEN", "ADJUDICATED", "WAIVED"}
 FINDING_STATUSES = {"OPEN", "ACCEPTED", "FIXED", "WAIVED", "REJECTED"}
 SEVERITIES = {"P0", "P1", "P2", "P3"}
-PLACEHOLDER = re.compile(r"<[a-z0-9][a-z0-9_.:/@+-]*>|\b(?:TODO|TBD|FIXME)\b")
+PLACEHOLDER = re.compile(
+    r"<[A-Za-z0-9][A-Za-z0-9_.:/@+-]*>|\b(?:TODO|TBD|FIXME)\b",
+    re.IGNORECASE,
+)
 
 
 def _map(value: Any, path: str, errors: list[str]) -> dict[str, Any]:
@@ -60,13 +63,33 @@ def _string(
     return value
 
 
+def _enum(
+    mapping: dict[str, Any],
+    key: str,
+    allowed: set[str],
+    path: str,
+    errors: list[str],
+) -> str | None:
+    value = mapping.get(key)
+    if not isinstance(value, str):
+        errors.append(f"{path}.{key}: must be a string")
+        return None
+    if value not in allowed:
+        errors.append(f"{path}.{key}: must be one of {sorted(allowed)}")
+        return None
+    return value
+
+
 def _check_specifications(specs: dict[str, Any], errors: list[str]) -> None:
     """Validate the recorded specification sources and any discrepancy entries."""
     path = "ledger.specifications"
-    independence = specs.get("independence")
-    if independence not in {"independent", "compatibility_only"}:
-        errors.append(f"{path}.independence: must be independent or compatibility_only")
-        independence = None
+    independence = _enum(
+        specs,
+        "independence",
+        {"independent", "compatibility_only"},
+        path,
+        errors,
+    )
 
     oracle = _map(specs.get("behavioral_oracle"), f"{path}.behavioral_oracle", errors)
     oracle_source = _string(oracle, "source", f"{path}.behavioral_oracle", errors)
@@ -84,11 +107,17 @@ def _check_specifications(specs: dict[str, Any], errors: list[str]) -> None:
             _string(intended, "approved_by", f"{path}.intended", errors)
 
     invariants = _list(specs.get("invariants", []), f"{path}.invariants", errors)
+    seen_invariants: set[str] = set()
     for index, item in enumerate(invariants):
-        entry = _map(item, f"{path}.invariants[{index}]", errors)
-        _string(entry, "id", f"{path}.invariants[{index}]", errors)
-        _string(entry, "source", f"{path}.invariants[{index}]", errors)
-        _string(entry, "snapshot", f"{path}.invariants[{index}]", errors)
+        entry_path = f"{path}.invariants[{index}]"
+        entry = _map(item, entry_path, errors)
+        invariant_id = _string(entry, "id", entry_path, errors)
+        if invariant_id:
+            if invariant_id in seen_invariants:
+                errors.append(f"{entry_path}.id: duplicate invariant id {invariant_id!r}")
+            seen_invariants.add(invariant_id)
+        _string(entry, "source", entry_path, errors)
+        _string(entry, "snapshot", entry_path, errors)
 
     if independence == "independent":
         if not intended_source and not invariants:
@@ -101,16 +130,21 @@ def _check_specifications(specs: dict[str, Any], errors: list[str]) -> None:
         _string(specs, "reason", path, errors)
 
     discrepancies = _list(specs.get("discrepancies", []), f"{path}.discrepancies", errors)
+    seen_discrepancies: set[str] = set()
     for index, item in enumerate(discrepancies):
         entry_path = f"{path}.discrepancies[{index}]"
         entry = _map(item, entry_path, errors)
-        _string(entry, "id", entry_path, errors)
+        discrepancy_id = _string(entry, "id", entry_path, errors)
+        if discrepancy_id:
+            if discrepancy_id in seen_discrepancies:
+                errors.append(f"{entry_path}.id: duplicate discrepancy id {discrepancy_id!r}")
+            seen_discrepancies.add(discrepancy_id)
         _string(entry, "summary", entry_path, errors)
-        status = entry.get("status")
-        if status not in DISCREPANCY_STATUSES:
-            errors.append(f"{entry_path}.status: must be one of {sorted(DISCREPANCY_STATUSES)}")
-        elif status == "ADJUDICATED":
+        status = _enum(entry, "status", DISCREPANCY_STATUSES, entry_path, errors)
+        if status == "ADJUDICATED":
             _string(entry, "decision", entry_path, errors)
+            _string(entry, "adjudicated_by", entry_path, errors)
+            _string(entry, "authorization", entry_path, errors)
         elif status == "WAIVED":
             _string(entry, "authorized_by", entry_path, errors)
 
@@ -126,15 +160,11 @@ def _check_checks(checks: list[Any], errors: list[str]) -> set[str]:
             if check_id in seen:
                 errors.append(f"{path}.id: duplicate check id {check_id!r}")
             seen.add(check_id)
-        kind = entry.get("kind")
-        if kind not in CHECK_KINDS:
-            errors.append(f"{path}.kind: must be one of {sorted(CHECK_KINDS)}")
-        else:
+        kind = _enum(entry, "kind", CHECK_KINDS, path, errors)
+        if kind is not None:
             kinds.add(kind)
         _string(entry, "command", path, errors)
-        result = entry.get("result")
-        if result not in RESULTS:
-            errors.append(f"{path}.result: must be one of {sorted(RESULTS)}")
+        result = _enum(entry, "result", RESULTS, path, errors)
         exit_code = entry.get("exit_code")
         if exit_code is not None and (
             not isinstance(exit_code, int) or isinstance(exit_code, bool)
@@ -142,6 +172,10 @@ def _check_checks(checks: list[Any], errors: list[str]) -> set[str]:
             errors.append(f"{path}.exit_code: must be an integer or null")
         elif result == "PASS" and exit_code != 0:
             errors.append(f"{path}: PASS requires exit_code 0")
+        elif result == "FAIL" and (exit_code is None or exit_code == 0):
+            errors.append(f"{path}: FAIL requires a nonzero exit_code")
+        elif result in {"BLOCKED", "NOT_RUN"} and exit_code is not None:
+            errors.append(f"{path}: {result} requires exit_code null")
         inputs = _list(entry.get("inputs"), f"{path}.inputs", errors)
         if not inputs:
             errors.append(f"{path}.inputs: at least one input is required")
@@ -152,6 +186,7 @@ def _check_checks(checks: list[Any], errors: list[str]) -> set[str]:
 
 
 def _check_controls(controls: dict[str, Any], errors: list[str], complete: bool) -> None:
+    seen: set[str] = set()
     for name, expected in (("positive", "PASS"), ("negative", "FAIL_AS_EXPECTED")):
         path = f"ledger.controls.{name}"
         allowed = {expected, "NOT_RUN"}
@@ -166,12 +201,14 @@ def _check_controls(controls: dict[str, Any], errors: list[str], complete: bool)
         for index, item in enumerate(entries):
             entry_path = f"{path}[{index}]"
             entry = _map(item, entry_path, errors)
-            _string(entry, "id", entry_path, errors)
+            control_id = _string(entry, "id", entry_path, errors)
+            if control_id:
+                if control_id in seen:
+                    errors.append(f"{entry_path}.id: duplicate control id {control_id!r}")
+                seen.add(control_id)
             _string(entry, "evidence", entry_path, errors)
-            result = entry.get("result")
-            if result not in allowed:
-                errors.append(f"{entry_path}.result: must be one of {sorted(allowed)}")
-            elif complete and result != expected:
+            result = _enum(entry, "result", allowed, entry_path, errors)
+            if complete and result is not None and result != expected:
                 errors.append(f"{entry_path}.result: COMPLETE requires {expected}")
 
 
@@ -194,13 +231,9 @@ def _check_findings(findings: list[Any], errors: list[str]) -> None:
             if finding_id in seen:
                 errors.append(f"{path}.id: duplicate finding id {finding_id!r}")
             seen.add(finding_id)
-        severity = entry.get("severity")
-        if severity not in SEVERITIES:
-            errors.append(f"{path}.severity: must be one of {sorted(SEVERITIES)}")
-        status = entry.get("status")
-        if status not in FINDING_STATUSES:
-            errors.append(f"{path}.status: must be one of {sorted(FINDING_STATUSES)}")
-        elif status in {"FIXED", "REJECTED"}:
+        _enum(entry, "severity", SEVERITIES, path, errors)
+        status = _enum(entry, "status", FINDING_STATUSES, path, errors)
+        if status in {"FIXED", "REJECTED"}:
             _string(entry, "evidence", path, errors)
         elif status == "WAIVED":
             _string(entry, "authorization", path, errors)
@@ -244,7 +277,7 @@ def validate_ledger(data: Any) -> list[str]:
         errors.append("ledger.checks: at least one check is required")
     kinds = _check_checks(checks, errors)
 
-    conclusion = ledger.get("conclusion")
+    conclusion = _enum(ledger, "conclusion", CONCLUSIONS, "ledger", errors)
     controls_value = ledger.get("controls")
     if controls_value is None:
         if conclusion == "COMPLETE":
@@ -259,8 +292,6 @@ def validate_ledger(data: Any) -> list[str]:
     findings = _list(ledger.get("findings", []), "ledger.findings", errors)
     _check_findings(findings, errors)
 
-    if conclusion not in CONCLUSIONS:
-        errors.append(f"ledger.conclusion: must be one of {sorted(CONCLUSIONS)}")
     if conclusion == "COMPLETE":
         if taint:
             errors.append("ledger: COMPLETE is not allowed while verification_taint is nonempty")
@@ -271,7 +302,9 @@ def validate_ledger(data: Any) -> list[str]:
             errors.append("ledger: COMPLETE is not allowed with an OPEN discrepancy")
         if any(
             isinstance(item, dict)
+            and isinstance(item.get("severity"), str)
             and item.get("severity") in {"P0", "P1"}
+            and isinstance(item.get("status"), str)
             and item.get("status") in {"OPEN", "ACCEPTED"}
             for item in findings
         ):
@@ -293,11 +326,14 @@ def validate_ledger(data: Any) -> list[str]:
                     f"{check.get('id')!r} has {check.get('exit_code')!r}"
                 )
         for check in checks:
-            if not isinstance(check, dict) or check.get("kind") != "execution_path":
+            if not isinstance(check, dict):
+                continue
+            kind = check.get("kind")
+            if kind not in REQUIRED_COMPLETE_KINDS:
                 continue
             inputs = check.get("inputs")
             if not isinstance(inputs, list) or "snapshot.implementation" not in inputs:
-                errors.append("ledger.checks: execution_path must bind snapshot.implementation")
+                errors.append(f"ledger.checks: {kind} must bind snapshot.implementation")
         placeholder = _placeholder_error(ledger)
         if placeholder:
             errors.append(placeholder)
