@@ -28,7 +28,7 @@ Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fo
 克隆仓库后，将需要的技能**整个目录**复制到宿主支持的发现目录。例如，在克隆根目录执行：
 
 ```powershell
-# 从 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
+# 从 `py2rust` 或 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
 $skillName = 'task-issue'
 $skillRoot = Join-Path $env:USERPROFILE '.agents\skills'
 $destination = Join-Path $skillRoot $skillName
@@ -38,7 +38,7 @@ Copy-Item -LiteralPath (Join-Path (Get-Location) $skillName) -Destination $desti
 ```
 
 ```sh
-# 从 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
+# 从 `py2rust` 或 `pr-review` 升级？请先删除旧安装目录，见下方迁移说明。
 skill_name=task-issue
 skill_root="$HOME/.agents/skills"
 mkdir -p "$skill_root"
@@ -48,6 +48,8 @@ if [ -e "$skill_root/$skill_name" ]; then
 fi
 cp -R "./$skill_name" "$skill_root/$skill_name"
 ```
+
+**从 `py2rust` 迁移：** 该版本把技能目录从 `py2rust` 重命名为 `x2rust`。安装 `x2rust` 不会删除已安装的 `py2rust`：两个包会同时被主机发现，旧副本继续生效，`$py2rust` 调用也不会迁移。请从技能根目录删除旧的 `py2rust`，并把现有调用改为 `$x2rust`。
 
 **从 `pr-review` 迁移：** 该版本把技能目录从 `pr-review` 重命名为 `review-prs`。安装 `review-prs` 不会删除已安装的 `pr-review`：两个包会同时被主机发现，旧副本继续生效，`$pr-review` 调用也不会迁移。请从技能根目录删除旧的 `pr-review`，并把现有调用改为 `$review-prs`。
 

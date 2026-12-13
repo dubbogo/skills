@@ -49,6 +49,6 @@
 - 记忆层：人工纠正转成三类产物——`DECISIONS.md` 规则、对同类模式的全局排查、永久检查（回归测试、lint、合并检查）。
 - 人工门禁设在内层到外层之间：通过内层差分但改变依赖/架构或引入临时绕过（硬编码、复制数据、跳过服务调用）的修复，由人决定能否发布；比较器只判断输出一致，不判断修复可交付。
 
-规格冲突按[迁移契约](migration-contract.md)的 Discrepancy Report 处理；未裁决前不得用“Oracle 一致”记正确性通过。启用 skip、allow、快速模式或缩小审查范围时按[证据管理](evidence.md)登记 `verification_taint`，结论不能写成 `COMPLETE`。
+规格冲突按[迁移契约](migration-contract.md)的 Discrepancy Report 处理；未裁决前不得用“Oracle 一致”记正确性通过。启用 skip、allow、快速模式或缩小审查范围时按[证据管理](evidence.md)登记到账本 `taint` 字段，结论不能写成 `COMPLETE`。
 
 原始日志按敏感信息政策保存，仅展示必要脱敏片段。不使用生产凭据补足测试条件。不可信代码执行前核验实际隔离，不能将普通 worktree 当作沙箱。引用 CI 时核对实际 checkout、真实命令、选择集与用例，分清关联 SHA 和实际受测 SHA。

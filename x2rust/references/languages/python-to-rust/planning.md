@@ -41,4 +41,6 @@ Hypothesis 的生成与缩减可补充 anything 工具的固定录制和回放�
 
 **py2many / Depyler**：按 D1 在选定小单元上先做隔离对照，把同一固定 Python 参考分别复制到两个任务独占试验目录，核对当前 CLI，再分别使用 `py2many --rust <copied-unit.py>` 或 `depyler transpile <copied-unit.py>` 等已核实入口。不假设 anything 工具存在转译器插件开关；未经支持不得声称自动集成。记录输入/输出 hash、完整命令、工具提交、生成依赖与人工修正 diff，检查固定宽度整数、除法、Unicode、容器顺序、错误、动态特性与适用生命周期。不得为迎合转译器改写 oracle 或降低承诺；无法支持时报告边界。选中的生成代码仍须进入任务拥有的 crate、必要桥接、forced-native、Hypothesis/固定差分、项目检查和干净安装验收。`--verify`、编译成功和作者语料统计都不代替这些证据。对照两个转译器时使用不同目录，验收后只接入一份明确选定的实现。
 
+> **可选案例：PowerContext。** 其历史候选包括文本分析核心 `src/powercontext/builtin/artifacts/search.py` 和代码事实提取 `src/powercontext/builtin/code/extract.py`。这些不是其他项目的模板或当前迁移建议；若在 PowerContext 中复用，仍须核对当前提交、负载、Jieba 词典、`HMM=False`、Unicode 规范化、词项编码与检索投影兼容性。
+
 上述工具默认作为开发/测试或隔离转译工具；是否进入运行时依赖由目标项目决定。实际引入依赖组、锁文件或 CI 前，在任务契约中落实版本、来源、许可、平台和运行成本。只安装选定环节需要的工具，不因本文列出它们就批量安装。

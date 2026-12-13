@@ -15,7 +15,7 @@
 - 差分：<有效 N；一致/mismatch/未比较；规则与未覆盖契约>
 - 规格与差异：<Oracle、Intended Specification、不变量和 Discrepancy 状态>
 - 反自证与失效：<正控、负控、N/M 口径；当前快照及失效/复用项>
-- 降级与 Finding：<verification_taint、COMPLETE/INCOMPLETE/BLOCKED、P0/P1 与豁免授权>
+- 降级与 Finding：<taint（verification taint）、COMPLETE/INCOMPLETE/BLOCKED、P0/P1 与豁免授权>
 - 边界审计：<范围、入口、FFI、门禁和独立审查状态；未适用写 N/A 及依据>
 - 处理路径：<R、F、E 与分母；不可测写 N/A>
 - 性能：<负载、构建档位、桥接成本、样本/统计量、结果及限制>
@@ -39,7 +39,7 @@
 | `WAIVED` | 经有权者批准不修复 |
 | `REJECTED` | 有证据表明不是问题 |
 
-Agent 不能自行把高严重度问题降级，也不能用“修复成本高”改变严重度。`WAIVED` 必须记录授权；`REJECTED` 必须记录反证。开放 P0/P1 阻止 `COMPLETE`。
+Agent 不能自行把高严重度问题降级，也不能用“修复成本高”改变严重度。`WAIVED`/`REJECTED` 必须记录授权、授权人和证据，授权人不能是 `execution.performed_by`；`REJECTED` 的证据是反证。开放 P0/P1 阻止 `COMPLETE`。
 
 ## 交付边界审计
 

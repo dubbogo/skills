@@ -38,14 +38,16 @@ python scripts/check_verification_ledger.py <ledger.json>
 账本字段再按以下规则校验：
 
 - `PASS` 必须退出码为 `0`；`FAIL` 必须为非零退出码；`BLOCKED` 与 `NOT_RUN` 的退出码必须为空。结构合法仍不代表证据真实。
-- `execution.performed_by` 必须声明执行迁移的身份；`ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`，且 `adjudicated_by` 不能等于 `execution.performed_by`；`WAIVED` 差异必须记录 `authorized_by`。
+- `execution.performed_by` 必须声明执行迁移的身份；`ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`，且 `adjudicated_by` 不能等于 `execution.performed_by`；`WAIVED` 差异必须记录 `authorized_by`，且同样不能等于 `execution.performed_by`。
+- `WAIVED`/`REJECTED` Finding 必须记录 `evidence`、`authorization` 和 `authorized_by`，且 `authorized_by` 不能等于 `execution.performed_by`；`REJECTED` 的 `evidence` 是反证。
 - `checks`、`specifications.invariants`、`specifications.discrepancies`、`findings` 的 ID 分别在各自集合内唯一；`controls` 的 ID 在正负控之间全局唯一。
 - 枚举字段、集合字段或嵌套对象形状非法时返回校验错误，不能让检查器抛出未处理异常。
 - `schema_version` 必须是整数 `1`；布尔值、浮点数或字符串都不能冒充该版本。
+- 账本只接受模板声明的字段；未知顶层或嵌套字段（例如把 `taint` 写成 `verification_taint`）按校验错误拒绝。
 
 ## 验证降级留痕
 
-任何降低验证强度的开关或人工决定都要登记到 `verification_taint`，包括：
+任何降低验证强度的开关或人工决定都要登记到账本的 `taint` 字段（verification taint），包括：
 
 - `--skip-*`、`--allow-*`、`--fast`、`--no-*` 和等价的配置项；
 - 缩小测试选择集、跳过安全审查、缩短差分语料或放宽性能口径；

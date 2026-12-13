@@ -28,7 +28,7 @@ When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Win
 Clone this repository, then copy the **whole directory** of a selected skill into your runtime's supported discovery directory. For example, run from the clone root:
 
 ```powershell
-# Upgrading from `pr-review`? Remove the old installed directory first; see the migration note below.
+# Upgrading from `py2rust` or `pr-review`? Remove the old installed directory first; see the migration notes below.
 $skillName = 'task-issue'
 $skillRoot = Join-Path $env:USERPROFILE '.agents\skills'
 $destination = Join-Path $skillRoot $skillName
@@ -38,7 +38,7 @@ Copy-Item -LiteralPath (Join-Path (Get-Location) $skillName) -Destination $desti
 ```
 
 ```sh
-# Upgrading from `pr-review`? Remove the old installed directory first; see the migration note below.
+# Upgrading from `py2rust` or `pr-review`? Remove the old installed directory first; see the migration notes below.
 skill_name=task-issue
 skill_root="$HOME/.agents/skills"
 mkdir -p "$skill_root"
@@ -48,6 +48,8 @@ if [ -e "$skill_root/$skill_name" ]; then
 fi
 cp -R "./$skill_name" "$skill_root/$skill_name"
 ```
+
+**Migration from `py2rust`:** this release renamed the skill directory from `py2rust` to `x2rust`. Installing `x2rust` does not remove an installed `py2rust`: both packages would be discovered, the stale copy would keep resolving, and `$py2rust` invocations would not migrate. Remove the old `py2rust` directory from your skill root and update existing invocations to `$x2rust`.
 
 **Migration from `pr-review`:** this release renamed the skill directory from `pr-review` to `review-prs`. Installing `review-prs` does not remove an installed `pr-review`: both packages would be discovered, the stale copy would keep resolving, and `$pr-review` invocations would not migrate. Remove the old `pr-review` directory from your skill root and update existing invocations to `$review-prs`.
 

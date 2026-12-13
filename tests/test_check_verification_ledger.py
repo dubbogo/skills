@@ -154,16 +154,17 @@ class VerificationLedgerTest(unittest.TestCase):
 
     def test_blocked_and_not_run_require_null_exit_code(self):
         for result in ("BLOCKED", "NOT_RUN"):
-            ledger = complete_ledger()
-            ledger["checks"][0]["result"] = result
-            ledger["checks"][0]["exit_code"] = 1
-            with self.subTest(result=result):
-                self.assertTrue(
-                    any(
-                        f"{result} requires exit_code null" in error
-                        for error in self.errors(ledger)
+            for exit_code in (0, 1):
+                ledger = complete_ledger()
+                ledger["checks"][0]["result"] = result
+                ledger["checks"][0]["exit_code"] = exit_code
+                with self.subTest(result=result, exit_code=exit_code):
+                    self.assertTrue(
+                        any(
+                            f"{result} requires exit_code null" in error
+                            for error in self.errors(ledger)
+                        )
                     )
-                )
 
     def test_negative_control_must_fail_as_expected(self):
         ledger = template_ledger()
@@ -205,10 +206,59 @@ class VerificationLedgerTest(unittest.TestCase):
         ]
         self.assertTrue(any("P0/P1" in error for error in self.errors(ledger)))
 
-    def test_waived_finding_requires_authorization(self):
+    def test_waived_finding_requires_authorization_evidence_and_approver(self):
         ledger = complete_ledger()
         ledger["findings"] = [{"id": "F1", "severity": "P2", "status": "WAIVED"}]
-        self.assertTrue(any("authorization" in error for error in self.errors(ledger)))
+        errors = self.errors(ledger)
+        for field in ("evidence", "authorization", "authorized_by"):
+            self.assertTrue(any(field in error for error in errors), errors)
+
+        ledger["findings"][0].update(
+            {
+                "evidence": "logs/F1.txt",
+                "authorization": "DECISIONS.md#F1",
+                "authorized_by": "maintainer",
+            }
+        )
+        self.assertEqual([], self.errors(ledger))
+
+    def test_rejected_finding_requires_authorization_and_counter_evidence(self):
+        ledger = complete_ledger()
+        ledger["findings"] = [{"id": "F1", "severity": "P0", "status": "REJECTED"}]
+        errors = self.errors(ledger)
+        for field in ("evidence", "authorization", "authorized_by"):
+            self.assertTrue(any(field in error for error in errors), errors)
+
+        ledger["findings"][0].update(
+            {
+                "evidence": "logs/F1.txt",
+                "authorization": "DECISIONS.md#F1",
+                "authorized_by": "maintainer",
+            }
+        )
+        self.assertEqual([], self.errors(ledger))
+
+    def test_waived_and_rejected_findings_cannot_be_self_authorized(self):
+        for status in ("WAIVED", "REJECTED"):
+            ledger = complete_ledger()
+            ledger["execution"]["performed_by"] = "migration-agent"
+            ledger["findings"] = [
+                {
+                    "id": "F1",
+                    "severity": "P0",
+                    "status": status,
+                    "evidence": "logs/F1.txt",
+                    "authorization": "DECISIONS.md#F1",
+                    "authorized_by": " migration-agent ",
+                }
+            ]
+            with self.subTest(status=status):
+                self.assertTrue(
+                    any(
+                        "authorized_by must differ from migration executor" in error
+                        for error in self.errors(ledger)
+                    )
+                )
 
     def test_oracle_and_intended_specification_must_differ(self):
         ledger = template_ledger()
@@ -269,6 +319,24 @@ class VerificationLedgerTest(unittest.TestCase):
             any("must differ from migration executor" in error for error in self.errors(ledger))
         )
 
+    def test_waived_discrepancy_cannot_be_self_authorized(self):
+        ledger = complete_ledger()
+        ledger["execution"]["performed_by"] = "migration-agent"
+        ledger["specifications"]["discrepancies"] = [
+            {
+                "id": "D1",
+                "summary": "oracle differs from intended specification",
+                "status": "WAIVED",
+                "authorized_by": " migration-agent ",
+            }
+        ]
+        self.assertTrue(
+            any(
+                "authorized_by must differ from migration executor" in error
+                for error in self.errors(ledger)
+            )
+        )
+
     def test_ids_are_unique_within_collections(self):
         ledger = complete_ledger()
         ledger["checks"].append(copy.deepcopy(ledger["checks"][0]))
@@ -317,6 +385,13 @@ class VerificationLedgerTest(unittest.TestCase):
             with self.subTest(placeholder=placeholder):
                 self.assertTrue(any("placeholder" in error for error in self.errors(ledger)))
 
+    def test_placeholders_with_whitespace_and_unicode_are_rejected(self):
+        for placeholder in ("<your name>", "<Path To File>", "<执行者>"):
+            ledger = complete_ledger()
+            ledger["snapshot"]["implementation"] = f"git:rust@{placeholder}"
+            with self.subTest(placeholder=placeholder):
+                self.assertTrue(any("placeholder" in error for error in self.errors(ledger)))
+
     def test_placeholder_detection_allows_normal_identifiers(self):
         ledger = complete_ledger()
         ledger["snapshot"]["reference"] = "git:python-ref@deadbeef"
@@ -324,6 +399,17 @@ class VerificationLedgerTest(unittest.TestCase):
         ledger["checks"][0]["command"] = "cargo test --package x2rust"
         ledger["checks"][0]["evidence"] = "logs/behavior-tests-01.txt"
         self.assertEqual([], self.errors(ledger))
+
+    def test_unknown_fields_are_rejected(self):
+        ledger = complete_ledger()
+        ledger["verification_taint"] = [
+            {"flag": "--skip-security-audit", "reason": "not run", "scope": "security"}
+        ]
+        self.assertTrue(any("unknown field" in error for error in self.errors(ledger)))
+
+        ledger = complete_ledger()
+        ledger["checks"][0]["notes"] = "extra metadata"
+        self.assertTrue(any("unknown field" in error for error in self.errors(ledger)))
 
     def test_non_string_enum_values_are_reported_without_crashing(self):
         def set_discrepancy_status(ledger, status):

@@ -34,6 +34,6 @@
 ## 证据与边界
 
 - 审查范围必须记录：入口、路径、依赖版本、源码快照和审查者。
-- 未审路径、未执行扫描、平台 skip 和降级开关都登记到 `verification_taint`，结论保持 `INCOMPLETE` 或 `BLOCKED`。
+- 未审路径、未执行扫描、平台 skip 和降级开关都登记到账本 `taint` 字段（verification taint），结论保持 `INCOMPLETE` 或 `BLOCKED`。
 - 安全审查通过只覆盖已声明范围；不能据此声称整个服务或所有输入安全。
 - 高风险交付在最终结论前按[交付格式](delivery.md)做边界审计，确认门禁、入口和 FFI 未被削弱。

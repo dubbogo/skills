@@ -36,9 +36,56 @@ DISCREPANCY_STATUSES = {"OPEN", "ADJUDICATED", "WAIVED"}
 FINDING_STATUSES = {"OPEN", "ACCEPTED", "FIXED", "WAIVED", "REJECTED"}
 SEVERITIES = {"P0", "P1", "P2", "P3"}
 PLACEHOLDER = re.compile(
-    r"<[A-Za-z0-9][A-Za-z0-9_.:/@+-]*>|\b(?:TODO|TBD|FIXME)\b",
+    r"<[^\s<>][^<>]*>|\b(?:TODO|TBD|FIXME)\b",
     re.IGNORECASE,
 )
+
+LEDGER_FIELDS = {
+    "schema_version",
+    "unit",
+    "execution",
+    "snapshot",
+    "specifications",
+    "checks",
+    "controls",
+    "taint",
+    "findings",
+    "conclusion",
+}
+EXECUTION_FIELDS = {"performed_by"}
+SNAPSHOT_FIELDS = {"reference", "implementation", "diff_sha256", "toolchain", "platform"}
+SPECIFICATION_FIELDS = {
+    "independence",
+    "behavioral_oracle",
+    "intended",
+    "invariants",
+    "discrepancies",
+    "reason",
+}
+ORACLE_FIELDS = {"source", "snapshot"}
+INTENDED_FIELDS = {"status", "source", "snapshot", "approved_by", "reason"}
+INVARIANT_FIELDS = {"id", "source", "snapshot"}
+DISCREPANCY_FIELDS = {
+    "id",
+    "summary",
+    "status",
+    "decision",
+    "adjudicated_by",
+    "authorization",
+    "authorized_by",
+}
+CHECK_FIELDS = {"id", "kind", "command", "result", "exit_code", "inputs", "evidence"}
+CONTROL_FIELDS = {"positive", "negative"}
+CONTROL_ENTRY_FIELDS = {"id", "result", "evidence"}
+TAINT_FIELDS = {"flag", "reason", "scope"}
+FINDING_FIELDS = {
+    "id",
+    "severity",
+    "status",
+    "evidence",
+    "authorization",
+    "authorized_by",
+}
 
 
 def _map(value: Any, path: str, errors: list[str]) -> dict[str, Any]:
@@ -68,6 +115,17 @@ def _string(
     return value
 
 
+def _check_unknown(
+    mapping: dict[str, Any],
+    allowed: set[str],
+    path: str,
+    errors: list[str],
+) -> None:
+    for key in mapping:
+        if key not in allowed:
+            errors.append(f"{path}.{key}: unknown field")
+
+
 def _enum(
     mapping: dict[str, Any],
     key: str,
@@ -92,6 +150,7 @@ def _check_specifications(
 ) -> None:
     """Validate the recorded specification sources and any discrepancy entries."""
     path = "ledger.specifications"
+    _check_unknown(specs, SPECIFICATION_FIELDS, path, errors)
     independence = _enum(
         specs,
         "independence",
@@ -101,6 +160,7 @@ def _check_specifications(
     )
 
     oracle = _map(specs.get("behavioral_oracle"), f"{path}.behavioral_oracle", errors)
+    _check_unknown(oracle, ORACLE_FIELDS, f"{path}.behavioral_oracle", errors)
     oracle_source = _string(oracle, "source", f"{path}.behavioral_oracle", errors)
     _string(oracle, "snapshot", f"{path}.behavioral_oracle", errors)
 
@@ -108,6 +168,7 @@ def _check_specifications(
     intended_source = None
     if intended_value is not None:
         intended = _map(intended_value, f"{path}.intended", errors)
+        _check_unknown(intended, INTENDED_FIELDS, f"{path}.intended", errors)
         if intended.get("status") == "NOT_AVAILABLE":
             _string(intended, "reason", f"{path}.intended", errors)
         else:
@@ -120,6 +181,7 @@ def _check_specifications(
     for index, item in enumerate(invariants):
         entry_path = f"{path}.invariants[{index}]"
         entry = _map(item, entry_path, errors)
+        _check_unknown(entry, INVARIANT_FIELDS, entry_path, errors)
         invariant_id = _string(entry, "id", entry_path, errors)
         if invariant_id:
             if invariant_id in seen_invariants:
@@ -143,6 +205,7 @@ def _check_specifications(
     for index, item in enumerate(discrepancies):
         entry_path = f"{path}.discrepancies[{index}]"
         entry = _map(item, entry_path, errors)
+        _check_unknown(entry, DISCREPANCY_FIELDS, entry_path, errors)
         discrepancy_id = _string(entry, "id", entry_path, errors)
         if discrepancy_id:
             if discrepancy_id in seen_discrepancies:
@@ -161,7 +224,13 @@ def _check_specifications(
             ):
                 errors.append(f"{entry_path}: adjudicator must differ from migration executor")
         elif status == "WAIVED":
-            _string(entry, "authorized_by", entry_path, errors)
+            authorized_by = _string(entry, "authorized_by", entry_path, errors)
+            if (
+                authorized_by
+                and performed_by
+                and authorized_by.strip().casefold() == performed_by.strip().casefold()
+            ):
+                errors.append(f"{entry_path}: authorized_by must differ from migration executor")
 
 
 def _check_checks(checks: list[Any], errors: list[str]) -> set[str]:
@@ -170,6 +239,7 @@ def _check_checks(checks: list[Any], errors: list[str]) -> set[str]:
     for index, item in enumerate(checks):
         path = f"ledger.checks[{index}]"
         entry = _map(item, path, errors)
+        _check_unknown(entry, CHECK_FIELDS, path, errors)
         check_id = _string(entry, "id", path, errors)
         if check_id:
             if check_id in seen:
@@ -201,6 +271,7 @@ def _check_checks(checks: list[Any], errors: list[str]) -> set[str]:
 
 
 def _check_controls(controls: dict[str, Any], errors: list[str], complete: bool) -> None:
+    _check_unknown(controls, CONTROL_FIELDS, "ledger.controls", errors)
     seen: set[str] = set()
     for name, expected in (("positive", "PASS"), ("negative", "FAIL_AS_EXPECTED")):
         path = f"ledger.controls.{name}"
@@ -216,6 +287,7 @@ def _check_controls(controls: dict[str, Any], errors: list[str], complete: bool)
         for index, item in enumerate(entries):
             entry_path = f"{path}[{index}]"
             entry = _map(item, entry_path, errors)
+            _check_unknown(entry, CONTROL_ENTRY_FIELDS, entry_path, errors)
             control_id = _string(entry, "id", entry_path, errors)
             if control_id:
                 if control_id in seen:
@@ -231,16 +303,22 @@ def _check_taint(taint: list[Any], errors: list[str]) -> None:
     for index, item in enumerate(taint):
         path = f"ledger.taint[{index}]"
         entry = _map(item, path, errors)
+        _check_unknown(entry, TAINT_FIELDS, path, errors)
         _string(entry, "flag", path, errors)
         _string(entry, "reason", path, errors)
         _string(entry, "scope", path, errors)
 
 
-def _check_findings(findings: list[Any], errors: list[str]) -> None:
+def _check_findings(
+    findings: list[Any],
+    errors: list[str],
+    performed_by: str | None,
+) -> None:
     seen: set[str] = set()
     for index, item in enumerate(findings):
         path = f"ledger.findings[{index}]"
         entry = _map(item, path, errors)
+        _check_unknown(entry, FINDING_FIELDS, path, errors)
         finding_id = _string(entry, "id", path, errors)
         if finding_id:
             if finding_id in seen:
@@ -248,10 +326,18 @@ def _check_findings(findings: list[Any], errors: list[str]) -> None:
             seen.add(finding_id)
         _enum(entry, "severity", SEVERITIES, path, errors)
         status = _enum(entry, "status", FINDING_STATUSES, path, errors)
-        if status in {"FIXED", "REJECTED"}:
+        if status == "FIXED":
             _string(entry, "evidence", path, errors)
-        elif status == "WAIVED":
+        elif status in {"WAIVED", "REJECTED"}:
+            _string(entry, "evidence", path, errors)
             _string(entry, "authorization", path, errors)
+            authorized_by = _string(entry, "authorized_by", path, errors)
+            if (
+                authorized_by
+                and performed_by
+                and authorized_by.strip().casefold() == performed_by.strip().casefold()
+            ):
+                errors.append(f"{path}: authorized_by must differ from migration executor")
 
 
 def _placeholder_error(value: Any, path: str = "ledger") -> str | None:
@@ -276,6 +362,7 @@ def validate_ledger(data: Any) -> list[str]:
     """Return human-readable errors; an empty list means the ledger is consistent."""
     errors: list[str] = []
     ledger = _map(data, "ledger", errors)
+    _check_unknown(ledger, LEDGER_FIELDS, "ledger", errors)
     schema_version = ledger.get("schema_version")
     if (
         not isinstance(schema_version, int)
@@ -286,9 +373,11 @@ def validate_ledger(data: Any) -> list[str]:
     _string(ledger, "unit", "ledger", errors)
 
     execution = _map(ledger.get("execution"), "ledger.execution", errors)
+    _check_unknown(execution, EXECUTION_FIELDS, "ledger.execution", errors)
     performed_by = _string(execution, "performed_by", "ledger.execution", errors)
 
     snapshot = _map(ledger.get("snapshot"), "ledger.snapshot", errors)
+    _check_unknown(snapshot, SNAPSHOT_FIELDS, "ledger.snapshot", errors)
     for key in ("reference", "implementation", "diff_sha256", "toolchain", "platform"):
         _string(snapshot, key, "ledger.snapshot", errors)
 
@@ -313,11 +402,11 @@ def validate_ledger(data: Any) -> list[str]:
     _check_taint(taint, errors)
 
     findings = _list(ledger.get("findings", []), "ledger.findings", errors)
-    _check_findings(findings, errors)
+    _check_findings(findings, errors, performed_by)
 
     if conclusion == "COMPLETE":
         if taint:
-            errors.append("ledger: COMPLETE is not allowed while verification_taint is nonempty")
+            errors.append("ledger: COMPLETE is not allowed while taint is nonempty")
         discrepancies = specs.get("discrepancies", [])
         if isinstance(discrepancies, list) and any(
             isinstance(item, dict) and item.get("status") == "OPEN" for item in discrepancies

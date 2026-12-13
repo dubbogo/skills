@@ -134,14 +134,14 @@
 实现：
 
 - `x2rust/SKILL.md` 增加规格独立、防自证与负控、证据失效与降级留痕、Finding 闭环与交付边界四条判据。
-- 新增 [迁移契约](../x2rust/references/common/migration-contract.md)、[验证](../x2rust/references/common/verification.md)、[证据](../x2rust/references/common/evidence.md)、[安全](../x2rust/references/common/security-audit.md) 和[交付](../x2rust/references/common/delivery.md)，给出 Oracle、Intended Specification、独立不变量、Discrepancy Report、正负控、`verification_taint`、Finding 生命周期、交付边界审计和按需安全边界。
+- 新增 [迁移契约](../x2rust/references/common/migration-contract.md)、[验证](../x2rust/references/common/verification.md)、[证据](../x2rust/references/common/evidence.md)、[安全](../x2rust/references/common/security-audit.md) 和[交付](../x2rust/references/common/delivery.md)，给出 Oracle、Intended Specification、独立不变量、Discrepancy Report、正负控、账本 `taint` 字段（verification taint）、Finding 生命周期、交付边界审计和按需安全边界。
 - 正确性、规划、任务契约、状态、门禁和交付格式改为引用同一套规则；该轮保留 `py2rust`，后续按新决策升级为 `x2rust`。
-- 新增 [证据账本模板](../x2rust/assets/verification-ledger.example.json) 与 [检查器](../x2rust/scripts/check_verification_ledger.py)；检查器拒绝 `COMPLETE` 与 taint、开放差异、开放 P0/P1、缺少正负控或缺少行为/差分检查同时出现，要求 `behavior`、`differential`、`execution_path` 全部 `PASS`/exit 0 且绑定 `snapshot.implementation`，其中 `differential` 还必须绑定 `snapshot.toolchain` 和固定 Oracle 快照，并拒绝大小写混合的未替换占位符。枚举字段先做类型检查，控制、差异、不变量和 Finding ID 去重，`execution.performed_by` 必须存在，`ADJUDICATED` 差异的裁决人必须不同于执行者并带授权，`FAIL` 必须非零退出码，`BLOCKED`/`NOT_RUN` 必须为空退出码，`schema_version` 只接受整数 `1`；任意非法 JSON 形状返回校验错误而不是崩溃。示例账本默认 `INCOMPLETE`/`NOT_RUN`。
+- 新增 [证据账本模板](../x2rust/assets/verification-ledger.example.json) 与 [检查器](../x2rust/scripts/check_verification_ledger.py)；检查器拒绝 `COMPLETE` 与 taint、开放差异、开放 P0/P1、缺少正负控或缺少行为/差分检查同时出现，要求 `behavior`、`differential`、`execution_path` 全部 `PASS`/exit 0 且绑定 `snapshot.implementation`，其中 `differential` 还必须绑定 `snapshot.toolchain` 和固定 Oracle 快照，并拒绝大小写混合、含空格或非 ASCII 的未替换占位符。枚举字段先做类型检查，控制、差异、不变量和 Finding ID 去重，`execution.performed_by` 必须存在，`ADJUDICATED` 差异的裁决人必须不同于执行者并带授权，`WAIVED`/`REJECTED` Finding 必须记录证据、授权和不同于执行者的 `authorized_by`，`FAIL` 必须非零退出码，`BLOCKED`/`NOT_RUN` 必须为空退出码，`schema_version` 只接受整数 `1`，未知顶层或嵌套字段（包括字面量 `verification_taint`）一律拒绝；任意非法 JSON 形状返回校验错误而不是崩溃。示例账本默认 `INCOMPLETE`/`NOT_RUN`。
 - 新增决策用例 `py2rust-spec-conflict-not-complete`，覆盖“Oracle 与业务规格冲突时不得自行选边、不得写 `COMPLETE`”的答案；正负控制夹具齐全。
 
 验证：
 
-- `python -m unittest discover -s tests -v`：运行 309 项，296 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；其中证据账本测试 35 项全部通过（本机将 `TEMP`/`TMP` 指向工作区临时目录，规避 Windows 临时目录清理锁）。
+- `python -m unittest discover -s tests -v`：运行 314 项，301 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；其中证据账本测试 40 项全部通过（本机将 `TEMP`/`TMP` 指向工作区临时目录，规避 Windows 临时目录清理锁）。
 - `python -m scripts.evals`：9/9 用例通过，0 problems。
 - `python x2rust/scripts/check_verification_ledger.py x2rust/assets/verification-ledger.example.json`：PASS。
 - `python -m pip check`：无依赖冲突。
@@ -167,7 +167,7 @@
 
 验证：
 
-- `python -m unittest discover -s tests -v`：运行 309 项，296 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；Python 适配器、Web 服务脚本、证据账本和 x2rust 注解守卫均通过。
+- `python -m unittest discover -s tests -v`：运行 314 项，301 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；Python 适配器、Web 服务脚本、证据账本和 x2rust 注解守卫均通过。
 - `python -m scripts.evals`：9/9 用例通过，0 problems；两条 `py2rust-*` 稳定 ID 现由 `x2rust` 包评分。
 - `python x2rust/scripts/check_verification_ledger.py x2rust/assets/verification-ledger.example.json`：PASS。
 - `python -m pip check`：无依赖冲突；`ruff check scripts tests` 与 `ruff format --check scripts tests`（24 个文件）通过；`ruff check --isolated --select E9,F x2rust/scripts x2rust/assets` 通过。

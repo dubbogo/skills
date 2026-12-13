@@ -44,8 +44,8 @@ Python 的 FastAPI / SQLAlchemy → axum / sqlx 任务，在匹配专档条件�
 7. 同负载、构建档位和资源下测量，计入桥接、转换与分配；分清并行收益和语言收益。性能阈值提前确定，未达到时可建议保留原实现或调整批量边界。
 8. **规格独立，Oracle 不是业务真理**：源程序 Oracle 只证明兼容，不证明原实现符合意图。涉及业务语义的单元必须有独立于源实现的 Intended Specification 或独立不变量；两者冲突时按[迁移契约](references/common/migration-contract.md)生成 Discrepancy Report，记录冲突、影响和裁决人，不自行选边。没有独立规格时记录 `NOT_AVAILABLE` 及依据。只要求行为兼容的纯重构可声明 `compatibility_only` 并写明范围。
 9. **防自证与负控**：行为测试、差分比较器、真实入口和门禁本身都要有反证。关键比较器至少有一个故意错误实现必须失败；正控通过、负控失败才算测试有效。`N/M` 只描述已验证的客户端行为，不是代码覆盖率。
-10. **证据失效与降级留痕**：每项 PASS 绑定它依赖的源程序、规范、构建、语料、比较规则、运行时和环境；任一依赖变化先使旧结论失效。启用 skip、allow、快速模式或缩小审查范围时登记 `verification_taint`，结论只能是 `INCOMPLETE` 或 `BLOCKED`，不能写成完整验收。
-11. **Finding 闭环与交付边界**：P0/P1 未关闭不得交付；`WAIVED`/`REJECTED` 需要授权和证据，Agent 不能自行降级。交付前独立核对迁移范围、入口、FFI、回退路径和门禁是否被削弱；安全边界按[按需审查](references/common/security-audit.md)执行。
+10. **证据失效与降级留痕**：每项 PASS 绑定它依赖的源程序、规范、构建、语料、比较规则、运行时和环境；任一依赖变化先使旧结论失效。启用 skip、allow、快速模式或缩小审查范围时登记到账本的 `taint` 字段（verification taint），结论只能是 `INCOMPLETE` 或 `BLOCKED`，不能写成完整验收。
+11. **Finding 闭环与交付边界**：P0/P1 未关闭不得交付；`WAIVED`/`REJECTED` 需要授权和证据，授权人不能是 `execution.performed_by`，Agent 不能自行降级。交付前独立核对迁移范围、入口、FFI、回退路径和门禁是否被削弱；安全边界按[按需审查](references/common/security-audit.md)执行。
 
 ## 不支持与实验能力
 
