@@ -298,17 +298,35 @@ def load_hook(spec: str):
 
 def resolve_headers(raw: dict) -> dict:
     out = {}
+    missing: list[str] = []
+
+    def repl(m):
+        name = m.group(1)
+        if name not in os.environ:
+            missing.append(name)
+            return ""
+        return os.environ[name]
+
     for key, value in raw.items():
         value = str(value)
-        value = re.sub(
-            r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}",
-            lambda m: os.environ.get(m.group(1), ""),
-            value,
-        )
+        value = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", repl, value)
         if value.startswith("env:"):
-            value = os.environ.get(value[4:], "")
+            name = value[4:]
+            if name not in os.environ:
+                missing.append(name)
+                value = ""
+            else:
+                value = os.environ[name]
         if value:
             out[key] = value
+    for name in dict.fromkeys(missing):
+        # 未设置的环境变量按空串展开：鉴权 / 租户类头会变成空值发出，
+        # 两侧都可能返回 200，测试的却是默认路径。必须显式提示。
+        print(
+            f"WARN: 请求头引用了未设置的环境变量 {name}；该值按空串展开，"
+            "鉴权 / 租户类请求头会变成空值发出。",
+            file=sys.stderr,
+        )
     return out
 
 

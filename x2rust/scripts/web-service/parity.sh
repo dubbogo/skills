@@ -9,7 +9,7 @@
 #                无需启动 Python 服务、无需用户确认，Rust 反复改代码只跑这一条。
 # 前置：Rust /health 200、本地库为 localhost、所有请求 --noproxy '*'（见 pitfalls.md）。
 # 红线：默认只发 GET，非 GET case 须显式设置 FSC_ALLOW_WRITES=1 且只对隔离库执行；
-#       原始响应写 output/parity/（已忽略，不提交）；任一侧未就绪立即失败。
+#       原始响应写项目根的 output/parity/（已忽略，不提交）；任一侧未就绪立即失败。
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -19,7 +19,6 @@ PY=${FSC_PYTHON:-python3}
 RS_ROOT="${FSC_RS_ROOT:-$ROOT}"
 export FSC_RS_ROOT="$RS_ROOT"
 CASES="${FSC_CASES_DIR:-$RS_ROOT/${FSC_CRATE:-crates/app}/tests/parity/cases}"
-OUT="$ROOT/output/parity/$(date +%Y%m%d-%H%M%S)"
 PY_BASE=${FSC_PY_BASE:-"http://127.0.0.1:8000"}
 RS_BASE=${FSC_RS_BASE:-"http://127.0.0.1:18080"}
 
@@ -27,11 +26,13 @@ REPLAY=0
 SIDES="py rs"
 if [ "${1:-}" = "--replay" ]; then REPLAY=1; SIDES="rs"; fi
 RECORDED=${FSC_RECORDED_DIR:-"$RS_ROOT/output/parity/recordings"}
+# 产物目录跟项目根走，不跟脚本父目录走：脚本放在别的 checkout 的 tools/scripts/ 下时，
+# record_parity_py.py / testclient 读的是 <FSC_RS_ROOT>/output/parity，两边必须同址。
 STAMP=$(date +%Y%m%d-%H%M%S)
 if [ "$REPLAY" = "1" ]; then
-  OUT="$ROOT/output/parity/replay-$STAMP"
+  OUT="$RS_ROOT/output/parity/replay-$STAMP"
 else
-  OUT="$ROOT/output/parity/$STAMP"
+  OUT="$RS_ROOT/output/parity/$STAMP"
 fi
 
 if ! command -v "$PY" >/dev/null 2>&1; then
@@ -91,17 +92,32 @@ for case_file in "$CASES"/*.json "$CASES"/*/*.json; do
   # 域归档后顶层可能无 .json：glob 不展开时为字面量路径，跳过。
   [ -f "$case_file" ] || continue
   # 用 \x1f（unit separator）分隔：空 query 不会被空白分词吞掉，body 里的 `|` 也不会错位。
-  IFS=$'\x1f' read -r name query expected path method body mp <<< "$("$PY" -c '
+  # name 直接拼成输出文件名，path 直接拼成请求 URL：两者都在这里校验。
+  case_line=$("$PY" -c '
 import json, os, sys
+import re
 with open(sys.argv[1], encoding="utf-8") as f:
     d = json.load(f)
 name = d.get("name") or os.path.splitext(os.path.basename(sys.argv[1]))[0]
+if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or ".." in name:
+    sys.exit(f"ERROR: case 名称非法: {name!r}（{sys.argv[1]}）；"
+             "只允许字母、数字、点、下划线与连字符，且不能包含 ..")
 sys.stdout.write("\x1f".join([name, d.get("query") or "", "" if d.get("expected_status") is None else str(d["expected_status"]), d.get("path") or "/", d.get("method") or "GET", json.dumps(d.get("body") if d.get("body") is not None else ""), "1" if d.get("multipart") else ""]) + "\n")
-' "$case_file")"
+' "$case_file") || exit 1
+  IFS=$'\x1f' read -r name query expected path method body mp <<< "$case_line"
   if [ -z "$expected" ]; then
     echo "ERROR: case $name 缺少 expected_status" >&2
     exit 1
   fi
+  # path 会被拼到 base URL 后面：不以 / 开头就可能被当成 userinfo（@host），
+  # 请求会发到别处；这里直接拒绝。
+  case "$path" in
+    /*) ;;
+    *)
+      echo "ERROR: case ${name} 的 path 必须以 / 开头（实际: ${path}）" >&2
+      exit 1
+      ;;
+  esac
   case "$method" in
     GET) ;;
     *)
@@ -128,20 +144,44 @@ sys.stdout.write("\x1f".join([name, d.get("query") or "", "" if d.get("expected_
 import json, os, re, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     d = json.load(f)
+missing = []
 def expand(v):
     v = str(v)
-    v = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}",
-               lambda m: os.environ.get(m.group(1), ""), v)
+    def repl(m):
+        name = m.group(1)
+        if name not in os.environ:
+            missing.append(name)
+            return ""
+        return os.environ[name]
+    v = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", repl, v)
     if v.startswith("env:"):
-        return os.environ.get(v[4:], "")
+        name = v[4:]
+        if name not in os.environ:
+            missing.append(name)
+            return ""
+        return os.environ[name]
     return v
 for k, v in (d.get("headers") or {}).items():
     value = expand(v)
     if value:
         sys.stdout.write(f"{k}\x1f{value}\n")
+case_name = d.get("name") or os.path.basename(sys.argv[1])
+for var in dict.fromkeys(missing):
+    print(f"WARN: case {case_name} 引用了未设置的环境变量 {var}；该值按空串展开，"
+          "鉴权 / 租户类请求头会变成空值发出。", file=sys.stderr)
 ' "$case_file")
-  ct="$("$PY" "$ROOT/scripts/parity_multipart.py" "$case_file" "$OUT/${name}.body" 2>/dev/null || true)"
-  if [ -n "$ct" ]; then
+  # multipart 生成器的退出码有语义：0 = multipart，3 = 回落 JSON body，
+  # 其它 = 生成失败。失败不能当成「不是 multipart」，否则请求会静默变成空 body。
+  mp_err="$OUT/${name}.multipart.err"
+  mp_rc=0
+  ct=$("$PY" "$ROOT/scripts/parity_multipart.py" "$case_file" "$OUT/${name}.body" 2>"$mp_err") || mp_rc=$?
+  if [ "$mp_rc" -ne 0 ] && [ "$mp_rc" -ne 3 ]; then
+    echo "ERROR: case ${name} 生成 multipart body 失败（parity_multipart.py 退出码 ${mp_rc}）" >&2
+    if [ -s "$mp_err" ]; then cat "$mp_err" >&2; fi
+    exit 1
+  fi
+  rm -f "$mp_err"
+  if [ "$mp_rc" -eq 0 ]; then
     method_args+=(-H "content-type: $ct")
     method_args+=(--data-binary "@$OUT/${name}.body")
   elif [ -n "$body" ] && [ "$body" != '""' ]; then

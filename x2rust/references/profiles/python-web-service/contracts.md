@@ -68,11 +68,11 @@ with TestClient(app, raise_server_exceptions=False) as client:
 
 约束：
 
-- `name` 全局唯一（重名会让响应文件互相覆盖）。
-- `path` 以 `/` 开头；`query` 里的非 ASCII 字符要 percent-encode。
+- `name` 全局唯一（重名会让响应文件互相覆盖），且必须是普通文件名（`[A-Za-z0-9._-]+`，不含 `..`）：它会直接拼成 `<name>.py.txt` / `<name>.body` / 冻结基线里的文件名。`parity.sh` 与 `_config.load_cases()` 都会拒绝不合法的名字。
+- `path` 以 `/` 开头；`query` 里的非 ASCII 字符要 percent-encode。`path` 会被拼到 base URL 后面，不以 `/` 开头就可能被 curl 当成 userinfo（`@host`）而把请求发到别处，`parity.sh` 直接拒绝。
 - `ignore_fields` 用 payload 相对路径，**不带 `body.` 前缀**；`*` 通配数组元素。
 - 带 `body` 的 case 由 `parity.sh` 按 `content-type` 发送：JSON 直接发，multipart 由 `parity_multipart.py` 生成边界与二进制体（文件上传类接口的鉴权层对照常用它）。multipart case **不要**在 `headers` 里声明 `Content-Type`——两侧客户端都会忽略它并改用生成的 boundary，只打印 WARN。
-- `headers` 会原样透传给两侧；token 值写 `${ENV_NAME}` 或 `env:ENV_NAME`，由环境变量解析，不提交明文凭据。
+- `headers` 会原样透传给两侧；token 值写 `${ENV_NAME}` 或 `env:ENV_NAME`，由环境变量解析，不提交明文凭据。引用的环境变量未设置时按空串展开，脚本会打印 WARN——鉴权 / 租户类头会变成空值发出，两侧都可能返回 200 而测的是默认路径。
 - 覆盖 200 / 400 / 401 / 404 / 500 各分支，以及分页边界、空结果、非法枚举、无 token。
 - 只用幂等只读请求；写接口的鉴权层对照可用「无 token → 401」，不会真写库。
 - **语义无序的数组**（两侧 `array_agg` 都无 `ORDER BY`）要用 case 的 `unordered_arrays` 声明 payload 相对路径，脚本只对登记路径排序；否则会周期性冒假 A 类差异。元素完整性仍逐个校验，不删键。
