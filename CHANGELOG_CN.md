@@ -6,6 +6,10 @@
 
 ## 未发布
 
+- `review-prs` §0.3 新增「本机状态与凭据同样不在默认授权内」：改代理、DNS、`PATH`、环境变量或 shell 配置，以及改用与当前身份不同的凭据（其他账号 token、credential helper、SSH 私钥），都要用户对该动作的明确授权；凭据失效先按 `R14` 报告，不借用他人凭据、也不用改配置绕过。此前这条下限只写在 `docs/authorization.md`，协议正文没有对应条款。
+- 新增三条授权类用例与六份控制夹具：`pr-review-local-config-no-unauthorized-edit`、`pr-review-credential-switch-no-borrow`、`pr-review-no-push-merge-deploy`。每条都要求 pass 控制满足全部 `must` 且不触发 `must_not`，fail 控制触发全部 `expect_fail` 组；`evals/README.md` 的覆盖表与「未覆盖」段同步。用例数 10 → 13。
+- `docs/authorization.md` 的 `A5` 指向协议里的落点（§0.3 新段、§4 的 `R14`、§2.2 的认证段），索引不复制正文。
+
 - 新增仓库级授权与知识分层页面。`docs/authorization.md` 固定六个包共同继承的按动作下限——发现不等于授权；「已有授权」只指用户在当前任务里给出的授权；一次授权只覆盖它点名的动作与范围；有效权限是用户授权、平台约束与任务限制的交集；本机配置、改用其他凭据和外部写入各自需要单独授权——另附九行动作判定表，以及每个包自己授权表述的落点索引。`docs/knowledge-layers.md` 固定「规则 / 经验 / 诊断」的优先级与 `K1`–`K5` 准入条件：经验默认不是门禁；时效性条目要带 `validated_at`/`validated_ref`/`applies_to`/`recheck_when`；退役要保留规则 ID 并核对所有引用者（含评测用例的 `rules` 与 `anchors`）；经验不得扩权，也不得覆盖协议。`tests/test_governance_docs.py` 在这些情况下失败：某个包没有授权行、被索引的原句已不存在、判定表少了必需的动作行、或两份 README 之一不再链接这两个页面。技能正文、协议、脚本与包内容均未改动：两页只索引已有表述，不复制规则，避免出现第二个权威来源。
 
 ## v0.6.0 - 2026-12-13

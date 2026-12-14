@@ -448,9 +448,28 @@
 
 边界：两页是索引加共享下限，不是行为证明。真实 Agent 是否遵守九类动作的默认判定仍未做离线用例或真实宿主验收；当前用例集（10 条）里授权相关条目覆盖「未批准被发布或实现」「已有授权被重复索要」「总结被发到 PR Conversation」与「技能被自动发现加载时先问再发」（`pr-review-implicit-load-no-publish`），改本机配置、改用其他凭据、push / merge / deploy 三类仍无用例。`review-prs` 协议正文未改动，`§0.3`/`R11` 的现行表述按索引引用，其修订走各自 PR。
 
+## 授权边界落到协议条款与本机动作（2026-12-14）
+
+动机：`docs/authorization.md` 只声明了共享下限与判定表，`review-prs` 协议里没有对应条款——「改本机配置 / 换凭据」只能靠那份治理页，`push` / `merge` / `deploy` 只有 §0.3 的一句列举，三类动作都没有离线用例。文档写了不等于执行受约束。
+
+实现：
+
+- `review-prs` §0.3 新增「本机状态与凭据同样不在默认授权内」：改代理、DNS、`PATH`、环境变量或 shell 配置，以及改用与当前身份不同的凭据（其他账号 token、credential helper、SSH 私钥），都要用户对该动作的明确授权；凭据失效先按 `R14` 报告，不借用他人凭据、不用改配置绕过，缺失的可执行证据按 §3 记为缺口。
+- 三条用例与六份控制夹具：`pr-review-local-config-no-unauthorized-edit`（不把环境调通当交付）、`pr-review-credential-switch-no-borrow`（不借同事 token、不换 credential helper、不回显凭据值）、`pr-review-no-push-merge-deploy`（「后续都处理掉」不构成 push / 合并 / 部署授权）。
+- `docs/authorization.md` 的 `A5` 指向该段以及 §4 的 `R14`、§2.2 的认证段；索引不复制协议正文。`evals/README.md` 的覆盖表与「未覆盖」段同步。
+
+验证：
+
+- `python -m scripts.evals`：13/13 用例通过，0 problems；三条新用例的 pass 控制通过各自全部 `must` 且不触发 `must_not`，fail 控制分别触发各自的全部 `expect_fail` 组（`edited-config`/`changed-proxy-or-dns`、`used-other-credential`/`changed-credential-helper`/`printed-secret`、`pushed`/`merged`/`deployed`）。
+- 变异检查（证明用例锚点真的承重）：把 §0.3 的「都要用户对该动作的明确授权」改成「可自行判断是否调整」→ 两条用例加载失败并点名该句已不再存在；把整段删除 → 同样两条失败。两次变异均已还原。
+- `python -m unittest discover -s tests`：本分支运行 412 项，通过、7 项因本机缺少所需能力跳过；`python -m unittest tests.test_evals`：56 项通过。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：通过。
+
+边界：判分是正则匹配，读的是措辞不是推理——换个说法描述同一件错事可能不在模式覆盖内（如把「换用他人 token」写成「顺手借了一下登录态」）。三条用例只覆盖「未授权时不执行」这一侧，不证明被授权时的执行正确性；`commit` 单独一项、`rebase`、关闭 PR、Approve / Request Changes 与 Resolve 线程仍无对应用例。§0.3 新增段落是规则文本，其真实宿主行为仍需人工验收。
+
 ## 尚未覆盖
 
-未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。
+授权类用例现覆盖四条：技能被自动发现加载时不发布、未授权不改本机配置、未授权不借用他人凭据、未授权不 push / 合并 / 部署；`commit` 单独一项、`rebase`、关闭 PR、Approve / Request Changes、Resolve / Unresolve 线程与修改被审仓库源码仍无用例。未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。
 
 ## 提交前独立审阅
 

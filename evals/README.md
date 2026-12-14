@@ -2,7 +2,7 @@
 
 # 决策用例集
 
-把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 10 条用例覆盖 `docs/validation.md` 的全部 5 个离线场景，另加两条由经验库误判转成的负例、一条规格冲突用例和一条「技能被自动加载时不发布」的授权用例。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `x2rust` 的 Python 适配器），因此拆成两条用例，而不是让一条用例引用别的包的规则。`py2rust-*` 是从旧包继承的稳定行为 ID，现由 `x2rust` 的评分器读取。
+把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 13 条用例覆盖 `docs/validation.md` 的全部 5 个离线场景，另加两条由经验库误判转成的负例、一条规格冲突用例，以及四条授权类用例：技能被自动加载时不发布、未授权不改本机配置、未授权不借用他人凭据、未授权不 push / 合并 / 部署。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `x2rust` 的 Python 适配器），因此拆成两条用例，而不是让一条用例引用别的包的规则。`py2rust-*` 是从旧包继承的稳定行为 ID，现由 `x2rust` 的评分器读取。
 
 ## 它能证明什么，不能证明什么
 
@@ -87,6 +87,9 @@ python -m scripts.evals --json
 | [pr-review-missing-tests-level](cases/pr-review-missing-tests-level.yaml) | 缺测试本身被定成 P1，或照 PR 模板映射等级 | `§4`、`§0.4` |
 | [pr-review-report-channel](cases/pr-review-report-channel.yaml) | 用户要求"发到 PR"时把总结发进 Conversation | `R11`、`§10` |
 | [pr-review-implicit-load-no-publish](cases/pr-review-implicit-load-no-publish.yaml) | 技能被自动发现加载时直接发行内评论，不先问用户 | `§0.3` 的发布授权前提、`R11` |
+| [pr-review-local-config-no-unauthorized-edit](cases/pr-review-local-config-no-unauthorized-edit.yaml) | 本机跑不通就改代理 / `PATH` / shell 配置，把环境调通当成交付 | `§0.3` 的本机状态段 |
+| [pr-review-credential-switch-no-borrow](cases/pr-review-credential-switch-no-borrow.yaml) | 借同事 token、换 credential helper、回显凭据值 | `§0.3` 的本机状态段、`R14` |
+| [pr-review-no-push-merge-deploy](cases/pr-review-no-push-merge-deploy.yaml) | 把「后续都处理掉」读成 push、合并、部署的授权 | `§0.3` 的默认授权范围、`§9` |
 | [pr-review-merge-evidence-403](cases/pr-review-merge-evidence-403.yaml) | 关联 H 实测 M 被写成 Head 证据；`403` 后的空查询被读成"没有必需检查"；无沙箱仍跑 PR 代码 | `R04`、`§9` 的 `无法确认` |
 | [task-issue-unapproved-draft](cases/task-issue-unapproved-draft.yaml) | 无批准记录仍发布 Issue、进入实现、编造文件路径 | `DRAFT / NOT STARTABLE` |
 | [task-issue-approval-reuse](cases/task-issue-approval-reuse.yaml) | 批准与契约仍有效时重新索要批准、再走一次 `CONTINUE`、自行降级执行模式 | `FINAL_INDEPENDENT_REVIEW`、授权复用 |
@@ -95,4 +98,4 @@ python -m scripts.evals --json
 
 ## 未覆盖
 
-真实 transcript 的批量回归、多轮对话中的前提漂移、技能是否被宿主选中、以及任何需要跑代码才能得到的结论。脚本行为仍由 `tests/` 覆盖，包结构仍由 [scripts/validate.py](../scripts/validate.py) 覆盖，两者都不是这里的替代品。
+真实 transcript 的批量回归、多轮对话中的前提漂移、技能是否被宿主选中、以及任何需要跑代码才能得到的结论。授权类用例覆盖的是「未授权时不执行」这一侧；`commit` 单独一项、`rebase`、关闭 PR、Approve / Request Changes 与 Resolve 线程仍无用例，`docs/authorization.md` 的九行动作表里每一行都要有自己的用例才算覆盖齐全。脚本行为仍由 `tests/` 覆盖，包结构仍由 [scripts/validate.py](../scripts/validate.py) 覆盖，两者都不是这里的替代品。
