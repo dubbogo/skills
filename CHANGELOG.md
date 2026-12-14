@@ -4,7 +4,7 @@
 
 [中文](CHANGELOG_CN.md) | English
 
-## v0.7.0 - 2026-12-15
+## Unreleased
 
 - `cross-debate` accepts browser-hosted AI accounts as one execution path: the new `references/web-hosted-participants.md` states the capability boundary (only a connector-enabled account can read the live repository, the others need self-contained input), how participant identity is recorded, why several accounts of one model family are multiple viewpoints rather than a multi-model consensus, that a stalled account is a failed participant whose result is not replaced by someone else's, the read-only boundary for accounts, the standing of their answers as leads to verify, and the participant record format. The method-level content is adapted from the `web-ai-review` package added in this cycle; the channel mechanics stay in that package, so `cross-debate` links no sibling skill and still runs on its own.
 
@@ -18,8 +18,6 @@
 - `docs/authorization.md` `A5` now points at the protocol's own landing spots (§0.3's new clause, `R14` in §4, the authentication paragraph in §2.2) instead of restating them.
 
 - Repository-level authorization and knowledge-layer pages. `docs/authorization.md` fixes the action-level floor all six packages inherit — discovery is not authorization, "existing authorization" only means what the user granted in the current task, a grant covers the action and scope it names, effective permission is the intersection of user grant, platform constraint and task limits, and local configuration, alternate credentials and external writes each need their own grant — plus a nine-row action table and an index of where each package states its own grant. `docs/knowledge-layers.md` fixes the rules/experiences/diagnostics precedence and the `K1`–`K5` admission gate: experience is not a gate by default, time-sensitive entries carry `validated_at`/`validated_ref`/`applies_to`/`recheck_when`, retirement keeps the rule ID and reconciles every reference including eval `rules`/`anchors`, and experience never widens authorization or overrides the protocol. `tests/test_governance_docs.py` fails when a package has no authorization row, when an indexed statement no longer exists verbatim, when the action table loses one of its required rows, or when either README stops linking the pages. No skill instruction, protocol, script or package content changed: the pages index statements that already exist rather than restating them, so the packages keep a single authoritative source.
-
-Released as `v0.7.0` from `main`; this does not imply real-task acceptance.
 
 ## v0.6.0 - 2026-12-13
 
