@@ -205,11 +205,31 @@ class PackageValidationTests(unittest.TestCase):
                     )
                 )
 
+    def test_a_prefixed_literal_split_by_a_line_break_is_reported(self):
+        # b'.../f'.../r'.../u'... with an alphanumeric first character must open a
+        # quote just like b'{...}; otherwise the validator silently misses it.
+        for body in (
+            "Use `b'abc\ndef'` as the payload.\n",
+            "Use `f'hello\nworld'` as the message.\n",
+            "Use `r'raw\nvalue'` as the pattern.\n",
+            "Use `u'text\nvalue'` as the payload.\n",
+            "Use `br'data\nvalue'` as the payload.\n",
+        ):
+            with self.subTest(body=body):
+                self.write_skill(body)
+                self.assertTrue(
+                    any(
+                        "inline code span broken across lines" in error
+                        for error in validate(self.root)
+                    )
+                )
+
     def test_wrapped_code_span_is_allowed(self):
         # A long value that an author wrapped across lines is not corruption: the break
         # splits neither a quoted literal nor an arrow.
         for body in (
             "`recheck_when: the suite changes,\nor the selection set changes`\n",
+            "`don't\nstop here` is fine prose.\n",
             "`needs.quality.result == 'success' && contains(fromJSON('[\"success\"]'), needs.tests.result)\n"
             "&& fromJSON(needs.quality.outputs.suites || '{}').dify`\n",
         ):

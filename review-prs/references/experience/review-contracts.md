@@ -480,7 +480,8 @@ GitHub 的 `mergeable` 只把 PR 与其 **base** 比较，看不到另一个并�
 ## `git merge-tree --write-tree` 的自动合并树里带着冲突标记，不能直接拿来判「删测试」
 
 `git merge-tree --write-tree A B` 在两侧改动同一区域时，**仍然返回 tree OID**，只是冲突文件的内容里保留了
-`被删的行其实是冲突标记和另一侧的旧断言，不是作者删掉 master 的测试。
+`<<<<<<< A` / `>>>>>>> B` 标记行。把它与人工解析后的 merge commit 树 diff，会看到成批的「删除」——那些
+被删的行其实是冲突标记和另一侧的旧断言，不是作者删掉 master 的测试。
 
 实测 `oceanbase/powercontext` #2004 的 merge commit `5da4f757`（父 `08a4386b` + master `90355b8e`）：
 自动树 `1818f664` vs 实际树 `00088044` 统计出 `23 files, +94 −291`，其中 `tests/test_migration_revision_names.py`
