@@ -38,6 +38,9 @@ with TestClient(app, raise_server_exceptions=False) as client:
 - **NEVER 导入 `app.main`**（lifespan 可能触发消息队列消费者等写副作用）。
 - 鉴权依赖**不覆盖**时才能录到真实的 401；需要登录态的 case 才按最小范围覆盖。
 - 一个脚本同时写 golden、parity case 定义、HTTP 原始响应快照，三者同会话产生，避免版本错配。
+- **快照按原始字节录**：用 `r.content` 而不是 `r.text`，写文件用 `write_bytes`。`r.text` 会按字符集解码并把非法字节换成 U+FFFD，录下的就不是服务实际返回的内容（Rust 侧按字节录，两侧会假不一致）。
+- **原始响应快照不是冻结基线**：模板把快照写到 `output/golden-snapshots/`（在 `output/parity/` 之外，否则 `record_parity_py.py` 的 `pick_source` 会把它当成来源目录）供人工核对；回放用的基线由 `parity.sh` + `record_parity_py.py record`（或 `testclient --promote`）写入并带 `manifest.json`。直接写冻结基线目录会让 `check` 报「基线文件缺失或被改动」，回放也会拒绝这份基线。
+- **连接串走 `asyncpg_engine_uri`**：`.env` 里的 `postgresql+asyncpg://...?sslmode=require` 要保留方言与查询参数；`split("?")[0]` 会丢掉 `sslmode`（asyncpg 回落到 `prefer`，TLS 不再强制），裸 `postgres://` 还会让 SQLAlchemy 找不到方言插件。
 - `raise_server_exceptions=False`，让 500 也以真实响应形态落盘（Python 侧潜伏 bug 的契约要原样记录）。
 - **核对装配数**：脚本结束前打印「include 了几个 router / 生成了几条 case」，与上一次对比。某些模块在特定平台 import 失败会让装配数悄悄变少，表现为一批 401 case 被录成 404（鉴权依赖没挂上）。
 - 会写库的接口：同会话内立即测试，case 登记 `ignore_fields`；日志类接口锁历史区间防增长。

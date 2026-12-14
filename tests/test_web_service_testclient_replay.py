@@ -254,7 +254,7 @@ class TestclientReplayTest(unittest.TestCase):
             spec.loader.exec_module(template)
             import hook
             r = hook.RESPONSES["/cookies"]
-            sys.stdout.write(template.raw_from_response(r.status_code, r.headers, r.text))
+            sys.stdout.buffer.write(template.raw_from_response(r.status_code, r.headers, r.content))
             """
         )
         env = {
@@ -267,13 +267,57 @@ class TestclientReplayTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, "-c", probe],
             capture_output=True,
-            text=True,
-            encoding="utf-8",
             env=env,
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("set-cookie: a=1\nset-cookie: s=X\n", result.stdout)
+        self.assertIn(b"set-cookie: a=1\nset-cookie: s=X\n", result.stdout)
+
+    def test_golden_template_keeps_the_response_bytes(self):
+        # r.text 会把非法字节换成 U+FFFD，录下的就不再是服务返回的内容；
+        # Rust 侧按字节录，两侧会假不一致。
+        probe = textwrap.dedent(
+            f"""
+            import importlib.util, sys
+            sys.path[:0] = [{str(SCRIPT.parent)!r}, {str(self.stubs)!r}, {str(self.root)!r}]
+            spec = importlib.util.spec_from_file_location("template", {str(TEMPLATE)!r})
+            template = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(template)
+            import hook
+            r = hook.RESPONSES["/bytes"]
+            sys.stdout.buffer.write(template.raw_from_response(r.status_code, r.headers, r.content))
+            """
+        )
+        env = {
+            **os.environ,
+            "FSC_RS_ROOT": str(self.rs),
+            "FSC_PY_REF": str(self.root / "py"),
+            "PYTHONUTF8": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            capture_output=True,
+            text=False,
+            env=env,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.endswith(b"ok\xfe"), result.stdout)
+
+    def test_golden_template_uses_the_shared_uri_helper_and_a_scratch_directory(self):
+        # 1) DATABASE_URI 必须走 _config.asyncpg_engine_uri：.split("?")[0] 会丢掉
+        #    sslmode（asyncpg 回落到 prefer），裸 postgres:// 还会让 SQLAlchemy 找不到方言。
+        # 2) 冻结基线不归模板写：直接写 recorded_dir() 会让 check 报「基线文件缺失或
+        #    被改动」，回放也会拒绝这份基线。
+        source = TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("asyncpg_engine_uri", source)
+        self.assertNotIn('cfg["DATABASE_URI"].split', source)
+        self.assertNotIn("recorded_dir", source)
+        self.assertIn("golden-snapshots", source)
+        # 快照目录必须在 output/parity 之外，否则 record 的 pick_source 会选中它。
+        self.assertIn('"output" / "golden-snapshots"', source)
+        self.assertNotIn('"parity" / "golden-snapshots"', source)
 
 
 if __name__ == "__main__":
