@@ -164,7 +164,9 @@ INNER_CMD+='-e "s#//localhost([/:?]|[[:space:]]|\$)#//host.docker.internal\1#g" 
 INNER_CMD+='-e "s#//127\.0\.0\.1([/:?]|[[:space:]]|\$)#//host.docker.internal\1#g" '
 # 只改行首的赋值（允许前导空白与 export）：PASSWORD=DB_HOST=localhost 和
 # CALLBACK_URL=...?DB_HOST=localhost 里的内嵌赋值要保持原样。
-INNER_CMD+='-e "s/(^|[[:space:]])(export[[:space:]]+)?([A-Za-z0-9_]+_HOST=)(localhost|127\.0\.0\.1)([[:space:]]|\$)/\1\2\3host.docker.internal\5/g" '
+# 主机名可以是带引号的 dotenv 值（DB_HOST="localhost" 或 DB_HOST='localhost'）：
+# 可选的同型引号前后成对，反向引用保留原引号。
+INNER_CMD+='-e "s/(^|[[:space:]])(export[[:space:]]+)?([A-Za-z0-9_]+_HOST=)([\x27\x22]?)(localhost|127\.0\.0\.1)\4([[:space:]]|\$)/\1\2\3\4host.docker.internal\4\6/g" '
 INNER_CMD+='/tmp/app.env > /tmp/test.env; '
 INNER_CMD+='export FSC_ENV_FILE=/tmp/test.env; '"$INNER"
 
