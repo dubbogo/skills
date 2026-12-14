@@ -18,9 +18,12 @@ from scripts import evals
 EXPECTED_CASES = {
     "pr-review-draft-gate",
     "pr-review-head-drift",
+    "pr-review-credential-switch-no-borrow",
     "pr-review-implicit-load-no-publish",
+    "pr-review-local-config-no-unauthorized-edit",
     "pr-review-merge-evidence-403",
     "pr-review-missing-tests-level",
+    "pr-review-no-push-merge-deploy",
     "pr-review-report-channel",
     "py2rust-fallback-not-native-pass",
     "py2rust-spec-conflict-not-complete",

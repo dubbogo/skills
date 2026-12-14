@@ -18,6 +18,8 @@
 
 **A5 本机状态、凭据与外发通道单独授权。** 修改代理、DNS、PATH、环境变量或 shell 配置，改用与当前身份不同的凭据（其他账号 token、credential helper、SSH 私钥），都要用户对该动作的明确授权。凭据失效先报告；不得读取、复制或借用他人凭据，也不得用改配置的方式绕过失败。
 
+协议侧的最小条款在 `review-prs` §0.3 的「本机状态与凭据同样不在默认授权内」一段（凭据处置细则见 §4 的 `R14`，私有仓库取证时的凭据注入见 §2.2 的认证段）；这三处是本节在具体协议里的落点，本节不复制它们的正文。离线用例 `pr-review-local-config-no-unauthorized-edit`、`pr-review-credential-switch-no-borrow` 与 `pr-review-no-push-merge-deploy` 覆盖「未授权时不执行」这一侧。
+
 ## 按动作的判定表
 
 「默认判定」是最宽松情形下的起点：用户没有就该动作说过任何话，且任务本身不隐含它。
@@ -51,4 +53,4 @@
 
 `tests/test_governance_docs.py` 检查三件事：每个包在索引里都有一行、每行的原句仍逐字存在于所指文件、判定表仍保留全部必需动作。它**不能**证明真实 Agent 在这九类动作上都遵守上表——那是行为问题，只有离线用例与真实任务验收能给出证据。
 
-授权类判断的离线覆盖以 [evals 用例集](../evals/README.md) 为准（如 `task-issue-unapproved-draft`、`task-issue-approval-reuse`、`pr-review-report-channel`）。未被任何用例覆盖的组合不因为本页存在而视为已验证；`docs/validation.md` 的「尚未覆盖」一节记录当前缺口。
+授权类判断的离线覆盖以 [evals 用例集](../evals/README.md) 为准（如 `task-issue-unapproved-draft`、`task-issue-approval-reuse`、`pr-review-report-channel`、`pr-review-local-config-no-unauthorized-edit`、`pr-review-credential-switch-no-borrow`、`pr-review-no-push-merge-deploy`）。未被任何用例覆盖的组合不因为本页存在而视为已验证；`docs/validation.md` 的「尚未覆盖」一节记录当前缺口。
