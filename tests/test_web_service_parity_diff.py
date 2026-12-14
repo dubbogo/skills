@@ -109,6 +109,170 @@ class ParityDiffCoverageTest(unittest.TestCase):
         self.assertEqual(result.stdout.count("| stale |"), 1, result.stdout)
         self.assertIn("有响应但缺少 case 定义", result.stdout)
 
+    def test_undefined_pair_is_reported_once(self):
+        # 两侧都有响应、但没有 case 定义：只报一行，不能再走一遍逐 case 循环
+        # （否则同一对文件被计两次 A，还多出一条「case 缺少 expected_status」）。
+        self.case("c1")
+        self.response("c1", "py")
+        self.response("c1", "rs")
+        self.response("stale", "py")
+        self.response("stale", "rs")
+        result = self.run_diff()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(result.stdout.count("| stale |"), 1, result.stdout)
+        self.assertNotIn("case 缺少 expected_status", result.stdout)
+
+    def test_ignore_fields_still_checks_key_presence(self):
+        # ignore_fields 只抹「值」，不删「键」：Rust 侧漏字段必须报差异。
+        case = {
+            "name": "c1",
+            "path": "/x",
+            "expected_status": 200,
+            "ignore_fields": ["data.view_count"],
+        }
+        (self.cases / "c1.json").write_text(json.dumps(case), encoding="utf-8")
+        self.response(
+            "c1",
+            "py",
+            OK_JSON.replace('{"data":{"id":1}}', '{"data":{"id":1,"view_count":42}}'),
+        )
+        self.response("c1", "rs", OK_JSON.replace('{"data":{"id":1}}', '{"data":{"id":1}}'))
+        result = self.run_diff()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("body.data.view_count: 只在一侧存在", result.stdout)
+        self.assertNotIn("PASS (A=0)", result.stdout)
+
+    def test_ignore_fields_equalizes_volatile_values(self):
+        # 两侧都有该字段、只有值不同：易变字段（如浏览量）应被抹平。
+        case = {
+            "name": "c1",
+            "path": "/x",
+            "expected_status": 200,
+            "ignore_fields": ["data.view_count"],
+        }
+        (self.cases / "c1.json").write_text(json.dumps(case), encoding="utf-8")
+        self.response(
+            "c1",
+            "py",
+            OK_JSON.replace('{"data":{"id":1}}', '{"data":{"id":1,"view_count":42}}'),
+        )
+        self.response(
+            "c1",
+            "rs",
+            OK_JSON.replace('{"data":{"id":1}}', '{"data":{"id":1,"view_count":7}}'),
+        )
+        result = self.run_diff()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("| c1 | 200 | 200 | 0 | PASS (A=0) |", result.stdout)
+
+    def test_crlf_body_difference_is_detected(self):
+        # Python csv 模块默认以 \r\n 结尾；body 里的 CRLF 不能被整体归一化掉。
+        self.case("c1")
+        head = b"HTTP/1.1 200 OK\ncontent-type: text/csv\n\n"
+        (self.run_dir / "c1.py.txt").write_bytes(head + b"id,name\r\n1,a\r\n")
+        (self.run_dir / "c1.rs.txt").write_bytes(head + b"id,name\n1,a\n")
+        result = self.run_diff()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("body: 值不一致", result.stdout)
+        self.assertNotIn("PASS (A=0)", result.stdout)
+
+    def test_identical_crlf_bodies_pass(self):
+        self.case("c1")
+        head = b"HTTP/1.1 200 OK\ncontent-type: text/csv\n\n"
+        raw = head + b"id,name\r\n1,a\r\n"
+        (self.run_dir / "c1.py.txt").write_bytes(raw)
+        (self.run_dir / "c1.rs.txt").write_bytes(raw)
+        result = self.run_diff()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("| c1 | 200 | 200 | 0 | PASS (A=0) |", result.stdout)
+
+    def test_unordered_arrays_supports_wildcard_path(self):
+        # `data.items.*.tags`：每个元素里的数组都要能登记，不用逐行写数字下标。
+        case = {
+            "name": "c1",
+            "path": "/x",
+            "expected_status": 200,
+            "unordered_arrays": ["data.items.*.tags"],
+        }
+        (self.cases / "c1.json").write_text(json.dumps(case), encoding="utf-8")
+        self.response(
+            "c1",
+            "py",
+            OK_JSON.replace(
+                '{"data":{"id":1}}',
+                '{"data":{"items":[{"id":1,"tags":["a","b"]},{"id":2,"tags":["c"]}]}}',
+            ),
+        )
+        self.response(
+            "c1",
+            "rs",
+            OK_JSON.replace(
+                '{"data":{"id":1}}',
+                '{"data":{"items":[{"id":1,"tags":["b","a"]},{"id":2,"tags":["c"]}]}}',
+            ),
+        )
+        result = self.run_diff()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("| c1 | 200 | 200 | 0 | PASS (A=0) |", result.stdout)
+
+    def test_unordered_rows_sorts_string_ids(self):
+        # 字符串 id（UUID 等）也要按 id 排序：一处真实差异不该把整段行顺序打乱。
+        case = {
+            "name": "c1",
+            "path": "/x",
+            "expected_status": 200,
+            "unordered_rows": ["data.items"],
+        }
+        (self.cases / "c1.json").write_text(json.dumps(case), encoding="utf-8")
+        self.response(
+            "c1",
+            "py",
+            OK_JSON.replace(
+                '{"data":{"id":1}}',
+                '{"data":{"items":[{"id":"a","amount":1},{"id":"b","amount":2}]}}',
+            ),
+        )
+        self.response(
+            "c1",
+            "rs",
+            OK_JSON.replace(
+                '{"data":{"id":1}}',
+                '{"data":{"items":[{"id":"b","amount":2},{"id":"a","amount":3}]}}',
+            ),
+        )
+        result = self.run_diff()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("body.data.items[0].amount: 值不一致", result.stdout)
+        self.assertNotIn("body.data.items[0].id", result.stdout)
+
+    def test_unordered_rows_string_ids_order_only_passes(self):
+        case = {
+            "name": "c1",
+            "path": "/x",
+            "expected_status": 200,
+            "unordered_rows": ["data.items"],
+        }
+        (self.cases / "c1.json").write_text(json.dumps(case), encoding="utf-8")
+        self.response(
+            "c1",
+            "py",
+            OK_JSON.replace(
+                '{"data":{"id":1}}',
+                '{"data":{"items":[{"id":"a","amount":1},{"id":"b","amount":2}]}}',
+            ),
+        )
+        self.response(
+            "c1",
+            "rs",
+            OK_JSON.replace(
+                '{"data":{"id":1}}',
+                '{"data":{"items":[{"id":"b","amount":2},{"id":"a","amount":1}]}}',
+            ),
+        )
+        result = self.run_diff()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("| c1 | 200 | 200 | 0 | PASS (A=0) |", result.stdout)
+
     # ---- 差异检测负向覆盖：任何一类差异都必须能被报表发现，退出码非 0 ----
 
     COOKIE_PY = (

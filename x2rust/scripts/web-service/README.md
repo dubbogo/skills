@@ -67,7 +67,8 @@
 
 ## 注意事项
 
-- `parity_diff.py` 的 `ignore_fields` 路径是 **payload 相对路径**（顶层即 `code/message/data`），不带 `body.` 前缀；`*` 通配数组元素。语义无序的数组用 case 的 `unordered_arrays` 声明；行级无序用 `unordered_rows`（按行内 `id` 排序后比较，不删元素）；键顺序差异的登记方式 `ignore_key_order` 见 [contracts.md §3](../../references/profiles/python-web-service/contracts.md)。
+- `parity_diff.py` 的 `ignore_fields` 路径是 **payload 相对路径**（顶层即 `code/message/data`），不带 `body.` 前缀；`*` 通配数组元素。命中后写入固定哨兵：**只抹值、不删键**，所以 Rust 侧漏掉该字段仍会报「只在一侧存在」。语义无序的数组用 case 的 `unordered_arrays` 声明；行级无序用 `unordered_rows`（按行内 `id` 排序后比较，`id` 支持整数与字符串/UUID，不删元素）；两类路径都支持 `*` 通配（如 `data.items.*.tags`）。键顺序差异的登记方式 `ignore_key_order` 见 [contracts.md §3](../../references/profiles/python-web-service/contracts.md)。
+- 响应体按第一个空行与响应头切分，CRLF 归一化只作用于响应头：非 JSON body（如 Python `csv` 默认的 `\r\n` 行尾）保持原始字节，行尾不同照样报差异。
 - 响应头逐行比较。Python 侧（或基线）的重复头被录制方式拼成一行（httpx `headers.items()` 用 `, ` 拼接）、而 Rust 侧逐行记录同样的值时，`parity_diff.py` 与 `record_parity_py.py check` 视为一致；Rust 侧把多条头拼成一行仍是差异。
 - `preflight.py` 没有 `--root`；用 `FSC_RS_ROOT=/path/to/project python scripts/preflight.py --strict` 指定项目。`--strict` 时有 WARN 返回非零，适合 CI。
 - `schema_lint.py refresh` 只读 `information_schema`；`check` 不连库。SQL 别名 / 表达式列会归为「无法判定」，属正常。
