@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import re
 import sys
 
@@ -22,6 +23,9 @@ from _config import crate_root, env_file, rs_root, parse_env_file, postgres_uri
 ROOT = rs_root()
 SNAPSHOT = ROOT / "output/schema_snapshot.json"
 REPO = crate_root() / "src/repo"
+# 目标 schema：PG 里表可以不在 public 下，快照只扫 public 会让所有取值点
+# 都变成「无法判定」，check 还会以 0 退出。
+DB_SCHEMA = os.environ.get("FSC_DB_SCHEMA", "public").strip() or "public"
 
 # PG data_type -> 允许的 Rust 类型（按 sqlx-postgres 的精确兼容性收敛）。
 # 类型先经 norm_type 去掉模块路径（`chrono::DateTime<chrono::Utc>` → `DateTime<Utc>`），
@@ -76,13 +80,16 @@ ARRAY_TYPES_BY_UDT = {
 RE_MODULE_PATH = re.compile(r"\b(?:[a-z_][a-z0-9_]*::)+")
 
 # `try_get::<T, _>("col")` / `let x: T = row.try_get("col")` / `get::<T, _>("col")`
-RE_TURBO = re.compile(r"(?:try_get|get)\s*::<\s*([A-Za-z0-9_:<>, ]+?)\s*,\s*_\s*>\s*\(\s*\"([a-z_][a-z0-9_]*)\"")
+# 列名大小写敏感：PG 里 `"orderNum"` 这类 camelCase 列必须带双引号（见 pitfalls.md），
+# 只认小写会让这类取值点既不检查也不计数。
+RE_TURBO = re.compile(r"(?:try_get|get)\s*::<\s*([A-Za-z0-9_:<>, ]+?)\s*,\s*_\s*>\s*\(\s*\"([A-Za-z_][A-Za-z0-9_]*)\"")
 RE_LET = re.compile(
-    r"let\s+\w+\s*:\s*([A-Za-z0-9_:<>, ]+?)\s*=\s*\w+\.(?:try_get|get)\s*\(\s*\"([a-z_][a-z0-9_]*)\""
+    r"let\s+\w+\s*:\s*([A-Za-z0-9_:<>, ]+?)\s*=\s*\w+\.(?:try_get|get)\s*\(\s*\"([A-Za-z_][A-Za-z0-9_]*)\""
 )
 RE_SCALAR = re.compile(r"let\s+\w+\s*:\s*([A-Za-z0-9_:<>, ]+?)\s*=\s*sqlx::query_scalar")
 RE_TOP_COUNT = re.compile(r"COUNT\s*\(\s*\*\s*\)", re.I)
 RE_SELECT_TAIL_ALIAS = re.compile(r"\s+AS\s+[A-Za-z_][A-Za-z0-9_]*\s*$", re.I)
+RE_SELECT_KEYWORD = re.compile(r"\bSELECT\b", re.I)
 
 
 def first_string_literal(text: str, pos: int) -> str | None:
@@ -151,12 +158,67 @@ def strip_sql_comments(sql: str) -> str:
     return "".join(out)
 
 
+def _matching_close_paren(s: str, start: int) -> int:
+    """返回 s[start] 处 `(` 对应的 `)` 下标；引号内的括号不计数。"""
+    depth = 0
+    i, n = start, len(s)
+    while i < n:
+        ch = s[i]
+        if ch in "'\"":
+            j = s.find(ch, i + 1)
+            if j == -1:
+                return -1
+            i = j + 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def strip_outer_parens(s: str) -> str:
+    """剥掉包住整条语句的成对最外层括号：`(SELECT ...)` 的 SELECT 仍是顶层。"""
+    s = s.strip().rstrip(";").strip()
+    while s.startswith("("):
+        close = _matching_close_paren(s, 0)
+        if close != len(s) - 1:
+            break
+        s = s[1:close].strip()
+    return s
+
+
+def first_top_level_select(s: str):
+    """深度 0、引号外的第一个 SELECT 关键字；CTE 内部的 SELECT 不算。"""
+    depth = 0
+    i, n = 0, len(s)
+    while i < n:
+        ch = s[i]
+        if ch in "'\"":
+            j = s.find(ch, i + 1)
+            i = n if j == -1 else j + 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch in "sS":
+            m = RE_SELECT_KEYWORD.match(s, i)
+            if m:
+                return m
+        i += 1
+    return None
+
+
 def is_top_level_count(sql: str | None) -> bool:
     """最外层 SELECT 的返回表达式是否就是 `COUNT(*)`（子查询里的 COUNT 不算）。"""
     if not sql:
         return False
-    s = strip_sql_comments(sql)
-    m = re.search(r"\bSELECT\b", s, re.I)
+    s = strip_outer_parens(strip_sql_comments(sql))
+    m = first_top_level_select(s)
     if not m:
         return False
     depth, i, n = 0, m.end(), len(s)
@@ -212,7 +274,10 @@ def cmd_refresh() -> int:
     try:
         import asyncpg
     except ImportError:
-        print("ERROR: 需要 asyncpg（用 <PY_PROJECT>/.venv/Scripts/python.exe）", file=sys.stderr)
+        print(
+            "ERROR: 需要 asyncpg（用项目虚拟环境的 python；可用 FSC_PYTHON 指定解释器）",
+            file=sys.stderr,
+        )
         return 1
     cfg = parse_env_file(env_file())
     uri = postgres_uri(cfg["DATABASE_URI"])
@@ -221,8 +286,9 @@ def cmd_refresh() -> int:
         conn = await asyncpg.connect(uri)
         rows = await conn.fetch(
             "SELECT table_name, column_name, data_type, is_nullable, udt_name "
-            "FROM information_schema.columns WHERE table_schema='public' "
-            "ORDER BY table_name, ordinal_position"
+            "FROM information_schema.columns WHERE table_schema = $1 "
+            "ORDER BY table_name, ordinal_position",
+            DB_SCHEMA,
         )
         await conn.close()
         return [
@@ -239,9 +305,10 @@ def cmd_refresh() -> int:
     cols = asyncio.run(go())
     SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
     with SNAPSHOT.open("w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps({"columns": cols}, ensure_ascii=False, indent=1) + "\n")
+        f.write(
+            json.dumps({"schema": DB_SCHEMA, "columns": cols}, ensure_ascii=False, indent=1) + "\n")
     tables = len({c["table"] for c in cols})
-    print(f"OK 快照 {len(cols)} 列 / {tables} 表 -> {SNAPSHOT}")
+    print(f"OK 快照 {len(cols)} 列 / {tables} 表（schema={DB_SCHEMA}） -> {SNAPSHOT}")
     return 0
 
 
@@ -249,6 +316,15 @@ def load_snapshot() -> list[dict]:
     if not SNAPSHOT.is_file():
         raise SystemExit("ERROR: 无 schema 快照，先跑 `refresh`")
     return json.loads(SNAPSHOT.read_text(encoding="utf-8"))["columns"]
+
+
+def check_snapshot_usable(cols: list[dict]) -> None:
+    """快照 0 列时无法核对任何取值点，必须报错而不是「全部无法判定」后 0 退出。"""
+    if not cols:
+        raise SystemExit(
+            "ERROR: schema 快照 0 列，无法核对取值点；"
+            f"确认 FSC_DB_SCHEMA（当前 {DB_SCHEMA}）与目标 schema 一致后重跑 `refresh`"
+        )
 
 
 def collect_sites() -> list[dict]:
@@ -278,6 +354,7 @@ def collect_sites() -> list[dict]:
 
 def cmd_check(args) -> int:
     cols = load_snapshot()
+    check_snapshot_usable(cols)
     by_name: dict[str, list[dict]] = {}
     for c in cols:
         by_name.setdefault(c["column"], []).append(c)

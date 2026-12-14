@@ -36,7 +36,7 @@ from _config import (  # py_ref 只在 testclient 解析
     rs_root,
 )
 from datetime import datetime, timezone
-from parity_diff import apply_case_normalization, compare_headers, parse_raw
+from parity_diff import apply_case_normalization, compare_headers, diff, parse_raw
 from pathlib import Path
 
 ROOT = rs_root()
@@ -125,25 +125,30 @@ def pick_source(explicit: str | None, names: set[str]) -> Path:
         return d
     # 基线目录可能就在 output/parity/ 下（FSC_RECORDED_DIR），它没有 run.json，不能当来源。
     baseline = RECORDINGS.resolve()
-    runs = sorted(
-        (
-            d
-            for d in PARITY_OUT.iterdir()
-            if d.is_dir()
-            and d.name != "recordings"
-            and d.resolve() != baseline
-            and not d.name.startswith(("replay-", "testclient-", "selftest-"))
-        ),
-        key=lambda d: d.stat().st_mtime,
-        reverse=True,
-    )
+    # 还没有任何实时双跑时，output/parity 目录可能根本不存在：按「没有可用
+    # run」处理，给出与下面一致的指引，而不是抛 FileNotFoundError。
+    runs = []
+    if PARITY_OUT.is_dir():
+        runs = sorted(
+            (
+                d
+                for d in PARITY_OUT.iterdir()
+                if d.is_dir()
+                and d.name != "recordings"
+                and d.resolve() != baseline
+                and not d.name.startswith(("replay-", "testclient-", "selftest-"))
+            ),
+            key=lambda d: d.stat().st_mtime,
+            reverse=True,
+        )
     for d in runs:
         got = {p.name[: -len(SUFFIX)] for p in d.glob(f"*{SUFFIX}")}
         if names <= got:
             return d
     raise SystemExit(
         "ERROR: 未找到覆盖当前全部 case 的历史双跑产物。"
-        "请先跑一次实时 parity.sh，或用 `testclient` 子命令进程内录制。"
+        f"请先跑一次实时 parity.sh（产物目录 {PARITY_OUT}），"
+        "或用 `testclient` 子命令进程内录制。"
     )
 
 
@@ -234,31 +239,6 @@ def cmd_check(args) -> int:
     return 0
 
 
-def diff_paths(a, b, path="") -> list[str]:
-    """聚合全部差异路径（与 parity_diff.diff 同口径，供 testclient 自检）。"""
-    def numeric(x) -> bool:
-        return isinstance(x, (int, float)) and not isinstance(x, bool)
-
-    if type(a) is not type(b) and not (numeric(a) and numeric(b)):
-        return [f"{path}: 类型 {type(a).__name__} != {type(b).__name__}"]
-    if isinstance(a, dict):
-        out = []
-        for k in sorted(set(a) | set(b)):
-            if k not in a or k not in b:
-                out.append(f"{path}.{k}: 只在一侧存在")
-            else:
-                out.extend(diff_paths(a[k], b[k], f"{path}.{k}"))
-        return out
-    if isinstance(a, list):
-        if len(a) != len(b):
-            return [f"{path}: 数组长度 {len(a)} != {len(b)}"]
-        out = []
-        for i, (x, y) in enumerate(zip(a, b)):
-            out.extend(diff_paths(x, y, f"{path}[{i}]"))
-        return out
-    return [] if a == b else [f"{path}: 值不一致"]
-
-
 def ensure_win32_temp() -> None:
     """Windows 上 pywin32 gencache 用 Win32 `GetTempPath()`：Git Bash 里 TEMP=/tmp
     是 POSIX 路径，Win32 视为非法 → 回退 C:\\WINDOWS\\gen_py（不可写）→ 导入
@@ -298,17 +278,35 @@ def load_hook(spec: str):
 
 def resolve_headers(raw: dict) -> dict:
     out = {}
+    missing: list[str] = []
+
+    def repl(m):
+        name = m.group(1)
+        if name not in os.environ:
+            missing.append(name)
+            return ""
+        return os.environ[name]
+
     for key, value in raw.items():
         value = str(value)
-        value = re.sub(
-            r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}",
-            lambda m: os.environ.get(m.group(1), ""),
-            value,
-        )
+        value = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", repl, value)
         if value.startswith("env:"):
-            value = os.environ.get(value[4:], "")
+            name = value[4:]
+            if name not in os.environ:
+                missing.append(name)
+                value = ""
+            else:
+                value = os.environ[name]
         if value:
             out[key] = value
+    for name in dict.fromkeys(missing):
+        # 未设置的环境变量按空串展开：鉴权 / 租户类头会变成空值发出，
+        # 两侧都可能返回 200，测试的却是默认路径。必须显式提示。
+        print(
+            f"WARN: 请求头引用了未设置的环境变量 {name}；该值按空串展开，"
+            "鉴权 / 租户类请求头会变成空值发出。",
+            file=sys.stderr,
+        )
     return out
 
 
@@ -349,8 +347,10 @@ def cmd_testclient(args) -> int:
 
     cases = list(load_cases().values())
     non_get = [c["_name"] for c in cases if (c.get("method") or "GET").upper() != "GET"]
-    if non_get:
-        print(f"ERROR: testclient 只录制 GET；以下 case 非 GET: {non_get[:8]}", file=sys.stderr)
+    if non_get and os.environ.get("FSC_ALLOW_WRITES", "").strip() != "1":
+        print(f"ERROR: testclient 只录制 GET；以下 case 非 GET: {non_get[:8]}"
+              "（确需对隔离库执行时显式设置 FSC_ALLOW_WRITES=1，与 parity.sh 同口径）",
+              file=sys.stderr)
         return 1
 
     out = PARITY_OUT / f"testclient-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
@@ -418,7 +418,14 @@ def cmd_testclient(args) -> int:
                     else:
                         apply_case_normalization(old_body, c)
                         apply_case_normalization(cur_body, c)
-                        body_issues = diff_paths(old_body, cur_body, "body")
+                        # 与 HTTP 双跑同一套比较器：键顺序默认属于契约，
+                        # case 显式登记 ignore_key_order 才跳过。
+                        body_issues = diff(
+                            old_body,
+                            cur_body,
+                            "body",
+                            check_key_order=not c.get("ignore_key_order"),
+                        )
                     issues = status_issues + header_issues + body_issues
                     if issues:
                         mismatch += 1
@@ -439,7 +446,8 @@ def cmd_testclient(args) -> int:
         print(f"  skip {f}")
     print(f"对照基线：一致 {agree} / 契约差异 {mismatch} / 新增 {added} / 异常 {errors}（共 {len(cases)}）")
     print(f"产物：{out}（未替换基线）")
-    print("注意：本模式真实执行 GET 接口；会写库的接口须在 case 登记 ignore_fields。")
+    print("注意：本模式真实执行请求（FSC_ALLOW_WRITES=1 时含非 GET）；"
+          "会写库的接口须在 case 登记 ignore_fields。")
     if args.promote:
         if failed or errors or mismatch or router_mismatch:
             print("ERROR: 存在装配失败/异常/契约差异/装配数变化，拒绝 --promote"
