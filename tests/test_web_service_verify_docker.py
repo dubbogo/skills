@@ -112,6 +112,16 @@ class VerifyDockerVolumesTest(unittest.TestCase):
         self.assertIn("redis://host.docker.internal/0", rewritten)
         self.assertIn("DB_HOST=host.docker.internal", rewritten)
 
+    def test_env_rewrite_handles_quoted_host_values(self):
+        # _config._env_value accepts quoted dotenv values, so the container
+        # rewrite must rewrite them too or the app still connects to itself.
+        rewritten = self.rewrite_env(
+            'DB_HOST="localhost"\nCACHE_HOST=\'127.0.0.1\'\n  export REDIS_HOST="localhost"\n'
+        )
+        self.assertIn('DB_HOST="host.docker.internal"', rewritten)
+        self.assertIn("CACHE_HOST='host.docker.internal'", rewritten)
+        self.assertIn('  export REDIS_HOST="host.docker.internal"', rewritten)
+
     def test_env_rewrite_leaves_other_text_alone(self):
         rewritten = self.rewrite_env("NAME=mylocalhost\nOTHER=localhostx\n")
         self.assertIn("NAME=mylocalhost", rewritten)
