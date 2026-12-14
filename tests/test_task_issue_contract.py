@@ -30,6 +30,15 @@ def contract_fields(text: str) -> list[str]:
     return names
 
 
+def missing_fields(template: str, required: list[str]) -> list[str]:
+    """Contract fields with no `名称：` line of their own.
+
+    Substring matching let a heading such as `## 执行状态与契约身份` stand in for the
+    `状态：` field, so the draft gate could be deleted without failing the check.
+    """
+    return [name for name in required if not re.search(rf"(?m)^{re.escape(name)}：", template)]
+
+
 class TaskIssueTemplateTest(unittest.TestCase):
     def test_the_contract_declares_fields(self):
         # The extraction itself must work, otherwise the check below would pass vacuously.
@@ -38,15 +47,25 @@ class TaskIssueTemplateTest(unittest.TestCase):
     def test_the_template_carries_every_mandatory_contract_field(self):
         required = contract_fields(CONTRACT.read_text(encoding="utf-8"))
         template = TEMPLATE.read_text(encoding="utf-8")
-        missing = [name for name in required if name not in template]
+        missing = missing_fields(template, required)
         self.assertEqual(missing, [], f"Task Issue 模板缺少契约强制字段：{missing}")
+
+    def test_a_deleted_field_line_is_reported(self):
+        # 删掉 `状态：` 行必须被捕获：标题里的「状态」不能顶替字段。
+        required = contract_fields(CONTRACT.read_text(encoding="utf-8"))
+        template = TEMPLATE.read_text(encoding="utf-8")
+        without_status = re.sub(r"(?m)^状态：.*\n", "", template)
+        self.assertIn("状态", missing_fields(without_status, required))
 
     def test_the_draft_banner_stays_in_the_template(self):
         # `禁止开工` is the line that keeps a coding agent from starting an unapproved task.
         template = TEMPLATE.read_text(encoding="utf-8")
         for name in ("状态", "原因", "禁止开工"):
             with self.subTest(field=name):
-                self.assertIn(name, template)
+                self.assertRegex(template, rf"(?m)^{re.escape(name)}：")
+        status = re.search(r"(?m)^状态：(.*)$", template)
+        self.assertIsNotNone(status)
+        self.assertIn("DRAFT / NOT STARTABLE", status.group(1))
 
 
 if __name__ == "__main__":
