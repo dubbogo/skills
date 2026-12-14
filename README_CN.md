@@ -21,6 +21,8 @@
 
 Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fork 身份。诊断经验不自动增加检查门禁。
 
+撰写不等于审查：`review-docs` 负责起草并核查文档；审查已有文档或文档类 PR、给出问题分级与合并结论属于 [`review-prs`](review-prs/SKILL.md) 的范围。
+
 未设置 `REVIEW_ROOT` 时，PR 审查镜像默认放在当前用户 home 下的 `pr-review/`（Windows：`%USERPROFILE%\pr-review`）。设置该变量可指定其他任务目录。
 
 ## 安装
