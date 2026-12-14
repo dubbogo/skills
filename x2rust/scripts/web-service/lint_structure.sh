@@ -31,7 +31,13 @@ fi
 
 # ── R6：mod.rs 不许有逻辑 ────────────────────────────────────
 hdr "R6 mod.rs 只做声明"
-r6=$(find "$SRC" -name 'mod.rs' -exec grep -Hn 'async fn\|sqlx::query' {} + 2>/dev/null)
+# 先去掉行注释再看代码：R9 的文件头「不做：不写 async fn，不调 sqlx::query」
+# 写在注释里，不是逻辑，剥掉注释再匹配。
+r6=$(find "$SRC" -name 'mod.rs' -exec awk '
+  { code = $0
+    sub(/\/\/.*/, "", code)
+    if (code ~ /async fn|sqlx::query/) printf "%s:%d:%s\n", FILENAME, FNR, code
+  }' {} + 2>/dev/null)
 if [ -n "$r6" ]; then
     red "FAIL: mod.rs 含逻辑（应移入子模块）"
     echo "$r6" | sed 's/^/  /'
@@ -97,7 +103,24 @@ r1=$(grep -rn '"code": *200' "$SRC/routes/" "$SRC/services/" 2>/dev/null | wc -l
 r4=$(grep -rnE "fn (parse_bool|parse_int|parse_id|parse_page)\(" "$SRC" 2>/dev/null \
      | grep -v "params.rs" | wc -l)
 r5=$(grep -rn "AppError::Business {" "$SRC" 2>/dev/null | grep -v "error.rs" | wc -l)
-r2=$(grep -rh "^pub async fn\|^pub fn" "$SRC/services/" 2>/dev/null | grep -c "Result<Value,")
+# R2 按整段签名计数：rustfmt 把超长签名的返回类型折到下一行，
+# 只看 `pub fn` 所在行会漏掉折行的那批。
+r2=0
+while IFS= read -r -d '' f; do
+    n=$(awk '
+      {
+        if (in_sig) { sig = sig " " $0 }
+        else if ($0 ~ /^pub (async )?fn /) { in_sig = 1; sig = $0 }
+        if (in_sig && index($0, "{") > 0) {
+          in_sig = 0
+          if (sig ~ /Result[ ]*<[ ]*Value[ ]*,/) n++
+        }
+      }
+      END { print n + 0 }
+    ' "$f")
+    n=${n:-0}
+    r2=$((r2 + n))
+done < <(find "$SRC/services" -name '*.rs' -print0 2>/dev/null)
 r3=$(grep -rn "Result<(), AppError>" "$SRC/services/" 2>/dev/null | wc -l)
 printf '  R1 手拼成功信封            : %s (目标 0)\n' "$r1"
 printf '  R2 service 返回 Result<Value>: %s 个函数 (上限 10，只减不增)\n' "$r2"

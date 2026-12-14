@@ -105,6 +105,120 @@ class PreflightTest(unittest.TestCase):
         self.assertIn("user/mod.rs：子域 `detail` 已声明但 router() 未接线", out)
         self.assertNotIn("子域 `list`", out)
 
+    def test_split_domain_with_the_router_in_a_peer_file_is_still_checked(self):
+        # layout §3：router() 拆到 mod router.rs 后，mod.rs 只剩声明与 pub use。
+        # 接线证据必须来自 mod.rs 与同级文件，否则整个域被跳过、漏报未注册的子域。
+        self.write("routes/mod.rs", "pub mod race;\n")
+        self.write(
+            "routes/race/mod.rs",
+            "mod router;\nmod list;\nmod forgotten;\npub use router::router;\n",
+        )
+        self.write(
+            "routes/race/router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(list::router())\n}\n",
+        )
+        self.write("routes/race/list.rs", "pub fn list() -> Json<Value> { Json(Value::Null) }\n")
+        self.write(
+            "router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(race::router())\n}\n",
+        )
+        out = self.run_preflight()
+        self.assertIn("race/mod.rs：子域 `forgotten` 已声明但 router() 未接线", out)
+        self.assertNotIn("子域 `router`", out)
+        self.assertNotIn("子域 `list`", out)
+
+    def test_reexporting_a_dto_is_not_wiring_evidence(self):
+        # pub use detail::DetailDto 只导出类型，不代表 detail 的路由已接线。
+        self.write(
+            "router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(user::router())\n}\n",
+        )
+        self.write(
+            "routes/user/mod.rs",
+            "mod detail;\nmod list;\npub use detail::DetailDto;\n\n"
+            "pub fn router() -> Router {\n    Router::new().merge(list::router())\n}\n",
+        )
+        self.write(
+            "routes/user/list.rs",
+            'pub fn router() -> Router {\n    Router::new().route("/u", get(handler))\n}\n',
+        )
+        self.write("routes/user/detail.rs", "pub struct DetailDto;\n")
+        out = self.run_preflight()
+        self.assertIn("user/mod.rs：子域 `detail` 已声明但 router() 未接线", out)
+
+    def test_reexporting_the_router_is_wiring_evidence(self):
+        self.write(
+            "router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(user::router())\n}\n",
+        )
+        self.write(
+            "routes/user/mod.rs",
+            "mod detail;\nmod list;\npub use detail::router;\n"
+            "pub use list::router as list_router;\n\n"
+            "pub fn router() -> Router {\n    Router::new().merge(list::router())\n}\n",
+        )
+        self.write(
+            "routes/user/list.rs",
+            'pub fn router() -> Router {\n    Router::new().route("/u", get(handler))\n}\n',
+        )
+        self.write(
+            "routes/user/detail.rs",
+            'pub fn router() -> Router {\n    Router::new().route("/d", get(handler))\n}\n',
+        )
+        out = self.run_preflight()
+        self.assertNotIn("子域 `detail`", out)
+        self.assertNotIn("子域 `list`", out)
+
+    def test_wrapped_reexport_of_the_router_is_wiring_evidence(self):
+        # rustfmt folds a long pub use into multiple lines; it still registers
+        # the sub-router and must not be reported as unwired.
+        self.write(
+            "router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(user::router())\n}\n",
+        )
+        self.write(
+            "routes/user/mod.rs",
+            "mod detail;\nmod list;\n"
+            "pub use detail::{\n    router,\n    DetailDto,\n};\n"
+            "pub fn router() -> Router {\n    Router::new()\n}\n",
+        )
+        self.write(
+            "routes/user/detail.rs",
+            'pub fn router() -> Router {\n    Router::new().route("/d", get(handler))\n}\n',
+        )
+        out = self.run_preflight()
+        self.assertNotIn("子域 `detail`", out)
+
+    def test_helper_modules_are_exempt_at_the_top_level(self):
+        self.write("routes/mod.rs", "pub mod user;\npub mod extract;\n")
+        self.write(
+            "router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(user::router())\n}\n",
+        )
+        self.assertIn(
+            "顶层域 `extract` 已 pub mod 但 router.rs 未 merge/引用", self.run_preflight()
+        )
+        self.assertNotIn("顶层域 `extract`", self.run_preflight(FSC_HELPER_MODULES="extract"))
+
+    def test_writable_cte_with_a_dml_main_statement_is_not_flagged(self):
+        self.write(
+            "repo/write.rs",
+            'const MOVE_SQL: &str = "WITH moved AS (DELETE FROM a RETURNING id) '
+            'INSERT INTO b SELECT id FROM moved";\n',
+        )
+        self.assertIn("## CTE 主体 SELECT: PASS", self.run_preflight())
+
+    def test_timestamp_with_time_zone_is_not_treated_as_a_cte(self):
+        self.write(
+            "repo/read.rs",
+            'const TS_SQL: &str = "SELECT created_at::timestamp with time zone FROM t";\n',
+        )
+        self.assertIn("## CTE 主体 SELECT: PASS", self.run_preflight())
+
+    def test_cte_without_a_main_statement_is_still_flagged(self):
+        self.write("repo/bad.rs", 'const BAD_SQL: &str = "WITH x AS (SELECT 1)";\n')
+        self.assertIn("BAD_SQL 含 WITH 但只有 1 个 SELECT", self.run_preflight())
+
     def test_router_method_inside_impl_is_not_wiring(self):
         self.write(
             "router.rs",

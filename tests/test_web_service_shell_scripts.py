@@ -403,6 +403,77 @@ class LintStructureShellTest(unittest.TestCase):
                 check=False,
             )
 
+    def run_lint_with_content(self, files):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "crates" / "app" / "src"
+            for relative, text in files.items():
+                path = src / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            env = base_env(root)
+            env["FSC_EXEMPT"] = ""
+            return subprocess.run(
+                ["bash", str(SCRIPTS / "lint_structure.sh")],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=env,
+                cwd=root,
+                check=False,
+            )
+
+    # 「不做」行故意含 R6 的触发词：去掉注释剥离后 R6 必须报错，用例才有反证价值。
+    HEADER = (
+        "// 职责：示例\n// 不做：不写 async fn、不调 sqlx::query\n// 对应 Python：app/example.py\n"
+    )
+
+    def test_r6_ignores_the_r9_header_comment(self):
+        result = self.run_lint_with_content(
+            {
+                "routes/mod.rs": self.HEADER + "pub mod user;\n",
+            }
+        )
+        self.assertNotIn("FAIL: mod.rs 含逻辑", result.stdout)
+        self.assertIn("OK: 所有 mod.rs 只做声明", result.stdout)
+
+    def test_r6_still_reports_real_logic_in_a_mod_rs(self):
+        result = self.run_lint_with_content(
+            {
+                "routes/mod.rs": self.HEADER
+                + "pub async fn router() -> Router { Router::new() }\n",
+            }
+        )
+        self.assertIn("FAIL: mod.rs 含逻辑（应移入子模块）", result.stdout)
+
+    def test_r2_counts_a_signature_wrapped_by_rustfmt(self):
+        result = self.run_lint_with_content(
+            {
+                "services/list.rs": self.HEADER + "pub async fn list_users(\n"
+                "    pool: &PgPool,\n"
+                "    query: ListUsersQuery,\n"
+                ") -> Result<Value, AppError> {\n"
+                "    todo!()\n"
+                "}\n"
+                "pub fn one_user() -> Result<Value, AppError> {\n"
+                "    todo!()\n"
+                "}\n",
+            }
+        )
+        self.assertIn("R2 service 返回 Result<Value>: 2 个函数", result.stdout)
+
+    def test_r2_ignores_a_service_that_does_not_return_value(self):
+        result = self.run_lint_with_content(
+            {
+                "services/list.rs": self.HEADER + "pub async fn list_users(\n"
+                "    pool: &PgPool,\n"
+                ") -> Result<Page<RowOut>, AppError> {\n"
+                "    todo!()\n"
+                "}\n",
+            }
+        )
+        self.assertIn("R2 service 返回 Result<Value>: 0 个函数", result.stdout)
+
     def test_line_limit_keeps_paths_with_spaces_whole(self):
         files = {"my dir/big file.rs": 900, "my other.rs": 900}
         # A path with spaces is registered on its own line.
