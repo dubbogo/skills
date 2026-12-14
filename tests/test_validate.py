@@ -2,6 +2,8 @@
 """Check the validator against broken distributable skill packages."""
 
 import io
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +19,7 @@ from scripts.validate import (
     is_markdown,
     main,
     skill_entrypoints,
+    tracked_hidden_files,
     validate,
 )
 
@@ -46,6 +49,51 @@ class PackageValidationTests(unittest.TestCase):
         )
 
     def test_self_contained_package_is_valid(self):
+        self.assertEqual([], validate(self.root))
+
+    def test_apostrophe_wrap_in_a_code_span_is_not_escape_corruption(self):
+        (self.skill / "references/details.md").write_text(
+            "Run `don't reuse the cache\nacross runs` before editing.\n", encoding="utf-8"
+        )
+        self.assertEqual([], validate(self.root))
+
+    def test_escaped_quotes_do_not_open_a_literal(self):
+        (self.skill / "references/details.md").write_text(
+            'Print `echo \\"a\nb\\"` from the shell.\n', encoding="utf-8"
+        )
+        self.assertEqual([], validate(self.root))
+
+    def test_a_code_span_split_inside_a_quoted_value_is_still_rejected(self):
+        (self.skill / "references/details.md").write_text(
+            'Write `newline="a\nb"` into the file.\n', encoding="utf-8"
+        )
+        self.assertTrue(any("splits a quoted value" in e for e in validate(self.root)))
+
+    def test_legacy_review_file_names_are_rejected_in_any_package(self):
+        (self.skill / "references/details.md").write_text(
+            "Search `review-experience.md` before planning.\n", encoding="utf-8"
+        )
+        self.assertTrue(any("legacy file name" in e for e in validate(self.root)))
+
+    def test_concrete_legacy_review_file_name_is_rejected(self):
+        (self.skill / "references/details.md").write_text(
+            "See `review-oceanbase-powercontext.md`.\n", encoding="utf-8"
+        )
+        self.assertTrue(any("legacy file name" in e for e in validate(self.root)))
+
+    def test_legacy_name_in_an_uppercase_markdown_file_is_rejected(self):
+        # rglob("*.md") is case-sensitive on Linux; the gate must use the same
+        # Markdown test as the rest of the validator so .MD is not a loophole.
+        (self.skill / "references/details.md").unlink()
+        (self.skill / "references/extra.MD").write_text(
+            "Search `review-experience.md` before planning.\n", encoding="utf-8"
+        )
+        self.assertTrue(any("legacy file name" in e for e in validate(self.root)))
+
+    def test_review_topic_file_is_not_a_legacy_name(self):
+        (self.skill / "references/details.md").write_text(
+            "See `review-contracts.md` and `review-prs/`.\n", encoding="utf-8"
+        )
         self.assertEqual([], validate(self.root))
 
     def test_missing_reference_is_reported(self):
@@ -150,6 +198,60 @@ class PackageValidationTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.write_skill(body)
                 self.assertTrue(any("literal TAB" in error for error in validate(self.root)))
+
+    def test_code_span_split_by_a_line_break_is_reported(self):
+        # An imported entry can lose a literal `\n` escape: the escape becomes a real line
+        # break and the code span keeps the quotes around the value it should show.
+        for body in (
+            'Use `newline="\n"` to write LF.\n',
+            "Use `b'{\"ok\":1}\n'` as the payload.\n",
+            "Use `assert b'{\n  … }\n' == b'{\n  … }\n'` here.\n",
+            "Normalize `（\n→\n）` before hashing.\n",
+        ):
+            with self.subTest(body=body):
+                self.write_skill(body)
+                self.assertTrue(
+                    any(
+                        "inline code span broken across lines" in error
+                        for error in validate(self.root)
+                    )
+                )
+
+    def test_a_prefixed_literal_split_by_a_line_break_is_reported(self):
+        # b'.../f'.../r'.../u'... with an alphanumeric first character must open a
+        # quote just like b'{...}; otherwise the validator silently misses it.
+        for body in (
+            "Use `b'abc\ndef'` as the payload.\n",
+            "Use `f'hello\nworld'` as the message.\n",
+            "Use `r'raw\nvalue'` as the pattern.\n",
+            "Use `u'text\nvalue'` as the payload.\n",
+            "Use `br'data\nvalue'` as the payload.\n",
+        ):
+            with self.subTest(body=body):
+                self.write_skill(body)
+                self.assertTrue(
+                    any(
+                        "inline code span broken across lines" in error
+                        for error in validate(self.root)
+                    )
+                )
+
+    def test_wrapped_code_span_is_allowed(self):
+        # A long value that an author wrapped across lines is not corruption: the break
+        # splits neither a quoted literal nor an arrow.
+        for body in (
+            "`recheck_when: the suite changes,\nor the selection set changes`\n",
+            "`don't\nstop here` is fine prose.\n",
+            "`needs.quality.result == 'success' && contains(fromJSON('[\"success\"]'), needs.tests.result)\n"
+            "&& fromJSON(needs.quality.outputs.suites || '{}').dify`\n",
+        ):
+            with self.subTest(body=body):
+                self.write_skill(body)
+                self.assertEqual([], validate(self.root))
+
+    def test_broken_code_span_inside_fenced_code_is_allowed(self):
+        self.write_skill("```python\nvalue = 'a\nb'\n```\n")
+        self.assertEqual([], validate(self.root))
 
     def test_wrong_rule_anchor_is_reported(self):
         self.write_skill("Read [rule](references/details.md#r-pc45-02).\n")
@@ -647,6 +749,42 @@ class PackageValidationTests(unittest.TestCase):
             (another / name).write_bytes((self.skill / name).read_bytes())
         self.assertTrue(
             any("sample-skill" in error and "SKILL.md" in error for error in validate(self.root))
+        )
+
+    def test_a_tracked_hidden_path_is_reported(self):
+        """A hidden path in the index ships silently; the index scan is the only guard.
+
+        Every filesystem walk in the validator skips hidden paths, and so does the archive
+        builder, so a tracked `.workbuddy/` directory would be published without any other
+        check noticing. The guard reads the git index instead of the working tree.
+        """
+        hidden = self.root / ".workbuddy"
+        hidden.mkdir()
+        (hidden / "memory.md").write_text("notes\n", encoding="utf-8")
+        self.git("init", "-q")
+        self.git("add", "-f", ".workbuddy/memory.md")
+        self.assertEqual([".workbuddy/memory.md"], tracked_hidden_files(self.root))
+        self.assertTrue(
+            any(".workbuddy/memory.md" in error for error in validate(self.root)),
+            validate(self.root),
+        )
+
+    def test_an_untracked_hidden_path_is_not_reported(self):
+        """A hidden file that was never committed does not ship, so it is not a defect."""
+        hidden = self.root / ".workbuddy"
+        hidden.mkdir()
+        (hidden / "memory.md").write_text("notes\n", encoding="utf-8")
+        self.git("init", "-q")
+        self.assertEqual([], tracked_hidden_files(self.root))
+
+    def git(self, *args):
+        """Run git in the fixture without the developer's global or system config."""
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        subprocess.run(
+            ["git", "-C", str(self.root), *args],
+            check=True,
+            capture_output=True,
+            env=env,
         )
 
 

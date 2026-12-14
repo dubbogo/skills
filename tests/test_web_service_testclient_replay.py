@@ -79,6 +79,7 @@ HOOK = """
             [("content-type", "application/json"), ("set-cookie", "a=1"), ("set-cookie", "s=X")],
             b'{"id":1}',
         ),
+        "/ordered": Response([("content-type", "application/json")], b'{"id":1,"name":"x"}'),
     }
 
 
@@ -113,10 +114,13 @@ class TestclientReplayTest(unittest.TestCase):
         case = {"name": name, "path": path, "expected_status": 200}
         (self.cases / f"{name}.json").write_text(json.dumps(case), encoding="utf-8")
 
+    def write_case(self, case):
+        (self.cases / f"{case['name']}.json").write_text(json.dumps(case), encoding="utf-8")
+
     def baseline(self, name, raw: bytes):
         (self.recordings / f"{name}.py.txt").write_bytes(raw)
 
-    def run_testclient(self):
+    def run_testclient(self, promote=False, **extra_env):
         env = {
             **os.environ,
             "FSC_RS_ROOT": str(self.rs),
@@ -129,8 +133,12 @@ class TestclientReplayTest(unittest.TestCase):
         }
         env.pop("FSC_CASES_DIR", None)
         env.pop("FSC_CRATE", None)
+        env.update(extra_env)
+        args = [sys.executable, str(SCRIPT), "testclient"]
+        if promote:
+            args.append("--promote")
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "testclient"],
+            args,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -169,6 +177,73 @@ class TestclientReplayTest(unittest.TestCase):
         self.assertIn("一致 1", result.stdout)
         self.assertIn(b"set-cookie: a=1\nset-cookie: s=X\n", self.recording("c1"))
 
+    def test_key_order_drift_is_reported(self):
+        # 键顺序默认属于契约：旧实现按排序后的键比较，字段重排会被判成一致。
+        self.case("c1", "/ordered")
+        self.baseline(
+            "c1",
+            b'HTTP/1.1 200 OK\ncontent-type: application/json\n\n{"name":"x","id":1}',
+        )
+        result = self.run_testclient()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("契约差异 1", result.stdout)
+        self.assertIn("键顺序不一致", result.stdout)
+
+    def test_key_order_drift_blocks_promote(self):
+        self.case("c1", "/ordered")
+        self.baseline(
+            "c1",
+            b'HTTP/1.1 200 OK\ncontent-type: application/json\n\n{"name":"x","id":1}',
+        )
+        result = self.run_testclient(promote=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("拒绝 --promote", result.stderr)
+
+    def test_ignore_key_order_allows_the_promote(self):
+        self.write_case(
+            {
+                "name": "c1",
+                "path": "/ordered",
+                "expected_status": 200,
+                "ignore_key_order": True,
+            }
+        )
+        self.baseline(
+            "c1",
+            b'HTTP/1.1 200 OK\ncontent-type: application/json\n\n{"name":"x","id":1}',
+        )
+        result = self.run_testclient(promote=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("一致 1", result.stdout)
+
+    def test_malformed_case_file_names_the_file(self):
+        # 坏掉的 case 文件不能被静默跳过：它会从比对范围里消失，
+        # 最后只剩一句「全部 case A=0」。
+        (self.cases / "broken.json").write_text('{"name": "c1",}', encoding="utf-8")
+        result = self.run_testclient()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("broken.json", result.stderr)
+        self.assertIn("无法解析", result.stderr)
+
+    def test_case_file_that_is_not_an_object_names_the_file(self):
+        (self.cases / "list.json").write_text("[]", encoding="utf-8")
+        result = self.run_testclient()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("list.json", result.stderr)
+        self.assertIn("JSON 对象", result.stderr)
+
+    def test_non_get_case_needs_the_write_gate(self):
+        self.write_case(
+            {"name": "c1", "path": "/ordered", "method": "POST", "expected_status": 200}
+        )
+        result = self.run_testclient()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("FSC_ALLOW_WRITES=1", result.stderr)
+
+        result = self.run_testclient(FSC_ALLOW_WRITES="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("新增 1", result.stdout)
+
     def test_golden_template_records_duplicate_headers_on_separate_lines(self):
         probe = textwrap.dedent(
             f"""
@@ -179,7 +254,7 @@ class TestclientReplayTest(unittest.TestCase):
             spec.loader.exec_module(template)
             import hook
             r = hook.RESPONSES["/cookies"]
-            sys.stdout.write(template.raw_from_response(r.status_code, r.headers, r.text))
+            sys.stdout.buffer.write(template.raw_from_response(r.status_code, r.headers, r.content))
             """
         )
         env = {
@@ -192,13 +267,57 @@ class TestclientReplayTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, "-c", probe],
             capture_output=True,
-            text=True,
-            encoding="utf-8",
             env=env,
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("set-cookie: a=1\nset-cookie: s=X\n", result.stdout)
+        self.assertIn(b"set-cookie: a=1\nset-cookie: s=X\n", result.stdout)
+
+    def test_golden_template_keeps_the_response_bytes(self):
+        # r.text 会把非法字节换成 U+FFFD，录下的就不再是服务返回的内容；
+        # Rust 侧按字节录，两侧会假不一致。
+        probe = textwrap.dedent(
+            f"""
+            import importlib.util, sys
+            sys.path[:0] = [{str(SCRIPT.parent)!r}, {str(self.stubs)!r}, {str(self.root)!r}]
+            spec = importlib.util.spec_from_file_location("template", {str(TEMPLATE)!r})
+            template = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(template)
+            import hook
+            r = hook.RESPONSES["/bytes"]
+            sys.stdout.buffer.write(template.raw_from_response(r.status_code, r.headers, r.content))
+            """
+        )
+        env = {
+            **os.environ,
+            "FSC_RS_ROOT": str(self.rs),
+            "FSC_PY_REF": str(self.root / "py"),
+            "PYTHONUTF8": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            capture_output=True,
+            text=False,
+            env=env,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.endswith(b"ok\xfe"), result.stdout)
+
+    def test_golden_template_uses_the_shared_uri_helper_and_a_scratch_directory(self):
+        # 1) DATABASE_URI 必须走 _config.asyncpg_engine_uri：.split("?")[0] 会丢掉
+        #    sslmode（asyncpg 回落到 prefer），裸 postgres:// 还会让 SQLAlchemy 找不到方言。
+        # 2) 冻结基线不归模板写：直接写 recorded_dir() 会让 check 报「基线文件缺失或
+        #    被改动」，回放也会拒绝这份基线。
+        source = TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("asyncpg_engine_uri", source)
+        self.assertNotIn('cfg["DATABASE_URI"].split', source)
+        self.assertNotIn("recorded_dir", source)
+        self.assertIn("golden-snapshots", source)
+        # 快照目录必须在 output/parity 之外，否则 record 的 pick_source 会选中它。
+        self.assertIn('"output" / "golden-snapshots"', source)
+        self.assertNotIn('"parity" / "golden-snapshots"', source)
 
 
 if __name__ == "__main__":

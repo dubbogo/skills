@@ -26,6 +26,15 @@
 - 仓库内希望被多个 Agent Skills 实现发现的技能，应先核对目标工具的官方发现路径；同时支持时优先使用 `.agents/skills/<name>/SKILL.md`。`SKILL.md` 的 `name` 必须与父目录名一致，顶层 frontmatter 只能使用规范允许的字段；工具专属 UI 字段不得伪装成通用顶层字段。审查时用实际 validator 验证，不只检查 Markdown 可读性。
 - Windows 上校验含中文的 `SKILL.md` 时，validator 若使用默认 `Path.read_text()`，可能先因 GBK 解码失败而掩盖真正的结构错误。应设置 `$env:PYTHONUTF8='1'` 后重跑，并在 WSL/Linux 再执行一次；编码失败归类为环境问题，只有 UTF-8 读取成功后的目录名、frontmatter 或引用错误才能归责于 PR。
 
+<a id="exp-038"></a>
+
+## `gh` 凭据失效时报告认证失败并请用户重新登录，不要借用其他凭据源
+
+- `validated_at: 2026-10-18`、`validated_ref: 本轮通知扫描（notif 抓取失败重试）`、`toolchain: gh 2.x / Git for Windows credential manager`、`applies_to: 任何依赖 `gh` 的只读与评论调用`、`recheck_when: 用户重新执行 `gh auth login`、或 hosts.yml 改回内联 oauth_token`。
+- 现象：`gh api` 一律返回 `Get "https://api.github.com/...": EOF`，`gh auth status` 报 `The token in keyring is invalid`，但同一时刻 `curl` 与 Python `urllib` 直连 api.github.com 均正常 ⇒ 不是网络或代理问题，而是 gh 取不到可用 token。注意 EOF 是误导性症状，不要据此判断网络受限或去关沙箱。
+- 处理：**报告这次认证失败，请用户重新登录或提供一个 token**。不要用 `git credential fill` 等其他凭据源取 token 注入 `GH_TOKEN`：该 token 可能属于另一个账号，作用域也可能与用户登录 `gh` 的身份不同，用它发布的评论会把结论记到别人的账号下。也不要为此在工作区落包装脚本或临时凭据文件（`R03` 要求证据与脚本不进用户工作树，`R14` 要求不回显 token）。拿到可用凭据前，把依赖 `gh` 的取证记为 `§10` 的环境缺口，不要换用未获授权的凭据继续。
+- 附带判据：`reviews` / `comments` 端点里 copilot 的评审可能是 **配额失败** 的空评审（正文 "reached their quota limit"，无行内线程）。不要把它当作"已审且无问题"的证据。
+
 <a id="exp-040"></a>
 
 ## 无 git 传输时复算三方合并：`base.sha` 不是 merge-base，`merge_commit_sha` 会陈旧
@@ -150,8 +159,7 @@ Windows 稳定失败（`assert 0 == 0 + 1`），而且 stderr 里没有服务端
 3. 在评论里同时给出「实现侧可用」的正向证据，避免作者误以为要改实现——本轮
    `probe_partial_close.py` 得到 `delivered=['delivered-record']`、`drop_counts=[1]`。
 
-**易误判的反面**：传输层若要求 JSON **字符串**行，用 `b'{"ok":1}
-'` 试探会走
+**易误判的反面**：传输层若要求 JSON **字符串**行，用 `b'{"ok":1}\n'` 试探会走
 `TypeError("Worker log record must contain formatted text")`，残余缓冲会被整段计入丢弃（本轮先得到 `drop_counts=[2]`），
 看起来像「多算了一条」，其实是用例自身的负载不合契约。先核传输格式，再判计数是否多算。
 
@@ -325,7 +333,7 @@ loopback/子进程/UDS 的集成用例（宿主机可能不可跑）。不要因
 
 相关：`review.md` `R05`（工具选择与环境归类）、`R06A`（测试真实性：必须确认目标代码真的被执行）。
 
-关键词：`validated_at: 2026-11-10`、`validated_ref: oceanbase/powercontext #2532（_shared/venv-wsl 内 powercontext 1.5.0 覆盖镜像 src）`、
+关键词：`validated_at: 2026-11-10`、`validated_ref: oceanbase/powercontext #2532（共享 venv 内 powercontext 1.5.0 覆盖镜像 src）`、
 `toolchain: Python 3.13.11 / WSL Ubuntu / venv-wsl`、`applies_to: 所有"隔离镜像 + 复用共享 venv"的本地验证`、
 `recheck_when: 共享 venv 重建、改为 editable 安装、或 run_mirror_pytest.py 的 finder 过滤逻辑变更`。
 
@@ -426,25 +434,29 @@ Windows 上给 Python subprocess 相关新用例判红/判绿前，先分清「�
 
 <a id="exp-149"></a>
 
-## 共享 venv 的 editable `.pth` 会把某个历史 probe 树插到 `sys.path` 首位，压过 `PYTHONPATH`（2026-11-16 实测 #2615）
+## 共享 venv 的 editable `.pth` 可能指向另一个 PR 的 probe 树：先核对 `PYTHONPATH` 的路径写法（2026-11-16 实测 #2615）
 
 现象：从 PR 镜像跑 `PYTHONPATH=<mirror>/src pytest <镜像用例>`，收集期报
 `ModuleNotFoundError: No module named 'powercontext.builtin.persistence.migrations.profile_transitions'`，
 而该文件明明在镜像里。`python -c "import powercontext; print(powercontext.__file__)"` 打出的是
 `{REVIEW_ROOT}/oceanbase-powercontext-pr-2635/probes/git-tree-.../src/powercontext/__init__.py`
-—— 共享工作区 venv 的 `Lib/site-packages/_editable_impl_powercontext.pth` 里写的是**某一轮 probe 树的绝对路径**，
-`.pth` 在 site 初始化时被处理，落点排在 `PYTHONPATH` 之前（或被插入到索引 0）。
+—— 共享工作区 venv 的 `Lib/site-packages/_editable_impl_powercontext.pth` 里写的是**某一轮 probe 树的绝对路径**。
 
 判据与处理：
 
 - 判据：先 `import powercontext; print(powercontext.__file__)`，别先怀疑镜像不完整；`grep` 该 `.pth` 的内容，
   比对是否指向别的 `review/...-pr-<N>/probes/` 目录。
-- 两个独立的坑会同时出现：**`PYTHONPATH` 必须写盘符绝对路径**（`$PWD/src` 这类 POSIX 形式会被 Windows CPython
-  静默丢弃，MSYS 还可能把 `/d/test/...` 变成 `D:\\d\\test\\...`）。写错了 `sys.path` 里根本没有镜像项，
-  editable 路径自然胜出。
+- **`.pth` 的落点按 CPython 语义判，不要凭印象**：`.pth` 里的**普通路径行**由 `site` 初始化时**追加**到
+  `sys.path` 末尾，排在 `PYTHONPATH` **之后**（本机实测：`PYTHONPATH` 在 `sys.path` 索引 1，同一 `.pth` 的路径在
+  索引 9）；只有 `import` 行（例如 `import sys; sys.path.insert(0, ...)`）才能把自己插到索引 0、压过 `PYTHONPATH`。
+  本例的 `_editable_impl_powercontext.pth` 写的是普通绝对路径，所以它**不会**压过 `PYTHONPATH`。
+- **本例真正的原因是 `PYTHONPATH` 路径写法错**：`$PWD/src` 这类 POSIX 形式会被 Windows CPython 静默丢弃，
+  MSYS 还可能把 `/d/test/...` 变成 `D:\d\test\...`。写错了 `sys.path` 里根本没有镜像项，editable 路径自然胜出。
+  先确认 `sys.path` 里确实存在镜像项，再去怀疑 `.pth`。
 - 兜底：在 `probes/prelude/sitecustomize.py` 里过滤掉 `review/*-pr-*/` 的陈旧条目，并把 `probes/prelude` 放在
   `PYTHONPATH` 最前（`sitecustomize` 在 `.pth` 处理之后导入）。注意路径写错时它也不会被导入——先验证 `import` 结果。
-- 更彻底：给镜像单独 `uv venv`（R-PC119 的 `uv sync --locked`），不复用工作区 venv。
+- 更彻底：给镜像单独建 venv（按项目锁文件安装，如 `uv sync --locked`），不复用工作区 venv。
+  仓库专属的 venv 要求见对应仓库规则文件。
 
 **关键词**：`validated_at: 2026-11-16`、`validated_ref: oceanbase/powercontext #2615 head 9275f2cc`、
 `toolchain: Windows 11 / CPython 3.14 / 共享工作区 .venv（editable install）`、
@@ -513,21 +525,24 @@ Windows 上给 Python subprocess 相关新用例判红/判绿前，先分清「�
 - 三步定位：①`GET /configs` 看 `mode` 与 `tun`；②`GET /proxies` 看各分组 `now`（Selector 组不会自动故障转移）；
   ③`GET /rules` grep 目标域名拿到它归属的分组（本机 GitHub 命中 `DomainKeyword github → <代理订阅分组名>`），再对成员
   逐个 `GET /proxies/<name>/delay?url=https://api.github.com&timeout=4000` 测真实延迟。
-- 本例结论：该 Selector 的 `now` 是一个已超时的美国节点，换成实测 202 ms 的节点后 `gh api` 立即恢复。**修复动作
-  属于改动用户机器配置**：先记录原值、只改选择器成员、在报告里写明改了什么，不要动 profile 文件或工作模式。
+- 本例结论：该 Selector 的 `now` 是一个已超时的美国节点；换成实测 202 ms 的节点后 `gh api` 立即恢复。
+  **本条只做只读诊断**：切换 TUN 的 Selector 会改写用户整机的出站流量，不只影响 `gh`，超出 §0.3 的默认授权范围
+  （该范围只覆盖 GitHub 读取、隔离目录里的验证与问题行内评论）。要切换时，先把当前 `now`、候选节点与实测延迟
+  报告给用户，取得对该动作的明确授权后再改，并记录原值；未获授权时把 GitHub 可达性记为环境阻塞写进 `§10` 的
+  验证缺口，不要自行改动用户机器配置，也不要动 profile 文件或工作模式。
 - 备用只读通道：`WebFetch` 走平台侧网络，可匿名读公开仓库 REST（60 req/h）。但它返回模型摘要并会截断 JSON
   （本轮一次 40 项的数组只回 4 项）⇒ 只能用于"有没有新变化"的侦察，不能作为 Diff / digest 级证据，也不能替代需要
   鉴权的通知扫描与评论发布。
 
-`validated_at: 2026-11-22`、`validated_ref: 本机 Clash Verge Rev + verge-mihomo v1.19.33（Windows 服务进程 3292）`、
-`applies_to: 本机执行 review 时 GitHub 不可达而国内站点正常`、
+`validated_at: 2026-11-22`、`validated_ref: Clash Verge Rev + verge-mihomo v1.19.33（Windows 服务）`、
+`applies_to: 执行 review 时 GitHub 不可达而国内站点正常`、
 `recheck_when: 代理客户端、TUN 配置、控制器管道名或订阅节点变化`。
 
 <a id="exp-174"></a>
 
 ## `pulls/<N>/files` 端点持续 TLS 超时时用裸克隆对账，不必等端点恢复（2026-11-22 实测 oceanbase/powercontext #2728）
 
-- 现象：`gh api repos/<o>/<r>/pulls/<N>/files?per_page=100 --paginate` 连续多次 `net/http: TLS handshake timeout`
+- 现象：`gh api "repos/<o>/<r>/pulls/<N>/files?per_page=100" --paginate --slurp` 连续多次 `net/http: TLS handshake timeout`
   （同一时刻 `pulls/<N>` 单对象请求也会偶发），而本地裸克隆的 `git fetch refs/pull/<N>/head` 正常。
 - 替代路径：`git --git-dir=<bare> diff --name-status <merge-base> <head>` 得到文件清单，
   与 `pulls/<N>` 的 `changed_files` 三向对账（本层用 REST 的 changed_files 数 == 本地 diff 行数）；
@@ -536,8 +551,8 @@ Windows 上给 Python subprocess 相关新用例判红/判绿前，先分清「�
   `could not fetch <oid> from promisor remote` 失败（部分文件数仍可拿到）；对账用 `--name-status` 更稳。
 - 报告口径：端点超时属于取证通道问题，不是 PR 缺陷；但"文件数对账"必须换通道补齐后才能写"Diff 已对账"。
 
-`validated_at: 2026-11-22`、`validated_ref: #2775/#2776/#2758/#2728（_state/r107）`、
-`applies_to: 本机 gh/裸克隆取证流程`、`recheck_when: 网络或代理恢复、或改用 GitHub API 缓存`。
+`validated_at: 2026-11-22`、`validated_ref: #2775/#2776/#2758/#2728`、
+`applies_to: gh/裸克隆取证流程`、`recheck_when: 网络或代理恢复、或改用 GitHub API 缓存`。
 
 <a id="exp-155"></a>
 

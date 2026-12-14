@@ -16,7 +16,7 @@
 
 ## GitHub 行内评论写入
 
-- `gh api` 创建行内评论若在响应阶段返回 `EOF`、超时或连接中断，服务端是否已落库是不确定的。重试前必须重新获取当前 Head、Diff 和已有 review comments，并按评论正文/路径/行号去重；确认未落库且目标行仍属于当前 hunk 后，才按同一 Head 最多重试一次，避免重复评论。
+- `gh api` 创建行内评论若在响应阶段返回 `EOF`、超时或连接中断，服务端是否已落库是不确定的。重试前必须重新获取当前 Head、Diff 和已有 review comments，按 `R12` 的传输中断处理拉全量评论（`--paginate --slurp` 并展平每一页），再按 `path`、`line` + `side`、`body` 三项匹配去重；确认未落库且目标行仍属于当前 hunk 后，才在同一 Head 上最多重试一次，避免重复评论。
 - Windows 上的评论抓取脚本若用 Python `subprocess` 的 `text=True` 读取 `gh` 输出，会继承本地 GBK 等默认编码；Copilot 评论中的智能引号或 emoji 可能触发 `UnicodeDecodeError`。应仅为该进程设置 `$env:PYTHONUTF8='1'` 后重跑，并用 REST review comments 与 GraphQL review threads 交叉核对；首次失败归类为工具环境问题，不能据此判断评论缺失。
 - PowerShell 循环中的 hashtable 属性传给 `gh api -F` 时必须使用子表达式，例如 `-F number=$($item.pr)`、`-F in_reply_to=$($item.id)`；直接写 `$item.pr` 可能被序列化成 `System.Collections.Hashtable.pr` 并返回 422。422 明确未创建评论时，仍应重新核对 Head/comments 后按协议重试一次，不能只修参数后盲重放。
 - 向已 resolved 的 review thread 追加 reply 不会自动把线程恢复为 unresolved。用原线程去重残留根因后，最终必须重新读取 GraphQL `isResolved/isOutdated` 并在报告中明确状态；不得把成功回复冒充为线程已重新阻断，也不得未经授权主动 Unresolve。
@@ -101,7 +101,7 @@
 ## Agent 工具的工作目录漂移与镜像污染
 
 - `validated_at: 2026-10-10`、`applies_to: WorkBuddy/CodeBuddy 桌面端 Bash 工具 + 独立镜像审查`。该环境的 Bash 工具在每轮调用之间会把 cwd 重置回用户工作区，且调用方极易在后续命令里漏掉 `cd` 前缀。后果是 grep/sed/pytest 以相对路径静默落到用户工作区或错误镜像，制造"旧测试 + 新源码"的混合证据（PR #1918/#1914 审查中实际发生：一轮 pytest 报 10 处失败全部为目录污染假象）。对策：镜像内所有读取与测试一律用绝对路径；每个命令链开头断言 `pwd`；对镜像内关键文件先 `git hash-object` 与 `files` API 的 blob SHA 对账再使用；发现混合证据后必须整批重跑，不得只重跑失败项。
-- `gh api <list> --paginate --slurp` 的输出把每一页再包一层外层数组（`[[{...}]]`），展平时需检测 `len(obj)==1 and isinstance(obj[0], list)` 后解包一层，否则会把元素当列表处理。
+- `gh api <list> --paginate --slurp` 的输出是**页数组**（`[[{...}],[{...}]]`），展平必须遍历每一页：`[item for page in pages for item in page]`（等价于 `jq 'add'`）。只按 `len(obj)==1` 解包一层在多页时会把页本身当元素，文件计数变成页数而不是文件数。
 
 <a id="exp-027"></a>
 
@@ -380,7 +380,7 @@
 
 ## 枚举 merge commit 的"人工冲突解决改动"：把自动合并树复算出来逐文件比对
 
-head 是 merge commit 时，`R` 提到的「diff 里的删除往往是合并丢代码」需要一种可枚举的做法，而不是靠读 diff 猜。
+head 是 merge commit 时，`exp-078` 提到的「diff 里的删除往往是合并丢代码」需要一种可枚举的做法，而不是靠读 diff 猜。
 做法（无需 checkout，全部在裸克隆里完成）：
 
 1. 取两个父：`git rev-list --parents -n 1 <head>`；不是两个父就跳过。
@@ -495,7 +495,7 @@ GitHub 的 `mergeable` 只把 PR 与其 **base** 比较，看不到另一个并�
 - 真正要报的是「解析结果是否吞掉某一侧」；解析成并集属正常，不要因为 diff 里有大片 `−` 就报 P1。
 
 关键词：`validated_at: 2026-10-30`、`validated_ref: #2004 5da4f757（auto 1818f664 / actual 00088044）`、
-`applies_to: head 为 merge commit、需要按 R-PC55 复算自动合并树的 PR`、
+`applies_to: head 为 merge commit、需要按 `exp-084` 复算自动合并树的 PR`、
 `recheck_when: git 版本的 merge-tree 实现变化（`--write-tree` 的冲突输出格式）`。
 
 <a id="exp-092"></a>
@@ -566,8 +566,12 @@ GitHub 的 `mergeable` 只把 PR 与其 **base** 比较，看不到另一个并�
 
 处理：
 
-- 写操作不要"失败即放弃"，也不要"失败即重复提交"——失败后先 `GET` 同名资源确认是否已落库
-  （例如 `pulls/N/comments?per_page=100` 数量），确认未落库再重试；重试上限 4 次、间隔 5–6 s 足够。
+- 写操作不要"失败即放弃"，也不要"失败即重复提交"——失败后先按 `R12` 的传输中断处理拉全量评论
+  （`--paginate --slurp` 并展平每一页），按 `path`、`line` + `side`、`body` 匹配确认是否已落库，确认未落库再重试。
+  **不要用 `pulls/N/comments?per_page=100` 的首页计数判断是否落库**：评论数超过一页时，落在第二页的新评论不改变首页计数，
+  会把已落库的评论重复发布一次。
+- 本例连续 3 次 `EOF`、第 4 次成功，是历史实测事实；按 `R12` 的现行规则，同一 Head 最多重试一次，
+  仍失败就把本条记为发布缺口并按环境阻塞写入 `§10`，不做多轮间隔重放。
 - 一旦重试成功，用返回的 `id` / `html_url` 记录，不要再用列表接口的"最后一条"推断（并发会话会插队）。
 - `gh` 的报错文本与 HTTP 状态不同：`EOF` / `unexpected EOF` 属传输层，不代表 422 行号失败，按 `R12`
   的行号失败处理流程会走错分支。
@@ -855,7 +859,7 @@ import 抄；生成器里 `del`/`next(iter(...))` 打到不存在的键会把 `S
 旧实现抛异常的分支要 `try/except` 记成"异常类型"而不是让探针崩掉。
 
 关键词：`validated_at: 2026-11-10`、`validated_ref: oceanbase/powercontext #2518 head 716ff071`、
-`toolchain: WSL + _shared/venv-wsl（3.13.11），PYTHONPATH=<mirror>/src`、
+`toolchain: WSL + 共享 venv（3.13.11），PYTHONPATH=<mirror>/src`、
 `applies_to: 校验器/兼容性判定/去重逻辑的重写与"纯性能优化"PR`、`recheck_when: 探针依赖的私有 helper 被改名或签名变更`。
 
 <a id="exp-123"></a>
@@ -901,7 +905,7 @@ import 抄；生成器里 `del`/`next(iter(...))` 打到不存在的键会把 `S
   （license 头、banner、生成器版本号）写进产物，任何"用宿主默认换行改写脚本"的补丁都会让产物变形，
   `--check` 报 drift 且 diff 只落在产物头部。判据：drift 的区域若正好是脚本自引用的那段文本，
   先比对补丁后脚本的 `\r\n` 计数（Windows 上 `Path.write_text()` 默认 CRLF），再谈被测产物。
-- 仓库专属执行细节（命令、版本、覆盖范围）见 `review-oceanbase-powercontext.md` 的 `R-PC114`。
+- 仓库专属执行细节（命令、版本、覆盖范围）见 [PowerContext 规则索引](../projects/oceanbase-powercontext.md) 的 `R-PC114`。
 
 <a id="exp-127"></a>
 
@@ -1122,9 +1126,7 @@ bundle（第 4 步）是两条独立失配面，且分别对应不同的 CI job�
    `5cadda41…`，与声明值不符；换成 head 的文件集后精确命中 `e5f3f2db…`。
 2. 拉 `git/trees/<head>?recursive=1`，按 `MANAGED_INPUTS` 前缀 + 扩展名过滤出目标集。
 3. 对每个路径取本地已有 base 提交的 blob sha（`git rev-parse <base>:<path>`）与目标 sha 比对：**相等即字节相同**，
-   直接用 `git cat-file blob` 的字节算 sha256（`
-`→`
-` 归一化照做）；只有不等/缺失的路径走
+   直接用 `git cat-file blob` 的字节算 sha256（`\r\n`→`\n` 归一化照做）；只有不等/缺失的路径走
    `gh api git/blobs/<sha>`。本轮 244 个文件里 225 个可复用、仅 19 次 API 调用。
 4. 结论要写出「复用 N / 下载 M」与命中值，否则无法判断是校验通过还是没有覆盖。
 
@@ -1239,7 +1241,8 @@ blob 是 LF，于是同一份源码在报告里记录的摘要与 `git hash-obje
 - 修复序固定为「先脱敏完整的原文，再变形」：脱敏只会缩短文本，缩短后再套长度/字节上界必然仍满足；
   若坚持让日志与发送内容逐字一致，就必须把被切掉的前缀补回来再判定，代价更高，通常不该选。
 - 验证方式：直接导入镜像里的两个纯函数（`bounded_recall_query` + `redact_secrets`）对拍 base 与 head 两种顺序，
-  不需要跑宿主运行时。
+  不需要跑宿主运行时。**前提是 `R04`**：导入 PR 模块会执行模块级代码，因此只能在已核实的隔离环境里做；
+  隔离不成立时改用源码判读加 exact head 的 CI 证据，不要为了「便宜」把未隔离的 PR 代码拉进宿主解释器。
 
 `validated_at: 2026-11-17`、`validated_ref: oceanbase/powercontext #2647 head 3dabdb17（base 195be9b7）`、
 `applies_to: 任何把用户输入写入日志/追踪/审计并同时施加长度上界的路径`、

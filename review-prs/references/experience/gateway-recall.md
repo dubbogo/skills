@@ -14,15 +14,6 @@
 - 关键词：`validated_at: 无（外部来源，未在本仓复现）`、`validated_ref: anthropic.com/research/april-23-postmortem（2026-04-23）`、`applies_to: 使用 LLM 审查工具、复跑历史 PR、判断“工具零 findings”语义时`、`recheck_when: 工具默认上下文策略或模型版本变化时`。
 - 边界：单一案例，不构成“新模型必然更强”的通用结论；不得据此把模型版本当作证据等级。
 
-<a id="exp-038"></a>
-
-## gh CLI 凭据失效时用 git credential 取回同一账号 token（不改动任何凭据状态）
-
-- `validated_at: 2026-10-18`、`validated_ref: 本轮通知扫描（notif 抓取失败重试）`、`toolchain: gh 2.x / Git for Windows credential manager`、`applies_to: 本机 gh 全部只读与评论调用`、`recheck_when: gh 重新执行 `gh auth login`、或 hosts.yml 改回内联 oauth_token`。
-- 现象：`gh api` 一律返回 `Get "https://api.github.com/...": EOF`，`gh auth status` 报 `The token in keyring is invalid`，但同一时刻 `curl` 与 Python `urllib` 直连 api.github.com 均正常 ⇒ 不是网络或代理问题，而是 gh 取不到可用 token。注意 EOF 是误导性症状，不要据此判断网络受限或去关沙箱。
-- 处理：`git credential fill`（input: `protocol=https` / `host=github.com`）可拿到同一账号 token（`credential.https://github.com.helper` 链含 `gh auth git-credential` 与 `manager`）。把它注入 `GH_TOKEN` 后所有 `gh api` / `gh pr view` 恢复正常，剩余额度 5000 证明是认证态而非匿名态。写法：落一个 `ghw.sh` 包装脚本，内部 `export GH_TOKEN="$(printf 'protocol=https\nhost=github.com\n\n' | git credential fill | sed -n 's/^password=//p')"` 再 `exec gh "$@"`；每轮 Bash 工具会重置 shell，逐条命令都要经过该包装。禁止回显 token（R14），只打印长度。
-- 附带判据：`reviews` / `comments` 端点里 copilot 的评审可能是 **配额失败** 的空评审（正文 "reached their quota limit"，无行内线程）。不要把它当作"已审且无问题"的证据。
-
 <a id="exp-068"></a>
 
 ## 镜像内 `PYTHONPATH` 注入不会自动进入测试自己 spawn 的子进程

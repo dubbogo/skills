@@ -14,7 +14,7 @@
 | C++ | 项目构建/测试命令；有 `compile_commands.json` 时运行 `clang-tidy` |
 | Java | Maven/Gradle 项目现有 Checkstyle、SpotBugs、测试任务 |
 | Python | 项目已有 Ruff/Flake8、Mypy/Pyright/ty、Pytest 配置 |
-| **依赖审计** | Go `govulncheck ./...`；Rust `cargo audit` / `cargo deny check`；Node `pnpm audit --prod`；Python `pip-audit`；跨生态 `osv-scanner -r .`；告警 `gh api repos/<OWNER>/<REPO>/dependabot/alerts?state=open` |
+| **依赖审计** | Go `govulncheck ./...`；Rust `cargo audit` / `cargo deny check`；Node `pnpm audit --prod`；Python `pip-audit`；跨生态 `osv-scanner -r .`；告警 `gh api "repos/<OWNER>/<REPO>/dependabot/alerts?state=open&per_page=100" --paginate --slurp`（URL 必须加引号，否则 zsh 报 `no matches found`；不加 `per_page` 与分页时最多只返回 30 条） |
 | **链接检查** | 仓库已有检查器、`lychee` 或 `markdown-link-check`；离线检查用于本地路径与受支持的锚点，远端 URL 另行核对 |
 | **许可证** | 核对 SPDX 元数据或实际许可文本；`cargo deny check licenses` / `license-checker` / `pip-licenses` 提供调查线索 |
 

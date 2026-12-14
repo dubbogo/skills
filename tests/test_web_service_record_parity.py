@@ -73,6 +73,49 @@ def load_config_module():
     return module
 
 
+class ResolveHeadersTest(unittest.TestCase):
+    def setUp(self):
+        previous_path = list(sys.path)
+        sys.path.insert(0, str(SCRIPTS))
+        with mock.patch.dict(os.environ, {"FSC_RS_ROOT": str(SCRIPTS)}, clear=False):
+            try:
+                spec = importlib.util.spec_from_file_location("record_parity_under_test", SCRIPT)
+                module = importlib.util.module_from_spec(spec)
+                previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+                try:
+                    spec.loader.exec_module(module)
+                finally:
+                    sys.dont_write_bytecode = previous
+            finally:
+                sys.path[:] = previous_path
+        self.resolve_headers = module.resolve_headers
+
+    def resolve(self, raw, **env):
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch("sys.stderr") as stderr:
+            out = self.resolve_headers(raw)
+        return out, stderr.write.call_args_list
+
+    def test_unset_variable_omits_the_header_and_warns_accurately(self):
+        out, writes = self.resolve({"Authorization": "${FSC_UNSET}"})
+        self.assertNotIn("Authorization", out)
+        text = "".join(str(call) for call in writes)
+        self.assertIn("省略（不发送）", text)
+        self.assertNotIn("空值发出", text)
+
+    def test_empty_variable_also_omits_the_header_and_warns(self):
+        out, writes = self.resolve({"Authorization": "${FSC_EMPTY}"}, FSC_EMPTY="")
+        self.assertNotIn("Authorization", out)
+        text = "".join(str(call) for call in writes)
+        self.assertIn("FSC_EMPTY", text)
+        self.assertIn("省略（不发送）", text)
+
+    def test_prefixed_variable_keeps_the_header_with_an_empty_credential(self):
+        out, writes = self.resolve({"Authorization": "Bearer ${FSC_UNSET}"})
+        self.assertEqual("Bearer ", out["Authorization"])
+        text = "".join(str(call) for call in writes)
+        self.assertIn("空凭据发出", text)
+
+
 class RecordParityWithoutPythonSideTest(unittest.TestCase):
     def run_script(self, root, *args, extra_env=None):
         env = {
@@ -199,6 +242,21 @@ class RecordParityWithoutPythonSideTest(unittest.TestCase):
                 mock.patch.dict(os.environ, {"FSC_RS_ROOT": "/rs", "FSC_RECORDED_DIR": value}),
             ):
                 self.assertEqual(config.recorded_dir(), want)
+
+    def test_record_without_any_run_gives_the_guidance(self):
+        # 还没跑过实时双跑时 output/parity 目录可能根本不存在：
+        # 按「没有可用 run」处理，给指引，而不是抛 FileNotFoundError。
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "rs"
+            cases = root / "crates" / "app" / "tests" / "parity" / "cases"
+            cases.mkdir(parents=True)
+            (cases / "c1.json").write_text(
+                json.dumps({"name": "c1", "path": "/x", "expected_status": 200}), "utf-8"
+            )
+            record = self.run_script(root, "record")
+            self.assertEqual(record.returncode, 1, record.stdout + record.stderr)
+            self.assertIn("未找到覆盖当前全部 case 的历史双跑产物", record.stderr)
+            self.assertNotIn("FileNotFoundError", record.stderr)
 
 
 class AsyncpgEngineUriTest(unittest.TestCase):
