@@ -141,7 +141,7 @@
 
 验证：
 
-- `python -m unittest discover -s tests -v`：运行 314 项，301 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；其中证据账本测试 40 项全部通过（本机将 `TEMP`/`TMP` 指向工作区临时目录，规避 Windows 临时目录清理锁）。
+- `python -m unittest discover -s tests -v`：运行 314 项，301 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；其中证据账本测试 40 项全部通过（本机将 `TEMP`/`TMP` 指向工作区临时目录，规避 Windows 临时目录清理锁）。证据账本检查器的回归测试在仓库根 `tests/test_check_verification_ledger.py`，随仓库 CI 运行，不进入技能归档；技能包内的[账本字段表](../x2rust/references/common/evidence.md)与检查器常量由同一测试对齐。
 - `python -m scripts.evals`：9/9 用例通过，0 problems。
 - `python x2rust/scripts/check_verification_ledger.py x2rust/assets/verification-ledger.example.json`：PASS。
 - `python -m pip check`：无依赖冲突。
