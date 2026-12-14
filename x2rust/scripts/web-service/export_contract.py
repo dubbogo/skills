@@ -15,13 +15,13 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import re
 from pathlib import Path
 
 from _config import crate_root, py_ref, rs_root
 
 ROOT = rs_root()
-PY_APP = py_ref() / "app"
 RUST_DOMAIN = crate_root() / "src/domain"
 OUT = ROOT / "output/contract.json"
 
@@ -30,6 +30,15 @@ ENUM_HINTS = ("Enum", "StrEnum", "IntEnum")
 ERROR_HINTS = ("BusinessError", "ResourceNotFoundError", "HTTPException",
                "ValidationError", "PermissionDeniedError")
 _UNSUPPORTED = object()
+
+
+def py_app() -> Path:
+    """Python 业务代码目录：默认 `<FSC_PY_REF>/app`，可用 FSC_PY_APP 覆盖。"""
+    override = os.environ.get("FSC_PY_APP", "").strip()
+    return Path(override) if override else py_ref() / "app"
+
+
+PY_APP = py_app()
 
 
 def base_names(node: ast.ClassDef) -> list[str]:
@@ -226,7 +235,17 @@ def ordered_fields(entry: dict | None, by_key: dict) -> list[dict]:
 def build() -> dict:
     entries: list[dict] = []
     errors: list[str] = []
+    if not PY_APP.is_dir():
+        raise SystemExit(
+            f"ERROR: Python 代码目录不存在: {PY_APP}"
+            "（默认 <FSC_PY_REF>/app，可用 FSC_PY_APP 指向真实代码目录）"
+        )
     files = sorted(p for p in PY_APP.rglob("*.py") if "__pycache__" not in str(p))
+    if not files:
+        raise SystemExit(
+            f"ERROR: {PY_APP} 下没有 .py 文件，导出 0 个模型不是有效契约清单"
+            "（可用 FSC_PY_APP 指向真实代码目录）"
+        )
     for p in files:
         parse_file(p, entries, errors)
 
@@ -261,13 +280,193 @@ def load() -> dict:
     return json.loads(OUT.read_text(encoding="utf-8"))
 
 
-def rust_structs() -> dict[str, list[str]]:
-    out = {}
+RE_STRUCT = re.compile(r"pub\s+struct\s+(\w+)\s*\{([^}]*)\}", re.S)
+RE_FIELD = re.compile(r"(?:(pub)(?:\s*\([^)]*\))?\s+)?(?:r#)?(\w+)\s*:")
+
+
+def _strip_rust_comments(text: str) -> str:
+    """Remove Rust line and block comments without touching string contents."""
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j == -1 else j
+            continue
+        if text.startswith("/*", i):
+            depth, i = 1, i + 2
+            while i < n and depth:
+                if text.startswith("/*", i):
+                    depth += 1
+                    i += 2
+                elif text.startswith("*/", i):
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            continue
+        ch = text[i]
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == '"':
+                    j += 1
+                    break
+                j += 1
+            out.append(text[i:j])
+            i = j
+            continue
+        if ch == "r" and i + 1 < n and (text[i + 1] == '"' or text[i + 1] == "#"):
+            j = i + 1
+            hashes = 0
+            while j < n and text[j] == "#":
+                hashes += 1
+                j += 1
+            if j < n and text[j] == '"':
+                end = text.find('"' + "#" * hashes, j + 1)
+                end = n if end == -1 else end + hashes + 1
+                out.append(text[i:end])
+                i = end
+                continue
+        if ch == "'":
+            if i + 2 < n and text[i + 2] == "'":
+                out.append(text[i:i + 3])
+                i += 3
+                continue
+            if i + 1 < n and text[i + 1] == "\\":
+                j = i + 2
+                while j < n:
+                    if text[j] == "\\":
+                        j += 2
+                        continue
+                    if text[j] == "'":
+                        j += 1
+                        break
+                    j += 1
+                out.append(text[i:j])
+                i = j
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _matching_paren(text: str, start: int) -> int:
+    """Return the ``)`` that closes ``text[start] == '('``, skipping strings."""
+    depth, i, n = 0, start, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            i += 1
+            while i < n:
+                if text[i] == "\\":
+                    i += 2
+                    continue
+                if text[i] == '"':
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _attribute_spans(body: str) -> list[tuple[int, int, str]]:
+    """Return ``(start, end, inner)`` for every Rust ``#[...]`` attribute."""
+    spans = []
+    i, n = 0, len(body)
+    while True:
+        start = body.find("#[", i)
+        if start == -1:
+            break
+        depth, j = 0, start + 1
+        while j < n:
+            ch = body[j]
+            if ch == '"':
+                j += 1
+                while j < n:
+                    if body[j] == "\\":
+                        j += 2
+                        continue
+                    if body[j] == '"':
+                        j += 1
+                        break
+                    j += 1
+                continue
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        if j >= n:
+            break
+        spans.append((start, j + 1, body[start + 2:j]))
+        i = j + 1
+    return spans
+
+
+def _serde_renames(body: str) -> list[tuple[int, int, str]]:
+    """Return ``(start, end, name)`` for each balanced serde rename attribute."""
+    attrs = []
+    for start, end, inner in _attribute_spans(body):
+        if not inner.lstrip().startswith("serde"):
+            continue
+        rename = re.search(r'\brename\s*=\s*"([^"]+)"', inner)
+        if rename:
+            attrs.append((start, end, rename.group(1)))
+    return attrs
+
+
+def struct_fields(body: str) -> list[str]:
+    """struct 字段名（按声明序）。
+
+    - `r#type` / `r#match`：Rust 关键字做字段名只能写成裸标识符，去掉 `r#` 才是
+      Python 侧的字段名；
+    - `#[serde(rename = "...")]`：以序列化名为准，这是对外契约里的键名。
+    """
+    body = _strip_rust_comments(body)
+    masked = list(body)
+    for start, end, _ in _attribute_spans(body):
+        masked[start:end] = " " * (end - start)
+    fields = list(RE_FIELD.finditer("".join(masked)))
+    attrs = _serde_renames(body)
+    renames: dict[int, str] = {}
+    for _, end, name in attrs:
+        for index, field in enumerate(fields):
+            if field.start() >= end:
+                renames[index] = name
+                break
+    result = []
+    for index, field in enumerate(fields):
+        if not field.group(1):
+            continue
+        result.append(renames.get(index) or field.group(2))
+    return result
+
+
+def rust_structs() -> dict[str, list[tuple[str, list[str]]]]:
+    """Rust struct 索引：struct 名 → [(相对路径, 字段序)]。
+
+    同名 struct 出现在多个文件时各自保留：跨文件拼接字段会造出两边都不存在的
+    字段序，比对时按歧义跳过并报出来。
+    """
+    out: dict[str, list[tuple[str, list[str]]]] = {}
     for p in sorted(RUST_DOMAIN.rglob("*.rs")):
-        text = p.read_text(encoding="utf-8")
-        for m in re.finditer(r"pub\s+struct\s+(\w+)\s*\{([^}]*)\}", text, re.S):
-            fields = re.findall(r"pub\s+(\w+)\s*:", m.group(2))
-            out.setdefault(m.group(1), []).extend(fields)
+        text = _strip_rust_comments(p.read_text(encoding="utf-8"))
+        rel = p.relative_to(RUST_DOMAIN).as_posix()
+        for m in RE_STRUCT.finditer(text):
+            out.setdefault(m.group(1), []).append((rel, struct_fields(m.group(2))))
     return out
 
 
@@ -289,7 +488,7 @@ def cmd_export() -> int:
     write_text(OUT, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
     s = data["stats"]
     print(f"OK 契约清单：{s['models']} 模型 / {s['enums']} 枚举 / {s['error_texts']} 异常文案"
-          f"（扫描 {data['source_files']} 个 .py） -> {OUT}")
+          f"（扫描 {data['source_files']} 个 .py，来源 {PY_APP}） -> {OUT}")
     return 0
 
 
@@ -330,14 +529,19 @@ def cmd_model(name: str) -> int:
 def cmd_diff() -> int:
     d = load()
     rs = rust_structs()
-    matched, ordered_diff, missing = 0, [], []
+    matched, ordered_diff, missing, ambiguous = 0, [], [], []
     for key, fields in d["models"].items():
         cls = key.split("::")[-1]
-        if cls not in rs:
+        candidates = rs.get(cls)
+        if not candidates:
+            continue
+        if len(candidates) > 1:
+            # 同名 struct 分布在多个文件时无法判定该比对哪一份，按歧义报出。
+            ambiguous.append((cls, [rel for rel, _ in candidates]))
             continue
         matched += 1
         py_seq = [f["name"] for f in fields]
-        rs_seq = rs[cls]
+        rs_seq = candidates[0][1]
         if py_seq != rs_seq:
             ordered_diff.append((cls, py_seq, rs_seq))
         only_py = [f for f in py_seq if f not in rs_seq]
@@ -351,6 +555,10 @@ def cmd_diff() -> int:
     print(f"- Rust 侧缺少 Python 字段：{len(missing)}")
     for cls, fields in missing[:8]:
         print(f"  - {cls}: {fields}")
+    if ambiguous:
+        print(f"- 同名 Rust struct 不唯一（按歧义跳过）：{len(ambiguous)}")
+        for cls, rels in ambiguous[:8]:
+            print(f"  - {cls}: {rels}")
     return 0  # 信息性报告，不阻断（两侧命名/字段裁剪本就允许不同）
 
 

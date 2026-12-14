@@ -77,11 +77,11 @@ docker run --rm \
 | 工具 | 检查 |
 |---|---|
 | `preflight.py --strict` | 路由接线（两种注册写法）、CTE 含 WITH 但缺主体 SELECT、case 重名 / 路径格式 / `ignore_fields` 前缀 / 与基线集合一致 |
-| `schema_lint.py check` | 列类型快照 vs repo 层 `try_get::<T>` / `let x: T = row.try_get(...)` / `query_scalar`；`Option<T>` 剥包装、去掉模块路径（`chrono::`、`sqlx::types::` 等）后核对，chrono 与 time 两套类型都认，`Json<T>` 对应 json / jsonb；仅当 `query_scalar` 的 SQL 最外层 SELECT 表达式就是 `COUNT(*)` 时才要求 `i64` |
-| `export_contract.py diff` | Python Pydantic 模型字段声明序 vs Rust 同名 struct；只作信息性报告，两侧命名与裁剪本就允许不同 |
+| `schema_lint.py check` | 列类型快照 vs repo 层 `try_get::<T>` / `let x: T = row.try_get(...)` / `query_scalar`；`Option<T>` 剥包装、去掉模块路径（`chrono::`、`sqlx::types::` 等）后核对，chrono 与 time 两套类型都认，`Json<T>` 对应 json / jsonb；仅当 `query_scalar` 的 SQL 最外层 SELECT 表达式就是 `COUNT(*)` 时才要求 `i64`（CTE 体内的 `COUNT(*)` 不算，主体是 `SELECT` 才看最外层那条）；列名大小写敏感，`"orderNum"` 这类 camelCase 列同样参与核对 |
+| `export_contract.py diff` | Python Pydantic 模型字段声明序 vs Rust 同名 struct（`r#ident` 按去掉 `r#` 的名字、`#[serde(rename = "...")]` 按序列化名比对；同名 struct 分布在多个文件时按歧义跳过并报出）；只作信息性报告，两侧命名与裁剪本就允许不同 |
 | `lint_structure.sh` | R6（`mod.rs` 无逻辑）/ R7（单文件行数）/ R9（文件头三行）判定 + R1/R2/R3/R4/R5 计数 |
 
-`schema_lint` 里「无法判定」是正常的（SQL 别名、表达式列、子查询里的 `COUNT(*)`、非字面量 SQL 参数），只在**确定不匹配**时返回非零。
+`schema_lint` 里「无法判定」是正常的（SQL 别名、表达式列、子查询里的 `COUNT(*)`、非字面量 SQL 参数、快照里没有的列），只在**确定不匹配**时返回非零；快照 0 列说明 `FSC_DB_SCHEMA` 与目标库不一致，此时直接报错而不是「全部无法判定」后放过。
 
 **响应字段覆盖门禁**：`export_contract.py diff` 是信息性报告，golden 是子集比对——两者都可能放过「上游加字段、Rust 漏字段」。迁移收尾必须逐字段核对 Pydantic schema 与 Rust `Serialize` DTO 的字段名集合；只覆盖错误分支（404/400）的接口视为基线不完整，需造夹具补 200 并逐字段断言。
 
