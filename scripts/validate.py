@@ -487,30 +487,36 @@ LEGACY_REVIEW_FILE_NAMES = (
     "review-[repo].md",
     "review-protocol-[repo].md",
 )
+# 具体旧名（`review-oceanbase-powercontext.md` 一类）不是字面量模板，要单独匹配。
+# 只认 `review-` 后至少两段的名字：`review-prs` 是包名，`review-contracts.md`
+# 是 `references/experience/` 下的新主题文件，都不能命中。
+LEGACY_REVIEW_FILE_PATTERN = re.compile(r"(?<![\w-])review-(?!prs\b)[a-z0-9]+(?:-[a-z0-9]+)+\.md\b")
 # §12 keeps the legacy names to describe the migration; nowhere else may name them.
 LEGACY_REVIEW_EXEMPT = "references/protocol/12-projects.md"
 
 
-def legacy_review_file_names(package):
-    """Legacy flat file names still named by the review-prs package.
+def legacy_review_file_names(package, scanned):
+    """Legacy flat file names still named by any skill package.
 
     The package stores experience in `references/experience/<topic>.md` and the
     repository rules in `references/projects/<owner>-<repo>.md`. An agent that
     follows a protocol still naming the old flat files looks for files that do
-    not exist and reports the repository rules as missing.
+    not exist and reports the repository rules as missing. Other packages such as
+    `task-issue` reference the same protocol, so they are scanned too.
     """
     errors = []
     for path in sorted(package.rglob("*.md")):
         relative = path.relative_to(package).as_posix()
-        if relative == LEGACY_REVIEW_EXEMPT:
+        if package.name == "review-prs" and relative == LEGACY_REVIEW_EXEMPT:
             continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, ValueError):
+        text, _, error = scanned.get(path, (None, (), None))
+        if text is None or error is not None:
             continue  # The document loop reports the decoding error once.
         for name in LEGACY_REVIEW_FILE_NAMES:
             if name in text:
                 errors.append(f"{package.name}/{relative}: legacy file name {name!r}")
+        for match in LEGACY_REVIEW_FILE_PATTERN.finditer(text):
+            errors.append(f"{package.name}/{relative}: legacy file name {match.group(0)!r}")
     return errors
 
 
@@ -725,8 +731,7 @@ def validate(root):
             )
     for entry in entries:
         package = entry.parent
-        if package.name == "review-prs":
-            errors.extend(legacy_review_file_names(package))
+        errors.extend(legacy_review_file_names(package, scanned))
     for entry in entries:
         reached = reachable_files(entry, scanned)
         if reached is None:

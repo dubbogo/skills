@@ -187,12 +187,12 @@
 - `protocol/12-projects.md`：三文件布局块改为包内布局；迁移规则的目标改为 `references/projects/<owner>-<repo>.md` 并要求在索引登记一行，明确不并列另建 `review-<owner>-<repo>.md`。
 - `protocol/13-environment.md` 与 `protocol/index.md`：改指经验文件与仓库规则文件；§13.2 的「无 check 模式格式化器」章节改成指向 `experience/ci-build.md#exp-018` 的链接。
 - 语料里的旧名改为可解析链接：`experience/review-contracts.md` 指向 `projects/oceanbase-powercontext.md`；PowerContext 的 `hosts-lifecycle.md`、`review-contracts.md`、`storage-identity.md`、`ci-build.md` 指向对应的 `exp-043`/`exp-049`/`exp-066`/`exp-075`/`exp-052`/`exp-067`/`exp-078`/`exp-116` 锚点。
-- `scripts/validate.py` 新增检查：`review-prs` 包内除 §12 迁移规则外不得再出现 `review-experience.md` / `review-[owner]-[repo].md` / `review-[repo].md` / `review-protocol-[repo].md`。
+- `scripts/validate.py` 新增检查：所有技能包内除 §12 迁移规则外不得再出现 `review-experience.md` / `review-[owner]-[repo].md` / `review-[repo].md` / `review-protocol-[repo].md`，以及具体旧名（如 `review-oceanbase-powercontext.md`）；`task-issue` 对经验文件的四处引用同步改为 `review-prs/references/experience/<topic>.md` 与索引 `review-prs/references/experience/index.md`。
 
 验证：
 
-- `python scripts/validate.py`：`PASS: 6 skill packages`；新增的旧名检查对人为写入 `review-experience.md` 的 `00-scope.md` 报 `ERROR: review-prs/references/protocol/00-scope.md: legacy file name 'review-experience.md'`，恢复后重新 PASS。改用的链接全部命中真实文件与真实锚点（校验器会报缺失链接与缺失锚点，本次未出现）。
-- `python -m unittest discover -s tests`（本机 Windows）：运行 321 项，全部通过、13 项跳过。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；在 `task-issue/references/` 放入含旧名的临时文档后报 `ERROR: task-issue/references/zzz-temp-check.md: legacy file name 'review-experience.md'` 与 `... 'review-oceanbase-powercontext.md'`（确认检查已覆盖所有包与具体旧名），删除后重新 PASS。改用的链接全部命中真实文件与真实锚点（校验器会报缺失链接与缺失锚点，本次未出现）。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 317 项，全部通过、13 项跳过。
 - `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：通过；`python -m scripts.evals`：9/9 通过；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
 
 边界：本轮只改协议与语料里的文件指向，没有改动任何规则的判据、优先级或条目正文；§12 的迁移规则仍保留旧文件名（那是它要迁移的来源）。语料里指向经验条目的旧引用按标题映射到锚点，映射依据是条目标题与被引用处的上下文，未逐条重放原始实测。
