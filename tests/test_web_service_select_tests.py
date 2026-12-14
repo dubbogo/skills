@@ -31,19 +31,41 @@ class SelectTestsTest(unittest.TestCase):
         for rel in FILES:
             path = self.root / rel
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("v1\n", encoding="utf-8")
+            path.write_text("v1\n", encoding="utf-8", newline="\n")
         self.git("init", "-q")
+        # The fixture writes LF and commits it; a machine-wide `core.autocrlf = true`
+        # would rewrite the committed bytes, so the fixture states the rule itself.
+        self.git("config", "core.autocrlf", "false")
         self.git("add", "-A")
-        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init")
+        self.git(
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "init",
+        )
         self.test_map = Path(self.tmp.name) / "map.json"
         self.test_map.write_text(json.dumps({"user": ["user_test"]}), encoding="utf-8")
 
     def git(self, *args):
-        subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+        # Ignore the developer's global and system git config: a global
+        # `commit.gpgsign = true` would fail every commit in this fixture when the
+        # signing key is unavailable to the subprocess.
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        subprocess.run(
+            ["git", "-C", str(self.root), *args],
+            check=True,
+            capture_output=True,
+            env=env,
+        )
 
     def change(self, *rels):
         for rel in rels:
-            with open(self.root / rel, "a", encoding="utf-8") as f:
+            with open(self.root / rel, "a", encoding="utf-8", newline="\n") as f:
                 f.write("v2\n")
 
     def select(self):

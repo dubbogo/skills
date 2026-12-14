@@ -40,6 +40,7 @@ class ExportContractFieldOrderTest(unittest.TestCase):
                 "PYTHONDONTWRITEBYTECODE": "1",
             }
             env.pop("FSC_CRATE", None)
+            env.pop("FSC_PY_APP", None)
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "export"],
                 capture_output=True,
@@ -224,6 +225,7 @@ class ExportContractRustDiffTest(unittest.TestCase):
                 "PYTHONDONTWRITEBYTECODE": "1",
             }
             env.pop("FSC_CRATE", None)
+            env.pop("FSC_PY_APP", None)
             for args in (["export"], ["diff"]):
                 result = subprocess.run(
                     [sys.executable, str(SCRIPT), *args],
@@ -267,6 +269,55 @@ class ExportContractRustDiffTest(unittest.TestCase):
         )
         self.assertIn("字段序完全一致：1", out)
         self.assertNotIn("字段序不同：1", out)
+
+    def test_serde_rename_after_a_default_function_is_used(self):
+        out = self.diff(
+            {
+                "a.rs": """
+                pub struct Item {
+                    pub id: i32,
+                    #[serde(default = "default_type()", rename = "type")]
+                    pub kind: String,
+                    pub code: String,
+                }
+                """
+            }
+        )
+        self.assertIn("字段序完全一致：1", out)
+        self.assertNotIn("字段序不同：1", out)
+
+    def test_commented_serde_rename_is_ignored(self):
+        out = self.diff(
+            {
+                "a.rs": """
+                pub struct Item {
+                    pub id: i32,
+                    // #[serde(rename = "type")]
+                    pub kind: String,
+                    pub code: String,
+                }
+                """
+            }
+        )
+        self.assertNotIn("字段序完全一致：1", out)
+        self.assertIn("Rust 侧缺少 Python 字段", out)
+
+    def test_private_field_rename_does_not_leak(self):
+        out = self.diff(
+            {
+                "a.rs": """
+                pub struct Item {
+                    pub id: i32,
+                    #[serde(rename = "internal")]
+                    secret: u32,
+                    pub r#type: String,
+                    pub code: String,
+                }
+                """
+            }
+        )
+        self.assertIn("字段序完全一致：1", out)
+        self.assertNotIn("internal", out)
 
     def test_same_name_in_two_files_is_reported_as_ambiguous(self):
         out = self.diff(

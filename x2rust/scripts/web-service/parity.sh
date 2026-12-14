@@ -104,7 +104,7 @@ except (OSError, json.JSONDecodeError) as exc:
 if not isinstance(d, dict):
     sys.exit(f"ERROR: case 文件必须是 JSON 对象: {sys.argv[1]}")
 name = d.get("name") or os.path.splitext(os.path.basename(sys.argv[1]))[0]
-if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or ".." in name:
+if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", name) or ".." in name:
     sys.exit(f"ERROR: case 名称非法: {name!r}（{sys.argv[1]}）；"
              "只允许字母、数字、点、下划线与连字符，且不能包含 ..")
 sys.stdout.write("\x1f".join([name, d.get("query") or "", "" if d.get("expected_status") is None else str(d["expected_status"]), d.get("path") or "/", d.get("method") or "GET", json.dumps(d.get("body") if d.get("body") is not None else ""), "1" if d.get("multipart") else ""]) + "\n")
@@ -149,31 +149,33 @@ sys.stdout.write("\x1f".join([name, d.get("query") or "", "" if d.get("expected_
 import json, os, re, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     d = json.load(f)
-missing = []
+unresolved = []
 def expand(v):
     v = str(v)
     def repl(m):
         name = m.group(1)
-        if name not in os.environ:
-            missing.append(name)
-            return ""
-        return os.environ[name]
+        value = os.environ.get(name)
+        if not value:
+            unresolved.append(name)
+        return value or ""
     v = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", repl, v)
     if v.startswith("env:"):
         name = v[4:]
-        if name not in os.environ:
-            missing.append(name)
+        value = os.environ.get(name)
+        if not value:
+            unresolved.append(name)
             return ""
-        return os.environ[name]
+        return value
     return v
 for k, v in (d.get("headers") or {}).items():
     value = expand(v)
     if value:
         sys.stdout.write(f"{k}\x1f{value}\n")
 case_name = d.get("name") or os.path.basename(sys.argv[1])
-for var in dict.fromkeys(missing):
-    print(f"WARN: case {case_name} 引用了未设置的环境变量 {var}；该值按空串展开，"
-          "鉴权 / 租户类请求头会变成空值发出。", file=sys.stderr)
+for var in dict.fromkeys(unresolved):
+    print(f"WARN: case {case_name} 引用的环境变量 {var} 未设置或为空串；该值按空串展开，"
+          "若整个头为空则该头被省略（不发送），否则以空凭据发出；"
+          "鉴权 / 租户类头会退化成默认路径，两侧都可能返回 200。", file=sys.stderr)
 ' "$case_file")
   # multipart 生成器的退出码有语义：0 = multipart，3 = 回落 JSON body，
   # 其它 = 生成失败。失败不能当成「不是 multipart」，否则请求会静默变成空 body。

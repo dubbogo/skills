@@ -32,7 +32,7 @@
 
 - `python scripts/validate.py`：检查三个包的名称、YAML、UI 调用、独立分发文件、Markdown 围栏、CommonMark 链接目标、机器路径与显式规则/经验索引锚点（目录链接先解析到入口文档再核对锚点），拒绝文档内重复显式锚点，拒绝包内没有被任何 Markdown 链接到达的文件（`LICENSE`、`NOTICE`、`agents/openai.yaml` 为校验器要求的分发文件，豁免），并核对 README 是否声明了每个包。分发文件、标记目录与入口文件名都按目录项精确匹配，判定不随文件系统大小写语义改变。使用 Markdown 解析器覆盖带标题和引用式链接；不校验通用标题锚点。无网络、无产品执行。
 - `python -m unittest discover -s tests -v`：真实临时目录验证合法包、缺引用、逃逸包目录、目录/名称错配、未关闭围栏、代码示例不应被当链接、缺许可证、重复显式锚点、错误规则锚点、带标题/引用式链接、机器路径、许可证漂移、错误 UI 元数据、缺入口、独立 zip 分发、未引用文件、传递引用、分发元数据豁免、目录链接无入口、目录链接锚点、路径大小写不符、仅正文提及的文件、不可解码 Markdown、不可解码入口、`..` 规整、大写 Markdown 后缀、反斜杠分隔符、不可解码许可证、悬空软链、不存在的根目录、分发文件与 UI 元数据的大小写、标记目录大小写、README 声明（含链到包内文件、链到缺入口的目录、`PASS` 行措辞两种状态）。用例清单见 `tests/`。每个新增校验先以失败夹具观察失败，再修正通过。
-- `python -m pip check`、`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：依赖一致性、静态错误和 Python 格式门禁。技能随包脚本（`x2rust/scripts`、`x2rust/assets`）保留来源风格，只用 `ruff check --isolated --select E9,F` 拦截语法错误与未定义名；`tests/test_web_service_smoke.py` 逐个运行它们的入口并对 shell 脚本做 `bash -n`。
+- `python -m pip check`、`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：依赖一致性、静态错误和 Python 格式门禁。技能随包脚本（`x2rust/scripts`、`x2rust/assets`、`compress-wsl/assets`）保留来源风格，只用 `ruff check --isolated --select E9,F` 拦截语法错误与未定义名；`tests/test_web_service_smoke.py` 逐个运行 `x2rust` 两个目录的入口并对 shell 脚本做 `bash -n`（`compress-wsl/assets` 只受 ruff 门禁覆盖，且该脚本在非 Windows 平台直接退出 1，不适用这个 smoke）。
 - `python -m scripts.package --output-dir dist`：先校验源包，再为每个技能生成 zip、解压复验文件内容、独立校验、生成 `SHA256SUMS`；CI 在 Linux/Windows × Python 3.11/3.14 四个组合上传分发物，保留七天。禁止符号链接、路径逃逸和校验前生成部分产物。输出目录里只覆盖本次生成的 zip 与 `SHA256SUMS`，其他文件原样保留；仓库根或其上级目录不能作为输出目录。解释器缓存（`__pycache__`、`*.pyc`）不进入归档。什么算一个技能包只在 `validate.py` 的 `skill_entrypoints` 定义一次，打包与校验共用它，因此隐藏技能目录（如 `.draft/`）不会被当成包打进 zip，包内隐藏条目也不进入归档。归档成员按区分大小写的 POSIX 路径序排列、以存储方式写入（不压缩），CI 汇总作业先在每条矩阵腿内用 `sha256sum -c SHA256SUMS` 核对归档与清单一致，再比对四条腿的 `SHA256SUMS`，任一不符即失败。
 - skill-creator 自带 `quick_validate.py`：额外检查三份入口格式；它不验证行为。
 - 分发副本：将技能复制到独立临时根再校验，核对完整许可证，不依赖原工作台或 sibling 包。
@@ -141,7 +141,7 @@
 
 验证：
 
-- `python -m unittest discover -s tests -v`：运行 314 项，301 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；其中证据账本测试 40 项全部通过（本机将 `TEMP`/`TMP` 指向工作区临时目录，规避 Windows 临时目录清理锁）。
+- `python -m unittest discover -s tests -v`：运行 314 项，301 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；其中证据账本测试 40 项全部通过（本机将 `TEMP`/`TMP` 指向工作区临时目录，规避 Windows 临时目录清理锁）。证据账本检查器的回归测试在仓库根 `tests/test_check_verification_ledger.py`，随仓库 CI 运行，不进入技能归档；技能包内的[账本字段表](../x2rust/references/common/evidence.md)与检查器常量由同一测试对齐。
 - `python -m scripts.evals`：10/10 用例通过，0 problems。
 - `python x2rust/scripts/check_verification_ledger.py x2rust/assets/verification-ledger.example.json`：PASS。
 - `python -m pip check`：无依赖冲突。
@@ -158,6 +158,7 @@
 实现：
 
 - 目录、frontmatter、调用名和入口改为 `x2rust`；原 Python 流程保留为 `references/languages/python-to-rust/`，包括 Python 工具规划、语义矩阵、Oracle、PyO3/wheel 打包和短提示词。
+- 重构后的维护者核对项（不属于技能包正文）：Python 适配器入口可发现、common 规则未丢失、Web 服务脚本和测试仍可按原路径运行、证据账本检查器仍可用。
 - 通用层移到 `references/common/`：任务参数、基线、规划、正确性、实施、验证、迁移契约、安全审查、证据、门禁、统计、交付和任务契约；原 V1–V8 内容按职责拆入 migration-contract、verification、evidence、security-audit 和 delivery。
 - 新增 `references/languages/registry.md`：Python 为 `Adapt`，TypeScript、Go、Java 为 `Planned`；后三者只有分析与风险入口，未实现可执行迁移。
 - 新增 TypeScript 初始语义风险矩阵，以及 Go/Java 的启用前检查清单；未声称这些语言已支持。
@@ -267,7 +268,7 @@
 
 实现：
 
-- `check_verification_ledger.py` 的占位符正则收窄到模板形态：尖括号内不含 `@`，且左邻不是标识符字符、也不是 `::`。`<sha>`、`<command>`、`<migration-executor>` 仍会被拦下，Rust 泛型与邮件身份不再误报；`TODO`/`TBD`/`FIXME` 的判定不变。
+- `check_verification_ledger.py` 的占位符判定收窄到模板形态，仅豁免三类正常值：`<` 左邻是标识符字符或 `_` 的 Rust 泛型（`Option<String>`）、`::` 后紧跟 Rust 类型表达式（`parser::parse_frame::<Vec<u8>>`，含大写字母或 `::`）、以及 `<` 前有显示名的 git 身份（`Alice <alice@example.com>`）。裸地址 `<reviewer@example.com>` 与小写 `::<value>`（如 `sha256::<digest>`）仍是未替换占位符；`<sha>`、`<command>`、`<migration-executor>` 照旧拦下；`TODO`/`TBD`/`FIXME` 的判定不变。
 - 正控结果允许 `PASS` / `FAIL` / `NOT_RUN`，负控结果允许 `FAIL_AS_EXPECTED` / `UNEXPECTED_PASS` / `NOT_RUN`；非 `COMPLETE` 账本可以如实记录控制失败与种子 bug 存活，`COMPLETE` 仍要求正控 `PASS`、负控 `FAIL_AS_EXPECTED`。
 - `independence: independent` 现在逐条比对 `intended.source` 与每条 `invariants[].source` 是否等于 `behavioral_oracle.source`（`strip()` + `casefold()`），并要求至少有一条来源与 Oracle 不同；`intended.approved_by` 等于 `execution.performed_by` 时报错。
 - `references/common/evidence.md` 补上这三条口径；`tests/test_check_verification_ledger.py` 的 `concrete()` 改为按字段路径生成不同占位值——原先统一替换成 `concrete` 会让 `performed_by` 与 `approved_by` 相等，与新增的审批人规则冲突。
@@ -281,18 +282,18 @@
 边界：检查器只核对结构与结论一致性，不读取证据文件、不验证日志真实性；正负控失败仍只由人写进账本，检查器不会验证失败证据本身；占位符收窄后，`{{...}}` 形态的占位符不被识别（模板用的是尖括号形态）。
 ## 类型核对、契约导出与产物对照的判定口径（2026-12-14）
 
-动机：`schema_lint.py` 判 `COUNT(*)` 时取的是**第一个** `SELECT`，CTE 体内的 `SELECT` 会被当成最外层——正确的 `i64` 代码被判错、真正的 int4/int8 漏网；取值点的列名只认小写，`"orderNum"` 这类 camelCase 列既不检查也不计数；`export_contract.py` 把 Python 代码写死在 `app/`，扫不到文件也照样打印「0 模型」并返回 0，Rust struct 又按裸名跨文件拼接字段、把 `r#type` 丢掉、`#[serde(rename)]` 忽略；`verify_artifacts.py xlsx --rel-tol` 的容差分支只收 float，openpyxl 写出的 `100.0` 读回来是 int，整数值上的登记容差从不生效。
+动机：`schema_lint.py` 判 `COUNT(*)` 时取的是**第一个** `SELECT`，CTE 体内的 `SELECT` 会被当成最外层——正确的 `i64` 代码被判错、真正的 int4/int8 漏网；取值点的列名只认小写，`"orderNum"` 这类 camelCase 列既不检查也不计数；`export_contract.py` 把 Python 代码写死在 `app/`，扫不到文件也照样打印「0 模型」并返回 0，Rust struct 又按裸名跨文件拼接字段、把 `r#type` 丢掉、`#[serde(rename)]` 忽略；`verify_artifacts.py xlsx --rel-tol` 的容差分支只收 float，openpyxl 写出的 `100.0` 读回来是 int，混合 int/float 数值对的登记容差从不生效，而两侧都是 int 时又必须先做精确比较。
 
 实现：
 
 - `schema_lint.py`：找**深度 0、引号外**的第一个 `SELECT` 作为最外层语句，CTE 体内的 `COUNT(*)` 不再冒充主体；主体是 `SELECT` / `INSERT` / `UPDATE` / `DELETE` / `MERGE` 都算有主语句，可写 CTE 不再误报。列名改为大小写敏感的全匹配，camelCase 列进入核对；快照里没有的列也算一个取值点（计入「无法判定」）。新增 `FSC_DB_SCHEMA`（默认 `public`）选择扫描的 schema，快照记录 schema 名；快照 0 列时直接报错，不再「全部无法判定」后 0 退出；缺 asyncpg 的提示改为指向 `FSC_PYTHON`。
 - `export_contract.py`：新增 `FSC_PY_APP` 覆盖 Python 代码目录；目录不存在或没有 `.py` 文件时 `export` 失败，不再输出「0 模型」。Rust struct 按「文件 + 名字」索引，同名 struct 分布在多个文件时按歧义跳过并报出，不再跨文件拼字段；字段名解析 `r#ident`（去掉 `r#`）与 `#[serde(rename = "...")]`（取序列化名）。
-- `verify_artifacts.py`：xlsx 数值分支对任何非布尔的 int/float 组合生效，整数单元格也走 `--rel-tol`；失败信息由「浮点」改为「数值」。
+- `verify_artifacts.py`：xlsx 数值分支对非布尔的 int/float 组合生效；两侧都是 int 时按整数精确比较，至少一侧是 float 时才走 `--rel-tol`；精确模式下混合 int/float 也按原始值比较，避免 >2^53 的不同值转 double 后误判相等；失败信息由「浮点」改为「数值」。
 - 文档：`scripts/web-service/README.md` 补 `FSC_PY_APP` / `FSC_DB_SCHEMA`；`verification.md`、`contracts.md`、`artifacts.md` 同步新的判定口径。
 
 验证：
 
-- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 333 项，全部通过；新增 19 项覆盖 CTE 后主体的 `COUNT(*)`、CTE 体内 `COUNT(*)` 不冒充主体、camelCase 列参与核对与未知 camelCase 列仍产取值点、空快照报错并报出 schema、`FSC_PY_APP` 覆盖与目录缺失/无 `.py` 时失败、`r#type` 不丢字段、`#[serde(rename)]` 取序列化名、同名 struct 歧义，以及 xlsx 整数单元格在容差内放过、无容差仍失败、超容差仍失败、整数相等逐格一致、float 容差不变。
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 333 项，全部通过；新增 19 项覆盖 CTE 后主体的 `COUNT(*)`、CTE 体内 `COUNT(*)` 不冒充主体、camelCase 列参与核对与未知 camelCase 列仍产取值点、空快照报错并报出 schema、`FSC_PY_APP` 覆盖与目录缺失/无 `.py` 时失败、`r#type` 不丢字段、`#[serde(rename)]` 取序列化名、同名 struct 歧义，以及 xlsx 混合 int/float 数值对在容差内放过、无容差仍失败、超容差仍失败、两侧 int 精确比较、浮点容差不变。
 - `python -m unittest discover -s tests`（本机 Windows）：运行 333 项，13 项跳过；一次运行出现已知的 `test_workflow.ReproducibilityJobTests::test_summary_step_checks_archives_against_their_manifest` 临时目录清理 `PermissionError [WinError 32]`，该问题在 `main`（`4b7ea85`）上 8 次运行出现 4 次，与本次改动无关。
 - `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
 
@@ -376,7 +377,7 @@
 - `parity.sh` 的产物目录改到 `$RS_ROOT/output/parity/`（未设 `FSC_RS_ROOT` 时仍是脚本父目录），与 `record_parity_py.py` / `testclient` 同址；README 的目录说明同步。
 - `parity.sh` 按 `parity_multipart.py` 的退出码分流：0 = multipart，3 = 回落 JSON body，其它退出码 = 失败，立即打印该脚本的 stderr 并中止；`parity_multipart.py` 对 `multipart` 不是对象、文件部分缺 `filename` 的情况给出明确错误并返回 2。
 - case 名必须是普通文件名（`[A-Za-z0-9._-]+`，不含 `..`）：`_config.load_cases()`、`parity.sh` 的 case 提取与 `preflight.py` 三处都拒绝；`path` 必须以 `/` 开头，`parity.sh` 直接拒绝。
-- 请求头引用未设置的环境变量时，`parity.sh` 与 `record_parity_py.py` 打印 WARN：该值按空串展开，鉴权 / 租户类头会变成空值发出。
+- 请求头引用未设置或为空串的环境变量时，`parity.sh` 与 `record_parity_py.py` 打印 WARN：该值按空串展开，整个头为空则该头被省略（不发送），带前缀则以空凭据发出，鉴权 / 租户类头会退化成默认路径；已设置成空串同样提示。
 
 验证：
 

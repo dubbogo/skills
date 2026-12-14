@@ -169,6 +169,26 @@ class PreflightTest(unittest.TestCase):
         self.assertNotIn("子域 `detail`", out)
         self.assertNotIn("子域 `list`", out)
 
+    def test_wrapped_reexport_of_the_router_is_wiring_evidence(self):
+        # rustfmt folds a long pub use into multiple lines; it still registers
+        # the sub-router and must not be reported as unwired.
+        self.write(
+            "router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(user::router())\n}\n",
+        )
+        self.write(
+            "routes/user/mod.rs",
+            "mod detail;\nmod list;\n"
+            "pub use detail::{\n    router,\n    DetailDto,\n};\n"
+            "pub fn router() -> Router {\n    Router::new()\n}\n",
+        )
+        self.write(
+            "routes/user/detail.rs",
+            'pub fn router() -> Router {\n    Router::new().route("/d", get(handler))\n}\n',
+        )
+        out = self.run_preflight()
+        self.assertNotIn("子域 `detail`", out)
+
     def test_helper_modules_are_exempt_at_the_top_level(self):
         self.write("routes/mod.rs", "pub mod user;\npub mod extract;\n")
         self.write(
@@ -276,6 +296,12 @@ class PreflightTest(unittest.TestCase):
         )
         out = self.run_preflight()
         self.assertIn("case 名称非法", out)
+
+    def test_non_string_case_name_is_reported(self):
+        (self.cases / "b.json").write_text(json.dumps({"name": 123, "path": "/x"}), "utf-8")
+        out = self.run_preflight()
+        self.assertIn("case 名称非法", out)
+        self.assertNotIn("Traceback", out)
 
 
 if __name__ == "__main__":

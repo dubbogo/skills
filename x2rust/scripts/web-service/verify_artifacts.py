@@ -83,6 +83,13 @@ def cmp_xlsx(py_path: Path, rs_path: Path, rel_tol: float) -> int:
                             print(f"FAIL [{name}] ({r},{c}) 整数 {x!r} != {y!r}")
                             failed += 1
                         continue
+                    # 精确模式下按原始值比较：混合 int/float 先转 float 会把
+                    # >2^53 的不同值落到同一个 double，真实差异会被 isclose 放行。
+                    if rel_tol <= 0.0:
+                        if x != y:
+                            print(f"FAIL [{name}] ({r},{c}) 数值 {x!r} != {y!r}")
+                            failed += 1
+                        continue
                     # openpyxl 把 `<v>100</v>` 读成 int、`<v>100.0</v>` 读成 float，
                     # 两种都要进数值分支：只收 float 时整数值永远走不到容差判定。
                     fx, fy = float(x), float(y)
@@ -90,7 +97,7 @@ def cmp_xlsx(py_path: Path, rs_path: Path, rel_tol: float) -> int:
                     if not math.isclose(fx, fy, rel_tol=rel_tol, abs_tol=0.0):
                         print(f"FAIL [{name}] ({r},{c}) 数值 {x!r} != {y!r} (ulp={ulp})")
                         failed += 1
-                    elif ulp:
+                    elif x != y or ulp:
                         # 仅因显式 --rel-tol 才放行：这是登记的容差，不是「值一致」。
                         tolerated.append((name, r, c, ulp))
                 elif x != y:

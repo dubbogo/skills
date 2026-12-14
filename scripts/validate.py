@@ -160,6 +160,24 @@ def inline_code_spans(raw):
         index = close + size
 
 
+STRING_PREFIX_LETTERS = frozenset("bBrRfFuU")
+
+
+def _starts_string_prefix(text, quote_index):
+    """Whether the quote at ``quote_index`` is opened by a Python string prefix.
+
+    Both single (``b``/``f``/``r``/``u``) and double (``br``/``rf``/...) prefixes
+    count. The prefix must begin at a word boundary, otherwise the letter is part
+    of a larger word and the quote is an apostrophe (``ab'cd``).
+    """
+    index = quote_index - 1
+    if index < 0 or text[index] not in STRING_PREFIX_LETTERS:
+        return False
+    if index > 0 and text[index - 1] in STRING_PREFIX_LETTERS:
+        index -= 1
+    return index == 0 or not (text[index - 1].isalnum() or text[index - 1] == "_")
+
+
 def open_quote(text):
     """Tell whether a quoted literal is still open at the end of the text.
 
@@ -174,6 +192,11 @@ def open_quote(text):
         if index > 0 and text[index - 1] == "\\":
             continue
         if quote is None:
+            if character == "'" and _starts_string_prefix(text, index):
+                # A string prefix opens the literal even when an alphanumeric
+                # character follows the quote (b'abc, not just b'{').
+                quote = character
+                continue
             if character == "'" and index > 0 and text[index - 1].isalnum():
                 following = text[index + 1] if index + 1 < len(text) else ""
                 if following == "" or following.isalnum() or following.isspace():
@@ -605,7 +628,9 @@ def legacy_review_file_names(package, scanned):
     `task-issue` reference the same protocol, so they are scanned too.
     """
     errors = []
-    for path in sorted(package.rglob("*.md")):
+    for path in sorted(package.rglob("*")):
+        if not is_markdown(path):
+            continue
         relative = path.relative_to(package).as_posix()
         if package.name == "review-prs" and relative == LEGACY_REVIEW_EXEMPT:
             continue
