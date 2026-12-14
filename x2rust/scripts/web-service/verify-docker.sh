@@ -13,7 +13,7 @@
 #   bash scripts/verify-docker.sh fmt              # 只读格式检查
 #   bash scripts/verify-docker.sh fmt-apply        # 写回源码；建议在宿主机跑
 #   bash scripts/verify-docker.sh serve            # 启动服务（FSC_PORT，默认 18080）
-# 环境变量见 assets/config.example.env。
+# 环境变量见 assets/web-service/config.example.env。
 set -euo pipefail
 
 ACTION="${1:-test}"
@@ -30,7 +30,7 @@ if [ ! -f "$ENV_FILE" ]; then
   exit 1
 fi
 ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && { pwd -W 2>/dev/null || pwd; })/$(basename "$ENV_FILE")"
-IMAGE=${FSC_DOCKER_IMAGE:?请设置 FSC_DOCKER_IMAGE，参见 assets/config.example.env}
+IMAGE=${FSC_DOCKER_IMAGE:?请设置 FSC_DOCKER_IMAGE，参见 assets/web-service/config.example.env}
 # 默认用 gnu 目标：官方 rust:*-slim 镜像自带它，musl 需要带交叉工具链的镜像。
 TARGET=${FSC_RUST_TARGET:-x86_64-unknown-linux-gnu}
 PACKAGE=${FSC_PACKAGE:-app}

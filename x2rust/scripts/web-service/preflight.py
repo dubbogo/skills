@@ -175,6 +175,11 @@ def check_cases() -> list[str]:
             warns.append(f"case JSON 解析失败: {f.name}: {exc}")
             continue
         name = c.get("name") or f.stem
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or ".." in name:
+            warns.append(
+                f"{f.name}: case 名称非法（{name!r}）——它会直接拼成输出文件名，"
+                "只允许字母、数字、点、下划线与连字符，且不能包含 .."
+            )
         if name in seen:
             warns.append(f"case 重名 `{name}`（{seen[name]} 与 {f.name} 会互相覆盖响应文件）")
         seen[name] = f.name
