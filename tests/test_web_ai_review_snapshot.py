@@ -152,6 +152,16 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("Stop here", str(caught.exception))
         self.assertEqual([], fake.compare_calls())
 
+    def test_a_draft_pull_request_stops_before_the_diff_is_fetched(self):
+        draft = dict(PULL_REQUEST, draft=True)
+        fake = FakeGitHub(self.module, pull_request=draft)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("is a draft", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
+        self.assertEqual([], [call for call in fake.calls if "/files?" in call[0][0]])
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
+
     def test_head_moving_during_the_snapshot_is_reported_and_writes_nothing(self):
         moved = dict(PULL_REQUEST, head={"sha": "c" * 40, "ref": "feat/engines"})
         fake = FakeGitHub(self.module, after=moved)

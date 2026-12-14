@@ -15,7 +15,9 @@ than silently truncated.
 
 Requires the GitHub CLI (``gh``) on PATH and an authenticated session. The
 script stops on a pull request that is not open, because such a pull request
-must not be reviewed and its diff must not be fetched.
+must not be reviewed and its diff must not be fetched. It also stops on a
+draft: the review protocol skips a draft by default and must not fetch its
+diff.
 """
 
 from __future__ import annotations
@@ -137,6 +139,10 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
     if state != "open":
         raise SystemExit(
             f"PR #{number} is {state}. Stop here: do not fetch the diff and do not review."
+        )
+    if bool(meta.get("draft", False)):
+        raise SystemExit(
+            f"PR #{number} is a draft. Stop here: do not fetch the diff and do not review."
         )
 
     head = str(meta.get("head", {}).get("sha", ""))
