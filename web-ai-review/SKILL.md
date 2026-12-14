@@ -26,7 +26,7 @@ license: Apache-2.0
 
 ## 流程
 
-1. **取快照**：用 [scripts/pr_snapshot.py](scripts/pr_snapshot.py) 落地精确 head 与 diff 文件；同时用 `gh` 记录 head SHA、状态、是否 Draft。
+1. **取快照**：用 [scripts/pr_snapshot.py](scripts/pr_snapshot.py) 落地精确 head 与 diff 文件；脚本按 head 与 base 的不可变 SHA 取 diff，head 在取快照期间被推走时直接报错退出，不写出文件。同时用 `gh` 记录 head SHA、状态、是否 Draft。
 2. **独立评审**：把同一份快照分发给各路账号。**任一路给出结论之前不把其他路的结论传给它**，否则交叉复核退化为互相背书。
 3. **本地仲裁**：每条 finding 回到 exact head 的源码上验证位置、触发条件与影响；跑与风险匹配的最小检查。站不住的直接剔除，不因为「别的模型也这么说」而保留。
 4. **只读边界**：连接器只用于读取；评论、Issue、合并一律用本地 `gh` 身份，且逐条取得用户授权后再发。

@@ -2,8 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Snapshot an exact GitHub pull-request head and diff for multi-account web review.
 
-Requires the GitHub CLI (``gh``) on PATH and an authenticated session. The script
-stops on a pull request that is not OPEN, because a closed or merged pull request
+The snapshot is pinned to an immutable commit identity. The pull request's head
+SHA is recorded first, the diff and the file list are fetched for exactly that
+SHA pair, and the head is read again afterwards. A head that moved in between
+is reported instead of being silently paired with a newer diff.
+
+The file list comes from the API's structured payload, so paths with spaces,
+quoted paths and renames keep their real names.
+
+Requires the GitHub CLI (``gh``) on PATH and an authenticated session. The
+script stops on a pull request that is not open, because such a pull request
 must not be reviewed and its diff must not be fetched.
 """
 
@@ -11,20 +19,27 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-DIFF_FILE_PATTERN = re.compile(r"^diff --git a/(\S+)")
+DIFF_MEDIA_TYPE = "application/vnd.github.diff"
+FILES_PER_PAGE = 100
+FILE_PAGE_LIMIT = 3
+REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
-def run_gh(*args: str) -> str:
-    """Run one gh command and return stdout, failing loudly on a non-zero exit."""
+def run_gh(args: list[str], accept: str | None = None) -> str:
+    """Run one ``gh api`` command and return stdout, failing loudly on a non-zero exit."""
+    command = ["gh", "api", *args]
+    if accept:
+        command += ["-H", f"Accept: {accept}"]
     try:
         completed = subprocess.run(
-            ["gh", *args],
+            command,
             check=False,
             capture_output=True,
             encoding="utf-8",
@@ -34,76 +49,124 @@ def run_gh(*args: str) -> str:
         raise SystemExit("gh is not on PATH; install the GitHub CLI and authenticate it first")
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout or "").strip()
-        raise SystemExit(f"gh {' '.join(args)} failed: {detail}")
+        raise SystemExit(f"gh api {' '.join(args)} failed: {detail}")
     return completed.stdout
 
 
-def list_open_pull_requests(repo: str, limit: int) -> list[dict[str, object]]:
-    """Return the open pull requests of one repository with their exact head SHAs."""
-    raw = run_gh(
-        "pr",
-        "list",
-        "--repo",
-        repo,
-        "--state",
-        "open",
-        "--limit",
-        str(limit),
-        "--json",
-        "number,title,headRefName,headRefOid,updatedAt",
-    )
-    return json.loads(raw)
+def gh_json(args: list[str], runner=run_gh) -> object:
+    """Run one ``gh api`` command and decode its JSON payload."""
+    return json.loads(runner(args))
 
 
-def changed_files(diff: str) -> list[str]:
-    """List the paths a unified diff touches, in diff order."""
-    files = []
-    for line in diff.splitlines():
-        match = DIFF_FILE_PATTERN.match(line)
-        if match:
-            files.append(match.group(1))
-    return files
+def check_repo(repo: str) -> str:
+    """Validate the ``owner/repo`` form and return it unchanged."""
+    if not REPO_PATTERN.match(repo):
+        raise SystemExit(f"invalid repository {repo!r}; expected owner/repo")
+    return repo
 
 
-def snapshot(repo: str, number: int, out_dir: Path) -> dict[str, object]:
+def pull_request(repo: str, number: int, runner=run_gh) -> dict:
+    """Read one pull request's metadata, including the immutable head and base SHAs."""
+    payload = gh_json([f"repos/{repo}/pulls/{number}"], runner)
+    return payload if isinstance(payload, dict) else {}
+
+
+def compare_files(repo: str, base: str, head: str, runner=run_gh) -> tuple[list[dict], bool]:
+    """Return the changed files of one base/head comparison and whether the cap was hit."""
+    files: list[dict] = []
+    for page in range(1, FILE_PAGE_LIMIT + 1):
+        payload = gh_json(
+            [
+                f"repos/{repo}/compare/{base}...{head}"
+                f"?per_page={FILES_PER_PAGE}&page={page}",
+            ],
+            runner,
+        )
+        page_files = payload.get("files", []) if isinstance(payload, dict) else []
+        files.extend(entry for entry in page_files if isinstance(entry, dict))
+        if len(page_files) < FILES_PER_PAGE:
+            return files, False
+    return files, True
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a file that other local users cannot read.
+
+    The permissions are set when the file is created, not afterwards, so the
+    content is never briefly world-readable.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
     """Write the diff of one pull request and describe its exact head."""
-    raw = run_gh(
-        "pr",
-        "view",
-        str(number),
-        "--repo",
-        repo,
-        "--json",
-        "number,title,state,isDraft,baseRefName,headRefName,headRefOid,updatedAt,author",
-    )
-    meta = json.loads(raw)
+    repo = check_repo(repo)
+    meta = pull_request(repo, number, runner)
     state = str(meta.get("state", ""))
-    if state != "OPEN":
+    if state != "open":
         raise SystemExit(
             f"PR #{number} is {state}. Stop here: do not fetch the diff and do not review."
         )
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    head_oid = str(meta["headRefOid"])
-    diff_path = out_dir / f"pr-{meta['number']}-{head_oid[:7]}.diff"
-    diff = run_gh("pr", "diff", str(number), "--repo", repo)
-    diff_path.write_text(diff, encoding="utf-8")
-    files = changed_files(diff)
+    head = str(meta.get("head", {}).get("sha", ""))
+    base = str(meta.get("base", {}).get("sha", ""))
+    if not head or not base:
+        raise SystemExit(f"PR #{number} has no head/base SHA; cannot pin the snapshot.")
 
+    diff = runner([f"repos/{repo}/compare/{base}...{head}"], accept=DIFF_MEDIA_TYPE)
+    files, truncated = compare_files(repo, base, head, runner)
+
+    after = pull_request(repo, number, runner)
+    moved = str(after.get("head", {}).get("sha", ""))
+    if moved != head:
+        raise SystemExit(
+            f"PR #{number} head moved during the snapshot "
+            f"({head[:7]} -> {moved[:7]}); re-run to snapshot the current head."
+        )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    owner, name = repo.split("/", 1)
+    diff_path = out_dir / f"pr-{owner}-{name}-{number}-{head[:7]}.diff"
+    write_private(diff_path, diff)
+
+    renamed = [
+        {"from": entry["previous_filename"], "to": entry["filename"]}
+        for entry in files
+        if entry.get("status") == "renamed" and entry.get("previous_filename")
+    ]
     return {
         "repo": repo,
-        "number": meta["number"],
-        "title": meta["title"],
+        "number": meta.get("number", number),
+        "title": meta.get("title", ""),
         "state": state,
-        "isDraft": meta["isDraft"],
-        "base": meta["baseRefName"],
-        "head": meta["headRefName"],
-        "headOid": head_oid,
-        "updatedAt": meta["updatedAt"],
+        "isDraft": bool(meta.get("draft", False)),
+        "base": meta.get("base", {}).get("ref", ""),
+        "head": meta.get("head", {}).get("ref", ""),
+        "headOid": head,
+        "baseOid": base,
+        "updatedAt": meta.get("updated_at", ""),
         "fileCount": len(files),
-        "files": files,
+        "files": [entry.get("filename", "") for entry in files],
+        "renamed": renamed,
+        "fileCountCapped": truncated,
         "diffPath": str(diff_path),
     }
+
+
+def list_open_pull_requests(repo: str, limit: int, runner=run_gh) -> list[dict]:
+    """Return the open pull requests of one repository with their exact head SHAs."""
+    payload = gh_json(
+        [f"repos/{repo}/pulls?state=open&per_page={limit}"],
+        runner,
+    )
+    return payload if isinstance(payload, list) else []
 
 
 def main() -> int:
@@ -116,8 +179,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--out-dir",
-        default=str(Path(tempfile.gettempdir())),
-        help="directory the diff file is written to (default: the temporary directory)",
+        help="directory the diff file is written to (default: a private temporary directory)",
     )
     parser.add_argument("--limit", type=int, default=50, help="how many pull requests to list")
     args = parser.parse_args()
@@ -128,20 +190,22 @@ def main() -> int:
         raise SystemExit("pass --list or --number")
 
     if args.list:
-        for pr in list_open_pull_requests(args.repo, args.limit):
+        for pr in list_open_pull_requests(check_repo(args.repo), args.limit):
+            head = pr.get("head", {})
             print(
                 "\t".join(
                     [
                         str(pr.get("number", "")),
-                        str(pr.get("headRefOid", "")),
-                        str(pr.get("headRefName", "")),
+                        str(head.get("sha", "")),
+                        str(head.get("ref", "")),
                         str(pr.get("title", "")),
                     ]
                 )
             )
         return 0
 
-    report = snapshot(args.repo, args.number, Path(args.out_dir))
+    out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="pr-snapshot-"))
+    report = snapshot(args.repo, args.number, out_dir)
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
 

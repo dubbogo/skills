@@ -6,7 +6,7 @@
 
 ## 未发布
 
-- 新增 `web-ai-review` 包：用网页版 AI 账号评审 PR。同一份 live 快照分发给多个账号——挂 GitHub 连接器的 ChatGPT 能读 live 仓库，Gemini 与 Grok 接收自足输入的 diff——每条 finding 先在本地按 exact head 仲裁才算数。包内提供通道就绪与修复说明、各路 prompt 模板，以及一个 Python 取快照脚本（`scripts/pr_snapshot.py`，PR 非 OPEN 时直接终止）。它是执行通道，不是第二套评审协议：定级、行内评论与合并结论仍归 `review-prs`。该包需要宿主提供浏览器控制能力，只能触达文本模型时降级为贴 diff 模式；不携带账号、凭据或扩展二进制。它由维护者提供的本地技能 `review-webs` 改编而来，安装 `web-ai-review` 前需先删除旧的 `review-webs` 目录，并把 `$review-webs` 调用改为 `$web-ai-review`。
+- 新增 `web-ai-review` 包：用网页版 AI 账号评审 PR。同一份 live 快照分发给多个账号——挂 GitHub 连接器的 ChatGPT 能读 live 仓库，Gemini 与 Grok 接收自足输入的 diff——每条 finding 先在本地按 exact head 仲裁才算数。包内提供通道就绪与修复说明、各路 prompt 模板，以及一个 Python 取快照脚本（`scripts/pr_snapshot.py`）：快照按 base 与 head 的 SHA 固定，取快照期间 head 被推走或 PR 非 open 时直接报错退出，文件名单取自结构化接口载荷，diff 文件以私有权限创建。它是执行通道，不是第二套评审协议：定级、行内评论与合并结论仍归 `review-prs`。该包需要宿主提供浏览器控制能力，只能触达文本模型时降级为贴 diff 模式；不携带账号、凭据或扩展二进制。它由维护者提供的本地技能 `review-webs` 改编而来，安装 `web-ai-review` 前需先删除旧的 `review-webs` 目录，并把 `$review-webs` 调用改为 `$web-ai-review`。
 
 ## v0.6.0 - 2026-12-13
 
