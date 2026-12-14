@@ -164,19 +164,51 @@ def estimate_required_gb(used_kb: int, factor: float = SPACE_FACTOR) -> float:
     return round(used_kb / (1024 * 1024) * factor, 1)
 
 
+def resolved_path(value: str | Path) -> Path:
+    """把路径解析成绝对路径；解析不了时退回绝对化，不让预检因相对路径失真。"""
+    path = Path(value)
+    try:
+        return path.resolve()
+    except OSError:
+        return path.absolute()
+
+
+def volume_key(anchor: str, fallback: Path) -> str:
+    """把卷标识折叠成可比较的键。
+
+    Windows 上盘符大小写不敏感（`d:\\` 与 `D:\\` 是同一个卷），UNC 路径同样不区分
+    大小写。不折叠就会把一个卷拆成两个键，预检就会低估一半空间而放行必然失败的导入。
+    """
+    if anchor:
+        if len(anchor) >= 2 and anchor[1] == ":":
+            return anchor[0].upper() + anchor[1:]
+        return anchor.casefold()
+    return str(fallback)
+
+
+def same_path(left: Path, right: Path) -> bool:
+    """比较两个路径是否指向同一目录（Windows 上不区分大小写）。"""
+    left_key = str(resolved_path(left))
+    right_key = str(resolved_path(right))
+    if sys.platform == "win32":
+        return left_key.casefold() == right_key.casefold()
+    return left_key == right_key
+
+
 def volume_of(target: Path) -> tuple[str, Path] | None:
     """返回 (卷标识, 该卷上已存在的路径)。
 
     目标目录尚不存在时（换盘迁移到新目录）回溯到最近的已存在祖先，这样空间
-    预检不会因目录缺失直接抛 FileNotFoundError。
+    预检不会因目录缺失直接抛 FileNotFoundError。卷标识要先解析成绝对路径再取
+    盘符：相对路径的 anchor 为空，会退化成路径字符串本身，把同一个卷拆成两个键。
     """
-    probe = target
+    probe = resolved_path(target)
     while not probe.exists():
         parent = probe.parent
         if parent == probe:
             return None
         probe = parent
-    return (probe.anchor or str(probe)), probe
+    return volume_key(probe.anchor, probe), probe
 
 
 def space_requirements(backup_root: Path, import_target: Path, need_gb: float,
@@ -347,16 +379,44 @@ def ensure_default_user(distro: str, conf_text: str, default_user: str | None) -
     print(f"已写入 [user] default={default_user}")
 
 
-def prepare_import_dir(import_path: str) -> Path:
-    """确保导入目录存在；wsl --import 需要可写入的目标目录。"""
+def prepare_import_dir(import_path: str, original_path: str | None = None) -> Path:
+    """确保导入目录存在，且不是一个会让 wsl --import 失败的已有目标。
+
+    目标已存在但不是目录，或里面躺着别的发行版的 ext4.vhdx 时，导入会在发行版
+    注销之后才失败——那时数据只剩 tar。注册表原路径里的 vhdx 属于当前发行版，
+    注销时会被删除，因此放行。
+    """
     directory = Path(import_path)
     if directory.exists():
+        if not directory.is_dir():
+            fail(f"导入路径 {directory} 已存在且不是目录，请换一个不存在的目录")
+        if not (original_path and same_path(directory, Path(original_path))):
+            vhdx = sorted(directory.glob("*.vhdx"))
+            if vhdx:
+                fail(f"导入路径 {directory} 已包含 {vhdx[0].name}，可能属于其他发行版；"
+                     "请换一个空目录")
         return directory
     try:
         directory.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         fail(f"无法创建导入目录 {directory}：{exc}")
     return directory
+
+
+def shutdown_wsl(step: str, fatal: bool = True) -> None:
+    """关闭 WSL 并检查退出码。
+
+    关闭失败时发行版仍在运行，导出会拿到不一致的快照，因此导出前的两次关闭
+    必须成功才能继续。导入完成后的最后一次关闭失败只影响配置何时生效，
+    此时流程已经完成，只告警不终止。
+    """
+    code, _ = run_wsl(["--shutdown"])
+    if code == 0:
+        return
+    message = f"{step}失败：wsl --shutdown 退出码 {code}"
+    if fatal:
+        fail(message, "发行版可能仍在运行，先手动关闭再重跑")
+    print(f"[警告] {message}；wsl.conf 改动要等下次关闭 WSL 后生效")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -382,7 +442,7 @@ def main(argv: list[str] | None = None) -> None:
         fail(f"--default-user {args.default_user!r} 不是合法用户名"
              "（仅字母、数字、_ . -，且不以数字开头）")
 
-    print("=== 前置检查 ===")
+    print("=== 步骤 1: 前置检查 ===")
     names = list_distros()
     if distro not in names:
         fail(f"发行版 {distro} 不存在。已安装：{', '.join(names) or '（无）'}")
@@ -393,7 +453,11 @@ def main(argv: list[str] | None = None) -> None:
         fail(f"无法从注册表检测 {distro} 的原始目录，请用 --import-path 显式指定")
     print(f"导入路径: {import_path}")
 
-    backup_dir = args.backup_dir or str(Path(Path(import_path).anchor) / "wsl-backup")
+    # 相对导入路径要先解析成绝对路径，否则默认备份目录会落在当前工作目录，
+    # 而不是导入路径所在卷的盘根。
+    backup_dir = args.backup_dir or str(
+        Path(resolved_path(import_path).anchor or resolved_path(import_path)) / "wsl-backup"
+    )
     backup_root = Path(backup_dir)
     try:
         backup_root.mkdir(parents=True, exist_ok=True)
@@ -430,9 +494,9 @@ def main(argv: list[str] | None = None) -> None:
         if free_gb < required_gb:
             fail(f"{volume} 可用不足 {round(required_gb, 1)} GB，终止")
 
-    prepare_import_dir(import_path)
+    prepare_import_dir(import_path, original_path)
 
-    print("=== 备份 /etc/wsl.conf ===")
+    print("=== 步骤 2: 备份 /etc/wsl.conf ===")
     conf_text = read_wsl_conf(distro)
     if conf_text is None:
         fail("读取 /etc/wsl.conf 失败，无法确认默认用户配置，终止")
@@ -463,20 +527,20 @@ def main(argv: list[str] | None = None) -> None:
         except KeyboardInterrupt:
             fail("已按用户要求停止，尚未做任何破坏性操作")
 
-    print("=== Step 1: 清理 WSL 内部缓存（按存在性判断，缺失自动跳过） ===")
+    print("=== 步骤 3: 清理 WSL 内部缓存（按存在性判断，缺失自动跳过） ===")
     run_bash(distro, CLEAN_SCRIPT)
     print("内部清理完成")
 
-    print("=== Step 2: 关闭 WSL ===")
-    run_wsl(["--shutdown"])
+    print("=== 步骤 4: 关闭 WSL ===")
+    shutdown_wsl("关闭 WSL")
     time.sleep(3)
 
-    print("=== Step 2.5: 清理 socket（避免导出报 pax format cannot archive sockets） ===")
+    print("=== 步骤 5: 清理 socket（避免导出报 pax format cannot archive sockets） ===")
     run_bash(distro, SOCKET_SCRIPT)
-    run_wsl(["--shutdown"])
+    shutdown_wsl("关闭 WSL")
     time.sleep(2)
 
-    print(f"=== Step 3: 导出发行版到 {backup_tar} ===")
+    print(f"=== 步骤 6: 导出发行版到 {backup_tar} ===")
     code, _ = run_wsl(["--export", distro, str(backup_tar)])
     if code != 0 or not backup_tar.is_file():
         fail("导出失败：tar 不存在，尚未注销发行版（清理已删除的缓存与旧日志不可恢复）")
@@ -486,23 +550,23 @@ def main(argv: list[str] | None = None) -> None:
         fail(f"tar {tar_gb} GB 小于下限 {floor_gb} GB（实际用量 {used_gb} GB），"
              "明显异常，终止（保留 tar 供排查）")
 
-    print(f"=== Step 4: 注销原发行版 {distro}（破坏性；tar 已通过校验） ===")
+    print(f"=== 步骤 7: 注销原发行版 {distro}（破坏性；tar 已通过校验） ===")
     code, _ = run_wsl(["--unregister", distro])
     if code != 0:
         fail("注销失败", f"保留 tar：{quote_windows_arg(str(backup_tar))}")
 
-    print(f"=== Step 5: 重新导入到 {import_path} ===")
+    print(f"=== 步骤 8: 重新导入到 {import_path} ===")
     code, _ = run_wsl(["--import", distro, import_path, str(backup_tar), "--version", "2"])
     if code != 0:
         fail("导入失败！", f"恢复命令：{recovery_command(distro, import_path, str(backup_tar))}")
 
-    print("=== Step 6: 核对 wsl.conf 与默认用户 ===")
+    print("=== 步骤 9: 核对 wsl.conf 与默认用户 ===")
     actual_conf = read_wsl_conf(distro)
     if actual_conf is None:
         print("[警告] 导入后读取 /etc/wsl.conf 失败，跳过默认用户补写；请手动核对 [user] 段")
     else:
         ensure_default_user(distro, actual_conf, args.default_user or None)
-    run_wsl(["--shutdown"])
+    shutdown_wsl("关闭 WSL", fatal=False)
 
     print("=== 完成 ===")
     expected = configured_user or args.default_user or "root（未配置默认用户）"

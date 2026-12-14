@@ -12,7 +12,7 @@
 | x2rust | Python、TypeScript、Go、Java 到 Rust 的范围核实、迁移与验收 | 通用迁移框架、语言注册表、Python 适配器、TypeScript/Go/Java 规划入口、验证/安全/证据/交付；Python Web Service Profile 按需加载 |
 | review-prs | 状态门禁、风险与证据、评论和收尾边界 | 保留 §0–§13 的协议分章、10 个 owner/repo 规则索引、诊断经验 |
 
-`compress-wsl` 是后来新增的原生技能，不属于上述三份转换材料；它同样自带分发文件、按目录独立分发，入口与按需资料见 [compress-wsl/SKILL.md](../compress-wsl/SKILL.md)。当前全部包（包括后续新增的）以 README 包清单为准，本文档不重复维护计数。
+`compress-wsl` 是后来新增的包，不属于上述三份转换材料；它由维护者提供的本机 WSL 磁盘压缩脚本改编而成（导入日期 2026-12-06，输入摘要与改编边界见 [compress-wsl 的 provenance](../compress-wsl/references/provenance.md) 与[仓库来源记录](provenance.md)），同样自带分发文件、按目录独立分发，入口与按需资料见 [compress-wsl/SKILL.md](../compress-wsl/SKILL.md)。当前全部包（包括后续新增的）以 README 包清单为准，本文档不重复维护计数。
 
 ## 包内独立性
 
@@ -28,7 +28,7 @@
 
 - `references/common/`：跨语言共享的迁移契约、任务拆分、验证、证据、安全、门禁、统计和交付规则。
 - `references/languages/`：语言注册表与各语言适配器。Python 为 `Adapt`；TypeScript、Go、Java 为 `Planned`，只提供分析与风险入口。
-- `references/profiles/`：技术栈专档。当前只有 Python Web Service Profile，脚本和资产继续服务于该专档。
+- `references/profiles/`：技术栈专档。当前只有 Python Web Service Profile，其脚本和资产继续服务于该专档；跨语言共用的脚本与资产在 `scripts/` 与 `assets/`（如证据账本检查器 `scripts/check_verification_ledger.py` 与示例账本 `assets/verification-ledger.example.json`）。
 - `templates/`：迁移计划、规格、差异报告和交付报告的最小模板。
 
 语言适配器共享通用验收体系，但各自负责源语言语义、Oracle、运行时、强制 Rust 路径和打包。新增语言必须同时更新注册表、适配器、语义矩阵、测试语料、打包和安全边界，不能只增加目录。
@@ -39,6 +39,6 @@
 
 ## 维护边界
 
-本仓库是第一版三个转换包与后续新增包的新维护源。转换来源不由本仓库托管，也没有自动同步器；未来上游修订需显式评估并更新来源记录。本仓库不安装、不覆盖也不卸载宿主上已有的技能副本。使用者选择本包协议时不叠加旧技能的冲突评论通道、分级或自动 Resolve。因此从 `pr-review` 升级到 `review-prs` 时，安装新包不会删除旧副本；用户必须自行从技能根目录删除已安装的 `pr-review`，并把现有 `$pr-review` 调用改为 `$review-prs`，否则两个包会同时被发现，旧调用仍指向旧副本。
+本仓库是第一版三个转换包与后续新增包的新维护源。转换来源不由本仓库托管，也没有自动同步器；未来上游修订需显式评估并更新来源记录。本仓库不安装、不覆盖也不卸载宿主上已有的技能副本。使用者选择本包协议时不叠加旧技能的冲突评论通道、分级或自动 Resolve。因此从 `pr-review` 升级到 `review-prs`（v0.5.0）时，安装新包不会删除旧副本；用户必须自行从技能根目录删除已安装的 `pr-review`，并把现有 `$pr-review` 调用改为 `$review-prs`，否则两个包会同时被发现，旧调用仍指向旧副本。v0.6.0 的 `py2rust` → `x2rust` 重命名同理：新包不会删除旧的 `py2rust` 目录，用户必须自行删除并把 `$py2rust` 调用改为 `$x2rust`。
 
 第一版不实现自动安装、联网 Issue 发布器、PR 评论发布器或 agent 调度运行时。已有宿主负责执行，技能负责流程和判据。结构校验不证明流程遵守；离线独立评估与真实任务验收分开报告，见[验证记录](validation.md)。

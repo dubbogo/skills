@@ -29,7 +29,7 @@
 
 ## Finding 生命周期
 
-每个 Finding 记录编号、严重度、影响范围、依据、处理决定、授权来源和修复后的验证结果。状态限定为：
+每个 Finding 记录编号、严重度、状态和依据；`WAIVED`/`REJECTED` 还要记录授权来源与授权人。影响范围、处理决定和完整讨论写在交付报告与 `DECISIONS.md` 里，证据账本只留最小索引（见[证据](evidence.md)的账本字段表）。状态限定为：
 
 | 状态 | 含义 |
 |---|---|
@@ -39,7 +39,7 @@
 | `WAIVED` | 经有权者批准不修复 |
 | `REJECTED` | 有证据表明不是问题 |
 
-Agent 不能自行把高严重度问题降级，也不能用“修复成本高”改变严重度。`WAIVED`/`REJECTED` 必须记录授权、授权人和证据，授权人不能是 `execution.performed_by`；`REJECTED` 的证据是反证。开放 P0/P1 阻止 `COMPLETE`。
+Agent 不能自行把高严重度问题降级，也不能用“修复成本高”改变严重度。`WAIVED`/`REJECTED` 必须记录授权、授权人和证据，授权人不能是 `execution.performed_by`；`REJECTED` 的证据是反证。开放 P0/P1 阻止 `COMPLETE`；开放的 P2/P3 不阻止 `COMPLETE`，但必须在交付报告里逐条列出。
 
 ## 交付边界审计
 

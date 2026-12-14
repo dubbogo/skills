@@ -1,6 +1,6 @@
 ---
 name: x2rust
-description: Use when migrating Python, TypeScript, Go, or Java code to Rust, or when profiling, planning, reviewing or delivering a migration unit. Routes to the shared migration framework, the matching language adapter, verification, security, evidence and delivery rules. Not for general Rust coding.
+description: Use when migrating Python code to Rust, including FastAPI / SQLAlchemy to axum / sqlx, or when profiling, planning, reviewing or delivering a Rust migration unit. TypeScript, Go and Java are analysis-only (Planned). 适用于把 Python 代码迁移到 Rust，并对 Rust 迁移单元做分析、规划、验证与交付；TypeScript、Go、Java 只做范围、依赖与风险分析，不生成迁移实现；一般 Rust 编码不适用。
 license: Apache-2.0
 ---
 
@@ -50,6 +50,7 @@ Python 的 FastAPI / SQLAlchemy → axum / sqlx 任务，在匹配专档条件�
 ## 不支持与实验能力
 
 - `Planned` 语言没有可执行的迁移适配器；只能做范围、风险和依赖分析，不得按其他语言的语义猜测实现。
+- 用户要求把 `Planned` 语言（TypeScript、Go、Java）实现为 Rust 时：说明该语言当前只有范围与风险分析、没有可执行适配器，并给出能交付的分析产物（范围、依赖图、候选单元、风险清单、Oracle 与打包方案、未验证项）；是否在不采用本包验证框架的前提下继续实施由用户决定，不得自行降级后宣称已迁移，也不得借用 Python 适配器的语义当作结论。
 - `Experimental`/`Partial` 语言必须在适配器中列出已支持语法、语义、运行时、版本和测试证据；未列出的输入按 `Unsupported` 处理并停止，不静默降级。
 - 新增语言或扩大支持范围属于适配器变更：需要规范、Oracle、语料、测试、打包、安全边界和注册表状态同步更新，不能只改文档标题。
 
