@@ -75,7 +75,8 @@
 - 响应头逐行比较。Python 侧（或基线）的重复头被录制方式拼成一行（httpx `headers.items()` 用 `, ` 拼接）、而 Rust 侧逐行记录同样的值时，`parity_diff.py` 与 `record_parity_py.py check` 视为一致；Rust 侧把多条头拼成一行仍是差异。
 - `preflight.py` 没有 `--root`；用 `FSC_RS_ROOT=/path/to/project python scripts/preflight.py --strict` 指定项目。`--strict` 时有 WARN 返回非零，适合 CI。
 - `schema_lint.py refresh` 只读 `information_schema`；`check` 不连库。SQL 别名 / 表达式列会归为「无法判定」，属正常。
-- `record_parity_py.py testclient` 通过 `FSC_TESTCLIENT_HOOK` 加载项目适配模块；会真实执行 GET 请求，可能触发写副作用。默认基线请用 `record --from-run`，它要求来源 run 带 `run.json` 指纹且与当前 case 一致；`--promote` 在装配失败、契约差异（状态 / 响应头 / 正文）或装配数变化时保守拒绝。
+- `record_parity_py.py testclient` 通过 `FSC_TESTCLIENT_HOOK` 加载项目适配模块；会真实执行请求（非 GET case 需显式设置 `FSC_ALLOW_WRITES=1`，与 `parity.sh` 同口径），可能触发写副作用。它与 `parity_diff.py` 共用同一套比较器：键顺序默认属于契约，case 可用 `ignore_key_order` 跳过。默认基线请用 `record --from-run`，它要求来源 run 带 `run.json` 指纹且与当前 case 一致；`--promote` 在装配失败、契约差异（状态 / 响应头 / 正文）或装配数变化时保守拒绝。
+- `cases/*.json` 解析失败或不是 JSON 对象时，脚本报错退出并点名文件：静默跳过会让这条 case 从 `parity_diff`、`check`、`fingerprint` 与 `testclient` 的范围里消失，最后只剩一句「全部 case A=0」。
 - `verify-docker.sh test <套名>` 会自动补 `_test` 后缀，支持多套；无参数时跑全量。
 - `verify-docker.sh fmt-apply` 在容器内写回源码可能因挂载视图滞后覆盖新编辑，**建议在宿主机直接跑 `cargo fmt`**。
 - `verify-docker.sh` 默认不做任何删除；需要额外清理时用 `FSC_PRE_BUILD_HOOK` 显式声明。

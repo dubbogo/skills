@@ -92,12 +92,17 @@ for case_file in "$CASES"/*.json "$CASES"/*/*.json; do
   # 域归档后顶层可能无 .json：glob 不展开时为字面量路径，跳过。
   [ -f "$case_file" ] || continue
   # 用 \x1f（unit separator）分隔：空 query 不会被空白分词吞掉，body 里的 `|` 也不会错位。
-  # name 直接拼成输出文件名，path 直接拼成请求 URL：两者都在这里校验。
+  # name 直接拼成输出文件名、path 拼成请求 URL，两者都在这里校验；提取失败要能看到是哪个文件：
+  # 非法 JSON / 非对象的 case 文件在这里就报错退出，而不是被当成「没有 case」。
   case_line=$("$PY" -c '
-import json, os, sys
-import re
-with open(sys.argv[1], encoding="utf-8") as f:
-    d = json.load(f)
+import json, os, re, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        d = json.load(f)
+except (OSError, json.JSONDecodeError) as exc:
+    sys.exit(f"ERROR: case 文件无法解析: {sys.argv[1]}（{exc}）")
+if not isinstance(d, dict):
+    sys.exit(f"ERROR: case 文件必须是 JSON 对象: {sys.argv[1]}")
 name = d.get("name") or os.path.splitext(os.path.basename(sys.argv[1]))[0]
 if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", name) or ".." in name:
     sys.exit(f"ERROR: case 名称非法: {name!r}（{sys.argv[1]}）；"

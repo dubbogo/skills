@@ -89,6 +89,30 @@ class ParityShellTest(unittest.TestCase):
             self.assertIn("c1 (expect 200) saved", result.stdout)
             self.assertIn("契约对齐", result.stdout)
 
+    def test_malformed_case_file_is_reported_with_its_path(self):
+        # 坏掉的 case 文件必须点名，否则报告里只剩一个空名字。
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_executable(bin_dir / "curl", FAKE_CURL)
+            project = root / "rs"
+            shutil.copytree(SCRIPTS, project / "scripts")
+            cases = project / "crates" / "app" / "tests" / "parity" / "cases"
+            cases.mkdir(parents=True)
+            (cases / "broken.json").write_text('{"name": "c1",}', encoding="utf-8")
+            result = subprocess.run(
+                ["bash", str(project / "scripts" / "parity.sh")],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=base_env(bin_dir),
+                cwd=project,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("broken.json", result.stderr)
+
 
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "needs a POSIX bash")
 class ParityShellProjectTest(unittest.TestCase):

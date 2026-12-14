@@ -177,6 +177,25 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## 进程内录制的比较口径与坏 case 处理（2026-12-14）
+
+动机：`record_parity_py.py testclient` 自带一套 `diff_paths`，按排序后的键比较，从不检查键顺序，与 `parity_diff.diff` 的口径不一致——字段重排被判成一致，还能通过 `--promote` 门禁。进程内录制对任何非 GET case 直接整批拒绝，使 contracts.md 推荐的「无 token → 401」与 multipart 用例无法执行。`load_cases` 静默跳过解析失败或非对象的 case 文件，这条 case 会从 `parity_diff`、`check`、`fingerprint` 与 `testclient` 的范围里消失，最后只剩一句「全部 case A=0」。
+
+实现：
+
+- 删除 `diff_paths`，进程内录制改用 `parity_diff.diff`，键顺序默认参与比较，case 的 `ignore_key_order` 生效。
+- 非 GET case 在 `FSC_ALLOW_WRITES=1` 时允许执行（与 `parity.sh` 同口径），未设置时保留原来的整批拒绝并给出该变量名。
+- `_config.load_cases()` 对解析失败或非对象的 case 文件报错退出并点名文件；`parity.sh` 的 case 提取同样点名文件。
+- `record_parity_py.py pick_source` 在没有 `output/parity` 目录时按「没有可用 run」处理，给出指引而不是抛 `FileNotFoundError`。
+- 修正 `_config.py` 与 `verify-docker.sh` 里失效的配置样例路径（`assets/web-service/config.example.env`）。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 322 项，全部通过；新增 8 项覆盖键顺序漂移被报出、`--promote` 被拒、`ignore_key_order` 放行、坏 case 文件点名、非 GET 的写门禁、无 run 时的 `record` 指引。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 322 项，全部通过、14 项跳过（shell 脚本用例按既有约定在本机跳过）。`tests/test_workflow.py` 的临时目录清理 flake（`PermissionError [WinError 32]`）在本轮未复现，它在 `main` 上同样复现，与本次改动无关。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
+
+边界：进程内录制仍只跑了替身模块（无 FastAPI / SQLAlchemy / 数据库），未在真实项目上验证非 GET 用例的写副作用；`parity.sh` 与 `record_parity_py.py` 的其它口径差异不在本轮范围内。
 ## Web 服务双跑脚本的目录、multipart 与 case 校验（2026-12-14）
 
 动机：`parity.sh` 把产物写到脚本父目录，而 `record_parity_py.py` 与 `testclient` 读写的是 `<FSC_RS_ROOT>/output/parity`；两者不是同一个目录时，一次成功的实时双跑之后 `record` 仍然找不到产物。multipart 生成器的失败被 `|| true` 吞掉，坏掉的 case 会静默变成空 body 的 POST。case 的 `name` 与 `path` 未经校验：`name` 直接拼成输出文件名，`path` 直接拼到 base URL 后面，`@host` 形式会被 curl 当成 userinfo 把请求发到别处。
