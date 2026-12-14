@@ -68,13 +68,13 @@ Use $x2rust to identify the source language and assess a first Rust migration un
 Use $review-prs to review this PR locally without posting comments.
 ```
 
-Automatic discovery does not grant permission to publish, push, merge or deploy. Preserve current user instructions and valid prior authorization. Select one review protocol rather than stacking conflicting legacy review skills. The harness retains explicit contract approval and execution-mode gates.
+Automatic discovery does not grant permission to publish, push, merge or deploy. Preserve current user instructions and valid prior authorization. Select one review protocol rather than stacking conflicting legacy review skills. The harness retains explicit contract approval and execution-mode gates. The action-level defaults, including the ones no package currently states, are in [authorization](docs/authorization.md).
 
 ## Structure and maintenance
 
 Each skill has `SKILL.md`, `agents/openai.yaml`, and references. Task Issue output templates live in `assets/`. `x2rust` ships helper scripts under `x2rust/scripts/`, report templates under `x2rust/templates/` and the web-service profile's MIT license text under `x2rust/licenses/`; `compress-wsl` ships its maintenance script under `compress-wsl/assets/`. The repository also includes `scripts/validate.py`, validator regression tests, `.github/` collaboration templates and CI, and `docs/` conversion evidence.
 
-Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
+Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). Two repository-level policy pages sit next to them: [authorization](docs/authorization.md) fixes the shared action-level floor that all six packages inherit, with an index of where each package states its own grant; [knowledge layers](docs/knowledge-layers.md) fixes the rules/experiences/diagnostics precedence, the promotion gate and where retired guidance must be reconciled. `tests/test_governance_docs.py` fails when a package has no authorization row, when a cited statement no longer exists verbatim, or when either README stops linking the two pages. This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
 
 ## Validation
 

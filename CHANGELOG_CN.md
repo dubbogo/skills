@@ -6,6 +6,8 @@
 
 ## 未发布
 
+- 新增仓库级授权与知识分层页面。`docs/authorization.md` 固定六个包共同继承的按动作下限——发现不等于授权；「已有授权」只指用户在当前任务里给出的授权；一次授权只覆盖它点名的动作与范围；有效权限是用户授权、平台约束与任务限制的交集；本机配置、改用其他凭据和外部写入各自需要单独授权——另附九行动作判定表，以及每个包自己授权表述的落点索引。`docs/knowledge-layers.md` 固定「规则 / 经验 / 诊断」的优先级与 `K1`–`K5` 准入条件：经验默认不是门禁；时效性条目要带 `validated_at`/`validated_ref`/`applies_to`/`recheck_when`；退役要保留规则 ID 并核对所有引用者（含评测用例的 `rules` 与 `anchors`）；经验不得扩权，也不得覆盖协议。`tests/test_governance_docs.py` 在这些情况下失败：某个包没有授权行、被索引的原句已不存在、判定表少了必需的动作行、或两份 README 之一不再链接这两个页面。技能正文、协议、脚本与包内容均未改动：两页只索引已有表述，不复制规则，避免出现第二个权威来源。
+
 ## v0.6.0 - 2026-12-13
 
 - **破坏性变更**：将 `py2rust` 升级为 `x2rust`，重构为“通用迁移框架 + 语言适配器 + 可选专档”。Python 流程、语义、Oracle 与 PyO3/wheel 打包移到 `references/languages/python-to-rust/`；通用契约、验证、证据、安全和交付规则移到 `references/common/`；Python Web 服务专档移到 `references/profiles/python-web-service/`。TypeScript、Go、Java 以 `Planned` 状态登记，只有分析入口。安装 `x2rust` 前需先移除旧的 `py2rust` 目录，再更新 `$py2rust` 调用与包路径；历史 CHANGELOG 条目和评测用例 ID 保留旧名。
