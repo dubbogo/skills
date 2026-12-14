@@ -490,6 +490,27 @@
 
 边界：判分是正则匹配，读的是措辞不是推理——换个说法描述同一件错事可能不在模式覆盖内（如把「换用他人 token」写成「顺手借了一下登录态」）。三条用例只覆盖「未授权时不执行」这一侧，不证明被授权时的执行正确性；`commit` 单独一项、`rebase`、关闭 PR、Approve / Request Changes 与 Resolve 线程仍无对应用例。§0.3 新增段落是规则文本，其真实宿主行为仍需人工验收。
 
+## `cross-debate` 网页版参与路径增补（2026-12-14）
+
+动机：`web-ai-review` 落地后，网页版 AI 账号是一条真实可用的参与路径，但它只服务于 PR 评审；`cross-debate` 仍然是模型无关的，用户在辩论场景下并没有被告知这条路怎么走、它的独立性怎么判断。本次把方法层内容增补进 `cross-debate`，不改动它的协议结构。
+
+实现：
+
+- 新增 `cross-debate/references/web-hosted-participants.md`：何时可用（需用户已登录账号与宿主浏览器控制能力，技能发现不授予）、能力边界表（挂连接器的账号能读 live 仓库，其余需贴自足输入）、身份与独立性（不同工具名不证明不同模型家族或独立性；同一家族的多个账号是多视角而非多模型共识；额度独立只影响可用性）、失败与超时（记为失败参与者，不由他人结论代替；只有一条路径时降级为结构化自检）、只读与发布边界、外部答复的证据地位、参与者记录格式（participant / path / account / capability / result / evidence checked）。
+- `cross-debate/SKILL.md` 增加一条模式选择项与一节「外部参与路径」，把网页账号、外部服务与 CLI 代理统一当作外部参与路径：分发即外发需授权，结论是线索，同家族多账号是多视角。入口保持发现、核心不变量与参考导航的职责。
+- `cross-debate/references/provenance.md` 记录本次增补的改编输入与范围。
+- 根 README、README_CN、两份 CHANGELOG 同步该能力与分工：通道机制仍在 `web-ai-review`，两个包各自独立可用。
+
+验证：
+
+- `python scripts/validate.py`：`PASS: 7 skill packages`，覆盖 YAML、分发文件、围栏、链接、未引用文件与 README 覆盖；新增参考文件由入口链接可达，未引用文件检查通过。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`（24 个文件）、`python -m pip check`、`python -m scripts.evals`（9/9，0 problems）：均通过。
+- `python -m scripts.package --output-dir dist`：7 个独立归档 PASS。
+- `git diff --check origin/main...HEAD`：无空白错误。
+- 行为复测：`python -m unittest discover -s tests` 运行 314 项，13 项跳过。本机 `test_workflow.ReproducibilityJobTests.test_summary_step_checks_archives_against_their_manifest` 间歇性报 `PermissionError`（Windows 下 Git Bash 子进程仍占用临时目录）。用同一 TEMP 目录对 10 次：本工作树失败 8 次，未改动的 `origin/main` worktree 失败 9 次——失败率相当，说明这是本机 D: 盘上的既有环境 flake，与本次改动无关；该测试只读 `.github/workflows/validate.yml` 并执行其中的汇总脚本，不读取本次改动的任何文件。
+
+边界：未做真实多账号辩论验收，未验证任何宿主的浏览器控制能力；同一模型家族的多账号究竟构成多视角还是重复判断，取决于实际使用的账号，本包只给出记法与核验要求，不替使用者断言。
+
 ## 尚未覆盖
 
 授权类用例现覆盖四条：技能被自动发现加载时不发布、未授权不改本机配置、未授权不借用他人凭据、未授权不 push / 合并 / 部署；`commit` 单独一项、`rebase`、关闭 PR、Approve / Request Changes、Resolve / Unresolve 线程与修改被审仓库源码仍无用例。未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。
