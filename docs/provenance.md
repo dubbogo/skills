@@ -24,7 +24,7 @@
 
 ## 2026-12-06 WSL 磁盘压缩脚本改编
 
-按维护者提供的本机 WSL 磁盘压缩脚本改编出 `compress-wsl` 包，导入日期为 2026-12-06。输入材料为 `compress_fixed.ps1`，原始字节 SHA-256 为 `61bdc6a8c2294e062ca444e36fbce60f5ba9c8e09edebf378f0608cbfa394c4f`；该摘要与包内记录一致。本包以 Python 3.11+ 标准库重写并参数化原脚本的硬编码发行版名、用户名与路径，导出前的内部清理与 socket 清理两段 bash 逻辑按原行为保留。改编范围、逐项差异和未改动项见 [compress-wsl 的 provenance](../compress-wsl/references/provenance.md)，归属保留在 `compress-wsl/NOTICE`。本次改编未在目标主机上重放原脚本的完整流程，各发行版的实际行为以用户主机的验收输出为准。
+按维护者提供的本机 WSL 磁盘压缩脚本改编出 `compress-wsl` 包，导入日期为 2026-12-06。输入材料为 `compress_fixed.ps1`，原始字节 SHA-256 为 `61bdc6a8c2294e062ca444e36fbce60f5ba9c8e09edebf378f0608cbfa394c4f`；该摘要与包内记录一致。本包以 Python 3.11+ 标准库重写并参数化原脚本的硬编码发行版名、用户名与路径；导出前的内部清理与 socket 清理两段 bash 保留原清理逻辑，但改为按命令存在性判断，缺少 `apt-get` 或 `journalctl` 时自动跳过。改编范围、逐项差异和未改动项见 [compress-wsl 的 provenance](../compress-wsl/references/provenance.md)，归属保留在 `compress-wsl/NOTICE`。本次改编未在目标主机上重放原脚本的完整流程，各发行版的实际行为以用户主机的验收输出为准。
 
 ## 2026-12-07 上游工作流改编
 
