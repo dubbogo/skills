@@ -176,6 +176,29 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## web-ai-review 新增包（2026-12-14）
+
+动机：本机验证过的「网页版 AI 账号评审通道」此前只存在于维护者个人技能目录，缺少可分发、可复核的形态。评审协议（`review-prs`）与多视角结构（`cross-debate`）已存在，缺口是执行通道与证据仲裁的职责边界：谁负责把同一份 live 快照分发给多个网页版账号、谁负责按 exact head 判定一条 finding 是否成立。
+
+实现：
+
+- 新增 `web-ai-review` 包：入口 `SKILL.md`、通道就绪与修复 `references/channels.md`、各路 prompt 模板 `references/prompts.md`、来源与改编边界 `references/provenance.md`、取 PR 快照的脚本 `scripts/pr_snapshot.py`；自带 `LICENSE` 与 `NOTICE`，按目录独立分发。
+- 快照脚本由 PowerShell 改写为 Python 3.11+ 标准库实现：`--list` 列出开放 PR 的精确 head，`--number` 落地 diff 与元数据，PR 非 OPEN 时直接终止并以非零码退出；不再依赖 PowerShell 执行策略，也不再硬编码用户目录。
+- 入口与根 README、README_CN 明确分工：本包是执行通道，只产出线索，定级、行内评论与合并结论仍归 `review-prs`；需要宿主提供浏览器控制能力，只能触达文本模型时降级为贴 diff 模式。
+- 来源与改编边界记入包内 `references/provenance.md`、仓库 `docs/provenance.md` 与 `docs/source-manifest.json`（输入摘要 `a405ef29…059ad1b76`）。
+
+验证：
+
+- `python scripts/validate.py`：`PASS: 7 skill packages`，覆盖 YAML、分发文件、围栏、链接、未引用文件与 README 覆盖。
+- `python -m unittest discover -s tests`：运行 314 项，301 项通过、13 项跳过。
+- `python -m pip check`：无依赖冲突。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`（24 个文件）、`python -m ruff check --isolated --select E9,F web-ai-review`：均通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems。
+- `python -m scripts.package --output-dir dist`：7 个独立归档 PASS，含 `web-ai-review.zip`。
+- 脚本功能验证：`--list` 输出 `dubbogo/nature` 4 个开放 PR 的精确 head（`#16` ed0c52a1、`#15` 4fa709a8、`#14` ce2d89da、`#13` ec077fa1）；`--number 14` 落地 diff 并报告 22 个改动文件；对已合并的 PR #17 直接终止、退出码 1；`--list` 与 `--number` 同时给出时报互斥错误。
+
+边界：未做 live 宿主安装与自动发现验收；通道可用性取决于使用者的浏览器、扩展与宿主，包内不携带账号、凭据或扩展二进制；来源材料记录的是维护者本机的一次试点，不构成对其他仓库或环境的验证；本地检查不等于远端 CI 通过，本次改动的 run 状态须在推送后核实。
+
 ## 尚未覆盖
 
 未做 live 宿主安装与自动发现验收、真实双 Agent 全流程、真实 Issue 发布或 PR 行内写入、PowerContext 原生构建与性能验收。`cross-debate` 与 `review-docs` 的指令型行为（单路径降级为标注自检、独立核查与同上下文自检的区分）同样未做离线独立评估或真实宿主验收：当前上下文只有结构校验与源码审读，不具备独立评估所需的隔离执行环境；两项只做过 2026-12-07 的源码级改编边界核对（逐字重复与宿主特定内容清除）。未宣称复验 10 个仓库的所有历史规则，未逐个验证远端 URL。Linux/Windows × Python 3.11/3.14 CI 配置已提供，但本次改动的远端 run 状态须在实际推送后核实；不能把本地检查或离线推演写成远端通过。

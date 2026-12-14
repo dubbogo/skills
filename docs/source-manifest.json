@@ -47,6 +47,34 @@
           "working_tree_sha256": "f66d64eeb01ddd1676df9309954a85d3a1f7a835aebde24e83cc4faa0396dffd"
         }
       ]
+    },
+    {
+      "imported_at": "2026-12-14",
+      "material": "Maintainer-supplied local browser-channel review workflow (review-webs), published as web-ai-review",
+      "working_tree_sha256": "a405ef293a70f34ca22aad3f2c926812c8a7a22b1badaf04e42d9ac059ad1b76",
+      "adapted_from_input": true,
+      "files": [
+        {
+          "source": "review-webs entrypoint",
+          "working_tree_sha256": "021787059d41ecdcb474272423317775dde544e69e8e2be25d7f28d0bb57635b"
+        },
+        {
+          "source": "review-webs interface metadata",
+          "working_tree_sha256": "65a6388d83ce977e0c10b1448513aa9feea20a2edf38dda6793c3959595130a3"
+        },
+        {
+          "source": "review-webs channel notes",
+          "working_tree_sha256": "146d42573c53ef084037d85380573b693d49d6451050e170392fbd9ab7d6dc97"
+        },
+        {
+          "source": "review-webs prompt templates",
+          "working_tree_sha256": "9ec444acf3999f747fc8f1f356a254c516bb97bde6fab36a1c8f6d1f9116ba14"
+        },
+        {
+          "source": "review-webs snapshot script",
+          "working_tree_sha256": "644ac82534112ab578e165f71942973ebfdfe322f1d075574e2f88e21ec0c868"
+        }
+      ]
     }
   ]
 }

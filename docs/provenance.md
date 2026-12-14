@@ -37,3 +37,11 @@
 按维护者的新决策，将 `py2rust` 升级为 `x2rust`：目录、frontmatter、调用名和包内入口同步改名；原 Python 迁移能力保留为 Python 适配器，通用规则拆到 `references/common/`，TypeScript/Go/Java 以 `Planned` 状态登记，Python Web Service Profile 迁到 `references/profiles/python-web-service/`。本次重构不引入 Anneal 依赖，不复制其 Lean/MIR/Receipt Schema/CI，也未实现 TypeScript、Go 或 Java 的可执行适配器。
 
 历史 CHANGELOG 和本节早期条目中的 `py2rust` 保留为历史名称；当前维护源是 [x2rust 的 provenance](../x2rust/references/provenance.md)。
+
+## 2026-12-14 网页 AI 账号评审通道改编
+
+按维护者指示，把本机生成的 `review-webs` 技能目录改编为 `web-ai-review` 包，导入日期为 2026-12-14。来源材料是维护者 Codex 技能根下的 `review-webs`（入口、通道说明、prompt 模板与一个取 PR 快照的脚本），按来源文件顺序拼接原始字节后的 SHA-256 为 `a405ef29…059ad1b76`，逐份文件摘要见 [source-manifest.json](source-manifest.json)。
+
+改编范围：目录与调用名由 `review-webs` 改为 `web-ai-review`；取 PR 快照的脚本由 PowerShell 改写为 Python 3.11+ 标准库实现；硬编码的用户目录改为按环境变量推导（Windows 上是 `%LOCALAPPDATA%`）；宿主专有的浏览器控制接口名保留为示例，通用要求写成与宿主无关的表述。改编范围、逐项差异与未改动项见 [web-ai-review 的 provenance](../web-ai-review/references/provenance.md)，归属保留在 `web-ai-review/NOTICE`。
+
+本次导入没有复制任何账号、凭据或扩展二进制，也没有把来源机器上的通道状态当作可移植能力：通道是否可用取决于使用者的浏览器、扩展与宿主。来源材料记录的是一次真实 PR 评审试点，不构成对其他仓库或环境的验证记录。

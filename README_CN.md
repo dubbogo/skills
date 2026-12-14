@@ -18,8 +18,11 @@
 | [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附已校验的导出 tar 与默认用户检查 |
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询 | 标明来源的观点与基于证据的综合结论 |
 | [review-docs](review-docs/SKILL.md) | 基于源码撰写发布说明、迁移指南或 API 文档 | 经过事实核查的技术文档 |
+| [web-ai-review](web-ai-review/SKILL.md) | 用网页版 AI 账号（挂 GitHub 连接器的 ChatGPT、Gemini、Grok）评审 PR | 多账号结论，并按 exact head 在本地仲裁 |
 
 Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fork 身份。诊断经验不自动增加检查门禁。
+
+`web-ai-review` 是执行通道，不是第二套评审协议：它把同一份 live 快照分发给多个网页版账号，再按 exact head 在本地仲裁每条 finding；定级、行内评论与合并结论仍由 [`review-prs`](review-prs/SKILL.md) 负责。它需要宿主提供浏览器控制能力，只能触达文本模型时降级为贴 diff 模式。
 
 未设置 `REVIEW_ROOT` 时，PR 审查镜像默认放在当前用户 home 下的 `pr-review/`（Windows：`%USERPROFILE%\pr-review`）。设置该变量可指定其他任务目录。
 
@@ -54,6 +57,8 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 **从 `pr-review` 迁移：** 该版本把技能目录从 `pr-review` 重命名为 `review-prs`。安装 `review-prs` 不会删除已安装的 `pr-review`：两个包会同时被主机发现，旧副本继续生效，`$pr-review` 调用也不会迁移。请从技能根目录删除旧的 `pr-review`，并把现有调用改为 `$review-prs`。
 
 **历史说明（v0.1.1）：** 该版本把技能目录从 `task-issue-harness` 重命名为 `task-issue`。v0.1.1 之后的安装不受影响；更旧的布局需先从技能根目录删除旧的 `task-issue-harness` 再安装 `task-issue`，否则两个包会同时被主机发现，旧副本继续生效，`$task-issue-harness` 调用也不会迁移。现有调用需改为 `$task-issue`。
+
+**从本地 `review-webs` 技能迁移：** `web-ai-review` 是该本地流程改名后的发布形态。安装 `web-ai-review` 不会删除已安装的 `review-webs`：两个包会同时被主机发现，旧副本继续生效，`$review-webs` 调用也不会迁移。请从技能根目录删除旧的 `review-webs`，并把现有调用改为 `$web-ai-review`。
 
 目标已存在时示例会停止，避免覆盖旧安装。宿主使用其他路径时采用其实际配置；按宿主要求刷新或重开会话，先确认技能已列出。每个包自带 `LICENSE`、`NOTICE`，不依赖相邻技能、原工作目录或必需 MCP 服务。安装由用户选择执行，不自动改全局 agent 配置。
 
