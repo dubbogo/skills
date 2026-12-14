@@ -6,6 +6,9 @@ openpyxl writes 100.0 as `<v>100</v>` and reads it back as an int, so a toleranc
 branch that only accepts floats never applies to values that land on a whole number.
 """
 
+import contextlib
+import importlib.util
+import io
 import os
 import subprocess
 import sys
@@ -80,6 +83,47 @@ class VerifyArtifactsXlsxTest(unittest.TestCase):
         result = self.compare([[100.0]], [[90.0]], "--rel-tol", "1e-9")
         self.assertEqual(result.returncode, 1)
         self.assertIn("100 != 90", result.stdout)
+
+    def test_two_large_integers_are_compared_exactly(self):
+        # openpyxl 的 writer 会把 >2^53 的整数按 double 写出，所以这里直接给 cmp_xlsx
+        # 喂整数单元格：float() 会把这两个不同的 int 落到同一个 double。
+        from openpyxl import load_workbook as real_load_workbook
+
+        class FakeSheet:
+            def __init__(self, rows):
+                self._rows = rows
+
+            def iter_rows(self, values_only=True):
+                return iter(self._rows)
+
+        class FakeBook:
+            def __init__(self, rows):
+                self.sheetnames = ["S"]
+                self._rows = rows
+
+            def __getitem__(self, name):
+                return FakeSheet(self._rows)
+
+        # 2^53+1 与 2^53 是两个不同的整数，但 float() 都把它们落到 9007199254740992.0。
+        left, right = 2**53 + 1, 2**53
+        spec = importlib.util.spec_from_file_location("verify_artifacts_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        import openpyxl
+
+        def fake_load(path, **kwargs):
+            return FakeBook([[left]]) if Path(path).name == "py.xlsx" else FakeBook([[right]])
+
+        openpyxl.load_workbook = fake_load
+        try:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = module.cmp_xlsx(Path("py.xlsx"), Path("rs.xlsx"), 0.0)
+        finally:
+            openpyxl.load_workbook = real_load_workbook
+        self.assertEqual(code, 1, buf.getvalue())
+        self.assertIn(f"{left} != {right}", buf.getvalue())
 
 
 if __name__ == "__main__":

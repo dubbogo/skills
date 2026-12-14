@@ -110,6 +110,17 @@ class SchemaLintTypesTest(unittest.TestCase):
         self.assertEqual(report["bad"], [])
         self.assertEqual(report["ok"], 1)
 
+    def test_parenthesised_count_is_recognised(self):
+        # 整条语句被一对括号包住时，SELECT 仍在最外层，不能被当成子查询跳过。
+        code, report = self.check('let n: i64 = sqlx::query_scalar("(SELECT COUNT(*) FROM t)");\n')
+        self.assertEqual(report["bad"], [])
+        self.assertEqual(report["ok"], 1)
+
+    def test_parenthesised_count_with_a_wrong_type_still_fails(self):
+        code, report = self.check('let n: i32 = sqlx::query_scalar("(SELECT COUNT(*) FROM t)");\n')
+        self.assertEqual(code, 1)
+        self.assertIn("COUNT(*) 是 int8", report["bad"][0]["reason"])
+
     def test_count_inside_a_cte_body_does_not_make_a_wrong_type_pass(self):
         code, report = self.check(
             'let n: i32 = sqlx::query_scalar("WITH c AS (SELECT id FROM t) '

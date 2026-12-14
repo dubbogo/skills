@@ -76,6 +76,13 @@ def cmp_xlsx(py_path: Path, rs_path: Path, rel_tol: float) -> int:
                     and isinstance(x, (int, float))
                     and isinstance(y, (int, float))
                 ):
+                    # 两侧都是 int 时按整数比较：float() 会把 >2^53 的不同整数落到
+                    # 同一个 double，真实差异会被 isclose 判等而放行。
+                    if isinstance(x, int) and isinstance(y, int):
+                        if x != y:
+                            print(f"FAIL [{name}] ({r},{c}) 整数 {x!r} != {y!r}")
+                            failed += 1
+                        continue
                     # openpyxl 把 `<v>100</v>` 读成 int、`<v>100.0</v>` 读成 float，
                     # 两种都要进数值分支：只收 float 时整数值永远走不到容差判定。
                     fx, fy = float(x), float(y)

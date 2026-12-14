@@ -158,6 +158,39 @@ def strip_sql_comments(sql: str) -> str:
     return "".join(out)
 
 
+def _matching_close_paren(s: str, start: int) -> int:
+    """返回 s[start] 处 `(` 对应的 `)` 下标；引号内的括号不计数。"""
+    depth = 0
+    i, n = start, len(s)
+    while i < n:
+        ch = s[i]
+        if ch in "'\"":
+            j = s.find(ch, i + 1)
+            if j == -1:
+                return -1
+            i = j + 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def strip_outer_parens(s: str) -> str:
+    """剥掉包住整条语句的成对最外层括号：`(SELECT ...)` 的 SELECT 仍是顶层。"""
+    s = s.strip().rstrip(";").strip()
+    while s.startswith("("):
+        close = _matching_close_paren(s, 0)
+        if close != len(s) - 1:
+            break
+        s = s[1:close].strip()
+    return s
+
+
 def first_top_level_select(s: str):
     """深度 0、引号外的第一个 SELECT 关键字；CTE 内部的 SELECT 不算。"""
     depth = 0
@@ -184,7 +217,7 @@ def is_top_level_count(sql: str | None) -> bool:
     """最外层 SELECT 的返回表达式是否就是 `COUNT(*)`（子查询里的 COUNT 不算）。"""
     if not sql:
         return False
-    s = strip_sql_comments(sql)
+    s = strip_outer_parens(strip_sql_comments(sql))
     m = first_top_level_select(s)
     if not m:
         return False
