@@ -15,6 +15,13 @@ LAYERS = DOCS / "knowledge-layers.md"
 # 索引行形如 `| 名称 | [标签](相对路径) | `必须逐字存在的原句` |`。
 ROW = re.compile(r"^\| ([^|]+?) \| \[[^\]]+\]\(([^)]+)\) \| `([^`]+)` \|\s*$", re.M)
 
+# 判定表的数据行形如 `| 动作 | 默认判定 | 依据 |`；第一格是动作，第二格是判定。
+MATRIX_ROW = re.compile(r"^\| ([^|]+?) \| ([^|]+?) \|", re.M)
+
+# 判定只允许这三种写法。空白格不算「没写」而是「没决定」，读起来比错误的默认更像允许，
+# 所以第二格为空、或换成「视情况」「待定」这类措辞时必须失败。
+MATRIX_VERDICTS = ("允许", "需明确授权", "禁止")
+
 # 判定表必须覆盖的动作。少一行就少一类动作的默认判定，而空白比错误的默认更容易被读成「允许」。
 REQUIRED_ACTIONS = (
     "读取公开资料与当前快照",
@@ -57,8 +64,21 @@ class GovernancePageTests(unittest.TestCase):
     def test_authorization_matrix_keeps_required_actions(self):
         # 只看索引之前的判定表：索引行里也有「创建 Issue」字样，混在一起会让缺失的行读成存在。
         matrix = AUTHORIZATION.read_text(encoding="utf-8").split("## 各包现行表述")[0]
+        rows = {action.strip(): verdict.strip() for action, verdict in MATRIX_ROW.findall(matrix)}
         for action in REQUIRED_ACTIONS:
-            self.assertIn(action, matrix, f"判定表缺少动作：{action}")
+            with self.subTest(action=action):
+                # 只看「整格是这张表的一行」：正文段落里提到这个动作，不等于表里给了判定。
+                verdict = next(
+                    (value for label, value in rows.items() if label.startswith(action)),
+                    None,
+                )
+                self.assertIsNotNone(verdict, f"判定表缺少动作行：{action}")
+                self.assertIn(
+                    verdict,
+                    MATRIX_VERDICTS,
+                    f"{action} 的默认判定必须是 {'/'.join(MATRIX_VERDICTS)} 之一，"
+                    "空白或「视情况」会被读成允许",
+                )
 
     def test_layer_anchors_still_exist(self):
         rows = index_rows(LAYERS)

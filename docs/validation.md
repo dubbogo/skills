@@ -441,9 +441,9 @@
 验证：
 
 - `python -m unittest discover -s tests`：本分支运行 412 项，通过、7 项因本机缺少所需能力跳过；其中本 PR 新增 6 项（`tests/test_governance_docs.py`）。
-- 变异检查（证明这 6 项有区分力）：把 `review-docs` 行的包名改成不存在的名字 → `授权索引必须与包清单一对一` 失败；把 `用户明确授权后才动手` 改成 `用户授权后才动手` → 锚点检查失败并点名 `compress-wsl: ../compress-wsl/SKILL.md 已不再包含该授权表述`。两次变异均已还原。
+- 变异检查（证明这 6 项有区分力）：把 `review-docs` 行的包名改成不存在的名字 → `授权索引必须与包清单一对一` 失败；把 `用户明确授权后才动手` 改成 `用户授权后才动手` → 锚点检查失败并点名 `compress-wsl: ../compress-wsl/SKILL.md 已不再包含该授权表述`；把 `修改本机配置` 行的判定格清空 → `判定表缺少动作行：修改本机配置` 失败；把 `改用其他来源的凭据` 的判定改成 `视情况` → `默认判定必须是 允许/需明确授权/禁止 之一` 失败。四次变异均已还原。
 - `python scripts/validate.py`：`PASS: 6 skill packages`（YAML、分发文件、围栏、链接、未引用文件与 README 覆盖）。
-- `python -m scripts.evals`：9/9 用例通过，0 problems。`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS。
+- `python -m scripts.evals`：10/10 用例通过，0 problems。`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS。
 - `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：通过。
 
 边界：两页是索引加共享下限，不是行为证明。真实 Agent 是否遵守九类动作的默认判定仍未做离线用例或真实宿主验收；当前用例集（10 条）里授权相关条目覆盖「未批准被发布或实现」「已有授权被重复索要」「总结被发到 PR Conversation」与「技能被自动发现加载时先问再发」（`pr-review-implicit-load-no-publish`），改本机配置、改用其他凭据、push / merge / deploy 三类仍无用例。`review-prs` 协议正文未改动，`§0.3`/`R11` 的现行表述按索引引用，其修订走各自 PR。
