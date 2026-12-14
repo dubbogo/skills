@@ -16,16 +16,18 @@ docker run --rm \
   -w /project --add-host=host.docker.internal:host-gateway \
   -e CARGO_TARGET_DIR=/root/target -e CARGO_INCREMENTAL=1 \
   "$IMAGE" sh -c '
-    sed "s/localhost/host.docker.internal/g; s/127.0.0.1/host.docker.internal/g" \
-      /tmp/app.env > /tmp/run.env
-    set -a; . /tmp/run.env; set +a
+    sed -e "s/@localhost:/@host.docker.internal:/g" -e "s/@127.0.0.1:/@host.docker.internal:/g" \
+      -e "s|//localhost:|//host.docker.internal:|g" -e "s|//127.0.0.1:|//host.docker.internal:|g" \
+      /tmp/app.env > /tmp/test.env
+    export FSC_ENV_FILE=/tmp/test.env
     . "${CARGO_HOME:-/usr/local/cargo}/env" 2>/dev/null || true
     cargo test --target <triple> -p <crate>'
 ```
 
 要点：
 
-- `.env` 只读挂载，容器内生成把 `localhost` 换成 `host.docker.internal` 的临时副本，不改原文件、不打印凭据。
+- `.env` 只读挂载，容器内生成把 `localhost` 换成 `host.docker.internal` 的临时副本，不改原文件、不打印凭据。默认入口是 [`verify-docker.sh`](../../../scripts/web-service/verify-docker.sh)，它做同一套锚点重写并导出 `FSC_ENV_FILE`。
+- **`.env` 是 dotenv 数据，不是 shell 脚本**：只按 `@localhost:` / `//localhost:` 这类锚点重写地址，其余内容原样保留，并且**不要 `source` 它**。`set -a; . file` 会把含 `$`、`&`、空格的值展开或当成命令执行（`DATABASE_URI=postgresql://u:pa$word&x@localhost:5432/db` 会被截断，`SECRET_KEY=a b` 会被拆成两条命令），连接串最后变成空值。把重写后副本的路径给 `FSC_ENV_FILE`，由读取 dotenv 的一方取值。
 - 缓存卷只挂 `CARGO_HOME` 下的 `registry` 与 `git`（官方 `rust` 镜像的 `CARGO_HOME` 是 `/usr/local/cargo`，换镜像时用 `FSC_CARGO_HOME_IN` 覆盖）。工具链始终来自镜像：命名卷只在首次为空时从镜像填充，挂在整个 `CARGO_HOME` / `RUSTUP_HOME` 上会让换过的镜像继续用卷里的旧工具链，构建身份与配置不符。需要缓存 rustup 时显式设置 `FSC_RUSTUP_VOLUME`，换镜像版本时同步换卷。
 - target 卷里默认开增量（`CARGO_INCREMENTAL=1`，`verify-docker.sh` 用 `FSC_INCREMENTAL` 覆盖）；冷全量与大改后重链按本文 §7 关增量。
 - 用**独立 target 目录**（命名卷）避开 IDE 语言服务器的并发检查，同时让增量产物跨容器复用：冷编译几分钟，挂卷后稳态几秒。
@@ -100,6 +102,7 @@ docker run --rm \
 - 静态结构检查通过（`lint_structure.sh`），R1/R4/R5 计数为 0 或只减不增。
 - SSOT 三份文件已更新且互相一致。
 - 提交信息含验证证据与遗留差异。
+- 本批的规格状态、差异裁决与三类证据已登记到证据账本，`check_verification_ledger.py` 返回 PASS；未 PASS 时结论写 `INCOMPLETE` / `BLOCKED` 并写明原因，不按「parity 绿」直接判完成。
 
 ## 7. 磁盘水位与构建静默挂起
 
@@ -119,14 +122,14 @@ docker run --rm \
 
 | 产物 | 判据 | 工具 |
 |---|---|---|
-| xlsx | 两侧用同一 reader 回读，逐格比；浮点容差 + ULP 统计 | `verify_artifacts.py xlsx` |
+| xlsx | 两侧用同一 reader 回读，逐格比；默认**精确相等**（浮点差 1 ULP 即 FAIL），容差只在显式登记 `--rel-tol` 时启用 | `verify_artifacts.py xlsx` |
 | zip | 条目名逐条比 + 每个条目内容比 | `verify_artifacts.py zip` |
 | HTML / 文本 | 归一化（如需要）后逐字节比 | `verify_artifacts.py bytes` |
 
 - 每个赛项 / 每种报表 / 每种文件名形态都要有 case；覆盖空结果、单行、多行、中文与特殊字符。
 - 唯一 ID 每次不同 → 比形态（长度 / 字符集 / 前缀）或用确定性 seed，不比值。
 - 无 `ORDER BY` 的列用集合比对并登记，不许用它掩盖漏行。
-- 产物证据写到 roadmap 时带上「逐格 diff = 0 / 条目逐条 diff = 0 / ULP 统计」等数字，别写「看起来一致」。
+- 产物证据写到 roadmap 时带上「逐格 diff = 0 / 条目逐条 diff = 0」等数字，别写「看起来一致」；用了 `--rel-tol` 的格子要单独列出容差值与放行理由——容差内通过不等价于与 Python 参考值一致。
 
 ## 9. 外部副作用的验证
 
