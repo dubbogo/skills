@@ -6,11 +6,11 @@
 
 | 步骤 | 风险 | 恢复手段 |
 |---|---|---|
-| Step 1–2.5（清理/关闭/清 socket） | 中；删除 `/var/log` 下 `*.log` / `*.gz`、`/tmp` 旧文件与运行时 socket。日志在导出前即被删除，WSL 重启无法恢复历史内容 | 需要保留的日志须在**执行前**自行备份；socket 重启后自动重建 |
-| Step 3 导出 | 导出中断或 tar 不完整 | **尚未注销发行版**，修正后重跑即可；但 Step 1 已删除的缓存与旧日志无法恢复 |
-| Step 4 注销 | 唯一不可逆步骤；此后数据只在 tar 里 | 见下方"tar 恢复" |
-| Step 5 导入 | 导入失败（路径占用、空间不足） | tar 仍在；按下方命令重试或换路径导入 |
-| Step 6 用户配置 | 导入后默认进入 root | 补 `[user] default=` 后 `wsl --shutdown` 再进 |
+| 步骤 3–5（清理/关闭/清 socket） | 中；删除 `/var/log` 下 `*.log` / `*.gz`、`/tmp` 旧文件与运行时 socket。日志在导出前即被删除，WSL 重启无法恢复历史内容 | 需要保留的日志须在**执行前**自行备份；socket 重启后自动重建 |
+| 步骤 6 导出 | 导出中断或 tar 不完整 | **尚未注销发行版**，修正后重跑即可；但步骤 3 已删除的缓存与旧日志无法恢复 |
+| 步骤 7 注销 | 唯一不可逆步骤；此后数据只在 tar 里 | 见下方"tar 恢复" |
+| 步骤 8 导入 | 导入失败（路径占用、空间不足） | tar 仍在；按下方命令重试或换路径导入 |
+| 步骤 9 用户配置 | 导入后默认进入 root | 补 `[user] default=` 后 `wsl --shutdown` 再进 |
 
 ## tar 恢复（生命线命令）
 
@@ -28,18 +28,29 @@ wsl --import <发行版名> <目标目录> <tar 路径> --version 2
 
 ### 导出报 `pax format cannot archive sockets`
 
-WSL 在运行，socket 未清理。先 `wsl --shutdown`，确认脚本 Step 2.5 已执行，再重试。若反复出现，检查是否有守护进程（docker、systemd 服务）在 shutdown 后立即重建 socket——先停掉 Docker Desktop。
+WSL 在运行，socket 未清理。先 `wsl --shutdown`，确认脚本步骤 5 已执行，再重试。若反复出现，检查是否有守护进程（docker、systemd 服务）在 shutdown 后立即重建 socket——先停掉 Docker Desktop。
 
 ### 导入后默认是 root
 
 WSL 的默认用户有两个记录位置：`/etc/wsl.conf` 的 `[user] default=`，以及 Windows 端注册表（`HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss` 下该发行版键的 `DefaultUid`）。注销会丢掉后者；`wsl.conf` 里有 `[user]` 段则不受影响。
 
-`wsl.conf` 没有 `default=` 行时补上（把 `alex` 换成实际用户名）：
+`wsl.conf` 没有可用的 `default=` 值时补上（把 `alex` 换成实际用户名）。**先看清文件现状再选一种做法**：文件里已经有 `[user]` 段时再追加一个同名段会让 `wsl.conf` 解析失败，导入后仍进 root。
+
+情况一：文件里**没有** `[user]` 段——在文件末尾追加一个新段：
 
 ```bash
 wsl -d <发行版> -u root -- bash -c "printf '\n[user]\ndefault=alex\n' >> /etc/wsl.conf"
 wsl --shutdown
 ```
+
+情况二：文件里**已有** `[user]` 段——在该段内改写 `default=` 的值，不要新建第二个 `[user]` 段：
+
+```bash
+wsl -d <发行版> -u root -- bash -c "sed -i 's/^default=.*/default=alex/' /etc/wsl.conf"
+wsl --shutdown
+```
+
+段内根本没有 `default=` 这一行（只有注释或其他键）时，用脚本的 `--default-user` 重跑导入最省事：脚本会区分"段内已有该键（原地替换）"、"段内没有该键（插在段头之后）"和"没有 `[user]` 段（追加新段）"三种情况，不会产生重复段或同名键。
 
 之后 `wsl -d <发行版> -- whoami` 验证。不想改 `wsl.conf` 时，也可以进发行版后以目标用户创建文件再手动改，但 `wsl.conf` 是持久方案。
 
@@ -55,6 +66,8 @@ wsl --shutdown
 ### 导入路径被占用 / 报路径错误
 
 注册表读到的原 `BasePath` 可能含 `\\?\` 前缀或残留旧目录；脚本已处理前缀。仍失败时显式传 `--import-path` 指向一个**不存在**的新目录（脚本会先行创建，`wsl --import` 也会自行创建），成功后再清理旧目录。
+
+脚本在预检阶段就会拒绝两种注定失败的导入路径：目标已存在但不是目录；目标目录里已经有别的发行版的 `ext4.vhdx`（注册表原路径里的那个除外，它属于当前发行版，注销时会被删除）。这两种情况如果拖到 `wsl --unregister` 之后才发现，失败时数据只剩 tar。
 
 ## 与用户沟通的边界
 

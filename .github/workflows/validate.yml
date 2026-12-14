@@ -35,7 +35,7 @@ jobs:
       - run: python -X utf8 -m ruff check scripts tests
       - run: python -X utf8 -m ruff format --check scripts tests
       # Skill-shipped scripts keep their own style; gate syntax errors and undefined names.
-      - run: python -X utf8 -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets
+      - run: python -X utf8 -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets
       - run: python -X utf8 scripts/validate.py
       - run: python -X utf8 -m unittest discover -s tests -v
       - run: python -X utf8 -m scripts.package --output-dir dist

@@ -114,6 +114,15 @@ class CaseNameTest(unittest.TestCase):
             self.load_cases()
         self.assertIn("case 名称非法", str(ctx.exception))
 
+    def test_non_string_name_is_rejected_without_a_traceback(self):
+        for bad in (123, ["c1"]):
+            with self.subTest(name=bad):
+                self.write_case("evil", {"name": bad, "path": "/x"})
+                with self.assertRaises(SystemExit) as ctx:
+                    self.load_cases()
+                self.assertIn("case 名称非法", str(ctx.exception))
+                (self.cases / "evil.json").unlink()
+
 
 if __name__ == "__main__":
     unittest.main()

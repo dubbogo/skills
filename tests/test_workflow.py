@@ -2,6 +2,7 @@
 """Guard the Git whitespace check used by the push workflow."""
 
 import hashlib
+import os
 import shutil
 import subprocess
 import tempfile
@@ -41,13 +42,38 @@ def find_bash():
 
 
 def run_git(root, *args):
+    """Run git without the developer's global or system configuration.
+
+    `commit.gpgsign = true` in a global config makes every `git commit` in these
+    tests fail when the signing key is not available to the subprocess, which
+    has nothing to do with the whitespace behaviour under test. Pointing both
+    config files at the null device and disabling signing keeps the test
+    hermetic on any workstation.
+    """
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
     return subprocess.run(
         ["git", *args],
         cwd=root,
         check=True,
         capture_output=True,
         text=True,
+        env=env,
     )
+
+
+def init_repo(root):
+    """Create a throwaway repository whose line endings are not rewritten.
+
+    The fixture writes LF and commits it. A machine-wide `core.autocrlf = true`
+    would clean CRLF into LF on commit and hide the difference between the two
+    fixtures; with it switched off, the committed bytes are exactly what the
+    test wrote, so the whitespace check sees the same content everywhere.
+    """
+    run_git(root, "init")
+    run_git(root, "config", "core.autocrlf", "false")
+    run_git(root, "config", "user.email", "ci@example.invalid")
+    run_git(root, "config", "user.name", "CI")
+    return root
 
 
 def check_tip_whitespace(root):
@@ -110,15 +136,13 @@ class WorkflowWhitespaceTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        run_git(root, "init")
-        run_git(root, "config", "user.email", "ci@example.invalid")
-        run_git(root, "config", "user.name", "CI")
-        return root
+        return init_repo(root)
 
     def commit_file(self, root, name, content, message):
-        (root / name).write_text(content, encoding="utf-8")
+        # LF on disk: the committed bytes are then the bytes under test.
+        (root / name).write_text(content, encoding="utf-8", newline="\n")
         run_git(root, "add", name)
-        run_git(root, "commit", "-m", message)
+        run_git(root, "-c", "commit.gpgsign=false", "commit", "-m", message)
 
     def test_root_and_normal_commits_are_checked(self):
         root = self.create_repo()
@@ -285,15 +309,13 @@ class PushStepDefinitionTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        run_git(root, "init")
-        run_git(root, "config", "user.email", "ci@example.invalid")
-        run_git(root, "config", "user.name", "CI")
-        return root
+        return init_repo(root)
 
     def commit_file(self, root, name, content, message):
-        (root / name).write_text(content, encoding="utf-8")
+        # LF on disk: the committed bytes are then the bytes under test.
+        (root / name).write_text(content, encoding="utf-8", newline="\n")
         run_git(root, "add", name)
-        run_git(root, "commit", "-m", message)
+        run_git(root, "-c", "commit.gpgsign=false", "commit", "-m", message)
 
     def step_by_name(self, name):
         workflow, _ = load_workflow()

@@ -183,6 +183,12 @@ class PreflightTest(unittest.TestCase):
         out = self.run_preflight()
         self.assertIn("case 名称非法", out)
 
+    def test_non_string_case_name_is_reported(self):
+        (self.cases / "b.json").write_text(json.dumps({"name": 123, "path": "/x"}), "utf-8")
+        out = self.run_preflight()
+        self.assertIn("case 名称非法", out)
+        self.assertNotIn("Traceback", out)
+
 
 if __name__ == "__main__":
     unittest.main()

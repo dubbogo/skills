@@ -2,12 +2,17 @@
 <!-- Modified for the 2026-11-26 skill adaptation; see references/provenance.md (relative to the skill root) for source attribution and changes. -->
 
 ## 执行状态与契约身份
-- 状态：DRAFT / NOT STARTABLE | APPROVED / STARTABLE | HOLD
-- 契约版本：v1
+
+状态：DRAFT / NOT STARTABLE | APPROVED / STARTABLE | HOLD
+原因：<未批准时写明原因，例如"任务拆分、范围或验收尚未获得人类批准"；已批准后写 N/A 并给出理由>
+禁止开工：<未批准时写明禁止开工边界，例如"任何 coding agent / 验证 agent 只可审阅草稿，不得实现、提交或执行写操作"；已批准后写 N/A 并给出理由>
+契约版本：v1
+批准人：<人类身份或会话确认依据>
+批准时间：<时间>
+批准依据与固定契约：<可独立查阅的确认记录及获批内容，或限范围定稿授权与固定版本>
+发布授权：<本次明确授权依据>
+
 - 父需求 / 父 Issue：
-- 人类批准人、原始批准依据和固定契约位置：
-- 批准时间：
-- 发布授权依据：
 - 本版本变更摘要（初版写“初始契约”）：
 - 开工前必须满足的条件：
 

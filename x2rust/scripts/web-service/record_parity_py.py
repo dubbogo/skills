@@ -70,8 +70,10 @@ def raw_from_response(status: int, headers, body: bytes) -> bytes:
     非法字节，录下的就不再是服务实际返回的内容。
     """
     items = (
-        headers.multi_items() if hasattr(headers, "multi_items")
-        else headers.items() if hasattr(headers, "items")
+        headers.multi_items()
+        if hasattr(headers, "multi_items")
+        else headers.items()
+        if hasattr(headers, "items")
         else headers
     )
     lines = [f"HTTP/1.1 {status} OK"]
@@ -112,9 +114,11 @@ def db_fingerprint() -> str | None:
 def contract_fingerprint(cases: list[dict]) -> str:
     """case 定义（契约）指纹：内容变了就必须重录。"""
     ordered = sorted(cases, key=lambda c: c.get("_name", ""))
-    return sha("".join(
-        sha(json.dumps(c, sort_keys=True, ensure_ascii=False).encode()) for c in ordered
-    ).encode())
+    return sha(
+        "".join(
+            sha(json.dumps(c, sort_keys=True, ensure_ascii=False).encode()) for c in ordered
+        ).encode()
+    )
 
 
 def pick_source(explicit: str | None, names: set[str]) -> Path:
@@ -152,8 +156,9 @@ def pick_source(explicit: str | None, names: set[str]) -> Path:
     )
 
 
-def write_manifest(source: str, cases: list[dict], files: dict[str, str],
-                   router_count: int | None = None) -> None:
+def write_manifest(
+    source: str, cases: list[dict], files: dict[str, str], router_count: int | None = None
+) -> None:
     RECORDINGS.mkdir(parents=True, exist_ok=True)
     manifest = {
         "schema": 1,
@@ -171,12 +176,17 @@ def write_manifest(source: str, cases: list[dict], files: dict[str, str],
 
 def cmd_fingerprint(args) -> int:
     cases = list(load_cases().values())
-    print(json.dumps({
-        "schema": 1,
-        "contract_fingerprint": contract_fingerprint(cases),
-        "case_count": len(cases),
-        "cases": sorted(c["_name"] for c in cases),
-    }, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "schema": 1,
+                "contract_fingerprint": contract_fingerprint(cases),
+                "case_count": len(cases),
+                "cases": sorted(c["_name"] for c in cases),
+            },
+            ensure_ascii=False,
+        )
+    )
     return 0
 
 
@@ -186,11 +196,16 @@ def cmd_record(args) -> int:
     src = pick_source(args.from_run, names)
     meta_path = src / "run.json"
     if not meta_path.is_file():
-        print(f"ERROR: 来源缺少 {meta_path}（旧 run 无契约指纹），请重新实时双跑后再 record", file=sys.stderr)
+        print(
+            f"ERROR: 来源缺少 {meta_path}（旧 run 无契约指纹），请重新实时双跑后再 record",
+            file=sys.stderr,
+        )
         return 1
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     if meta.get("contract_fingerprint") != contract_fingerprint(cases):
-        print("ERROR: 来源 run 的 case 契约与当前 cases/*.json 不一致 → 需重新双跑", file=sys.stderr)
+        print(
+            "ERROR: 来源 run 的 case 契约与当前 cases/*.json 不一致 → 需重新双跑", file=sys.stderr
+        )
         return 1
     if set(meta.get("cases") or []) != names:
         print("ERROR: 来源 run 的 case 集合与当前定义不一致 → 需重新双跑", file=sys.stderr)
@@ -229,8 +244,10 @@ def cmd_check(args) -> int:
             bad.append(f"基线文件缺失或被改动: {name}")
     now = db_fingerprint()
     if now != m.get("db_fingerprint"):
-        print(f"WARN 库指纹与录制时不同（{m.get('db_fingerprint')} -> {now}）；"
-              "若成片差异出现在数值/时间字段，先按数据漂移排查（见 pitfalls.md）")
+        print(
+            f"WARN 库指纹与录制时不同（{m.get('db_fingerprint')} -> {now}）；"
+            "若成片差异出现在数值/时间字段，先按数据漂移排查（见 pitfalls.md）"
+        )
     if bad:
         for b in bad:
             print(f"ERROR: {b}", file=sys.stderr)
@@ -278,33 +295,37 @@ def load_hook(spec: str):
 
 def resolve_headers(raw: dict) -> dict:
     out = {}
-    missing: list[str] = []
+    unresolved: list[str] = []
 
     def repl(m):
         name = m.group(1)
-        if name not in os.environ:
-            missing.append(name)
-            return ""
-        return os.environ[name]
+        value = os.environ.get(name)
+        # 未设置与已设置但为空串都要提示：两者的请求头都会被整条省略（不发送），
+        # 否则运维把变量导出成空串反而让 WARN 静默消失。
+        if not value:
+            unresolved.append(name)
+        return value or ""
 
     for key, value in raw.items():
         value = str(value)
         value = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", repl, value)
         if value.startswith("env:"):
             name = value[4:]
-            if name not in os.environ:
-                missing.append(name)
+            value = os.environ.get(name)
+            if not value:
+                unresolved.append(name)
                 value = ""
-            else:
-                value = os.environ[name]
         if value:
             out[key] = value
-    for name in dict.fromkeys(missing):
-        # 未设置的环境变量按空串展开：鉴权 / 租户类头会变成空值发出，
-        # 两侧都可能返回 200，测试的却是默认路径。必须显式提示。
+    for name in dict.fromkeys(unresolved):
+        # 变量按空串展开：整个头的值为空时该头被省略（不发送），带前缀（如
+        # `Bearer ${VAR}`）时则以空凭据发出。两种情况下鉴权都退化为默认路径，
+        # 两侧都可能返回 200，必须显式提示。已设置成空串也要提示，否则运维
+        # 把变量导出成空串反而让 WARN 静默消失。
         print(
-            f"WARN: 请求头引用了未设置的环境变量 {name}；该值按空串展开，"
-            "鉴权 / 租户类请求头会变成空值发出。",
+            f"WARN: 请求头引用的环境变量 {name} 未设置或为空串；该值按空串展开，"
+            "若整个头为空则该头被省略（不发送），否则以空凭据发出；"
+            "鉴权 / 租户类头会退化成默认路径，两侧都可能返回 200。",
             file=sys.stderr,
         )
     return out
@@ -324,8 +345,10 @@ def cmd_testclient(args) -> int:
 
     hook_spec = os.environ.get("FSC_TESTCLIENT_HOOK", "").strip()
     if not hook_spec:
-        print("ERROR: testclient 需要 FSC_TESTCLIENT_HOOK 指向项目适配模块（见 README）",
-              file=sys.stderr)
+        print(
+            "ERROR: testclient 需要 FSC_TESTCLIENT_HOOK 指向项目适配模块（见 README）",
+            file=sys.stderr,
+        )
         return 1
     build_app = load_hook(hook_spec)
 
@@ -379,10 +402,12 @@ def cmd_testclient(args) -> int:
                             )
                         }
                     if any(k.lower() == "content-type" for k in headers):
-                        print(f"  WARN {name} 是 multipart case，忽略声明的 Content-Type"
-                              "（boundary 由客户端生成）", file=sys.stderr)
-                        headers = {k: v for k, v in headers.items()
-                                   if k.lower() != "content-type"}
+                        print(
+                            f"  WARN {name} 是 multipart case，忽略声明的 Content-Type"
+                            "（boundary 由客户端生成）",
+                            file=sys.stderr,
+                        )
+                        headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
                 elif c.get("content_type"):
                     kwargs["content"] = b""
                     headers.setdefault("content-type", c["content_type"])
@@ -401,12 +426,12 @@ def cmd_testclient(args) -> int:
                 base = RECORDINGS / f"{name}{SUFFIX}"
                 if base.is_file():
                     # 两侧都按字节解析，非 JSON body 才能逐字节比较。
-                    old_status, old_headers, old_body, old_json_err = parse_raw(
-                        base.read_bytes()
-                    )
+                    old_status, old_headers, old_body, old_json_err = parse_raw(base.read_bytes())
                     _, cur_headers, cur_body, cur_json_err = parse_raw(raw)
                     if old_status != r.status_code:
-                        status_issues.insert(0, f"status: 基线 {old_status} != 当前 {r.status_code}")
+                        status_issues.insert(
+                            0, f"status: 基线 {old_status} != 当前 {r.status_code}"
+                        )
                     header_issues = compare_headers(
                         old_headers,
                         cur_headers,
@@ -444,14 +469,19 @@ def cmd_testclient(args) -> int:
     print(f"\n装配：成功 {len(loaded)} router / 失败 {len(failed)}")
     for f in failed[:8]:
         print(f"  skip {f}")
-    print(f"对照基线：一致 {agree} / 契约差异 {mismatch} / 新增 {added} / 异常 {errors}（共 {len(cases)}）")
+    print(
+        f"对照基线：一致 {agree} / 契约差异 {mismatch} / 新增 {added} / 异常 {errors}（共 {len(cases)}）"
+    )
     print(f"产物：{out}（未替换基线）")
     print("注意：本模式真实执行请求（FSC_ALLOW_WRITES=1 时含非 GET）；"
           "会写库的接口须在 case 登记 ignore_fields。")
     if args.promote:
         if failed or errors or mismatch or router_mismatch:
-            print("ERROR: 存在装配失败/异常/契约差异/装配数变化，拒绝 --promote"
-                  "（基线请用 record --from-run）", file=sys.stderr)
+            print(
+                "ERROR: 存在装配失败/异常/契约差异/装配数变化，拒绝 --promote"
+                "（基线请用 record --from-run）",
+                file=sys.stderr,
+            )
             return 1
         RECORDINGS.mkdir(parents=True, exist_ok=True)
         for name in files:

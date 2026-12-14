@@ -2,6 +2,8 @@
 """Check the validator against broken distributable skill packages."""
 
 import io
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +19,7 @@ from scripts.validate import (
     is_markdown,
     main,
     skill_entrypoints,
+    tracked_hidden_files,
     validate,
 )
 
@@ -647,6 +650,42 @@ class PackageValidationTests(unittest.TestCase):
             (another / name).write_bytes((self.skill / name).read_bytes())
         self.assertTrue(
             any("sample-skill" in error and "SKILL.md" in error for error in validate(self.root))
+        )
+
+    def test_a_tracked_hidden_path_is_reported(self):
+        """A hidden path in the index ships silently; the index scan is the only guard.
+
+        Every filesystem walk in the validator skips hidden paths, and so does the archive
+        builder, so a tracked `.workbuddy/` directory would be published without any other
+        check noticing. The guard reads the git index instead of the working tree.
+        """
+        hidden = self.root / ".workbuddy"
+        hidden.mkdir()
+        (hidden / "memory.md").write_text("notes\n", encoding="utf-8")
+        self.git("init", "-q")
+        self.git("add", "-f", ".workbuddy/memory.md")
+        self.assertEqual([".workbuddy/memory.md"], tracked_hidden_files(self.root))
+        self.assertTrue(
+            any(".workbuddy/memory.md" in error for error in validate(self.root)),
+            validate(self.root),
+        )
+
+    def test_an_untracked_hidden_path_is_not_reported(self):
+        """A hidden file that was never committed does not ship, so it is not a defect."""
+        hidden = self.root / ".workbuddy"
+        hidden.mkdir()
+        (hidden / "memory.md").write_text("notes\n", encoding="utf-8")
+        self.git("init", "-q")
+        self.assertEqual([], tracked_hidden_files(self.root))
+
+    def git(self, *args):
+        """Run git in the fixture without the developer's global or system config."""
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        subprocess.run(
+            ["git", "-C", str(self.root), *args],
+            check=True,
+            capture_output=True,
+            env=env,
         )
 
 

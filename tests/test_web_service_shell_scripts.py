@@ -239,6 +239,13 @@ class ParityShellProjectTest(unittest.TestCase):
         self.assertFalse((self.rs / "escaped.py.txt").exists())
         self.assertFalse((self.rs / "output" / "escaped.py.txt").exists())
 
+    def test_non_string_case_name_is_rejected_cleanly(self):
+        self.write_case("evil", name=123)
+        result = self.run_parity()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("case 名称非法", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_case_path_must_start_with_a_slash(self):
         self.write_case("c1", name="c1", path="@other.example/steal")
         result = self.run_parity()
@@ -253,6 +260,17 @@ class ParityShellProjectTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("FSC_UNSET_TOKEN", result.stderr)
         self.assertIn("WARN", result.stderr)
+        self.assertIn("空凭据发出", result.stderr)
+        self.assertNotIn("空值发出", result.stderr)
+
+    def test_empty_header_variable_is_also_reported(self):
+        # An exported-but-empty variable must warn too, otherwise setting it
+        # empty silences the warning while the header becomes an empty credential.
+        self.write_case("c1", name="c1", headers={"Authorization": "${FSC_EMPTY_TOKEN}"})
+        result = self.run_parity(FSC_EMPTY_TOKEN="")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("FSC_EMPTY_TOKEN", result.stderr)
+        self.assertIn("省略（不发送）", result.stderr)
 
 
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "needs a POSIX bash")
