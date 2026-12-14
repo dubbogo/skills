@@ -72,7 +72,7 @@ with TestClient(app, raise_server_exceptions=False) as client:
 - `path` 以 `/` 开头；`query` 里的非 ASCII 字符要 percent-encode。`path` 会被拼到 base URL 后面，不以 `/` 开头就可能被 curl 当成 userinfo（`@host`）而把请求发到别处，`parity.sh` 直接拒绝。
 - `ignore_fields` 用 payload 相对路径，**不带 `body.` 前缀**；`*` 通配数组元素。命中后脚本把该字段的**值**替换成固定哨兵，键仍然保留——字段在一侧缺失照样报「只在一侧存在」。新 DTO 最容易漏的就是这类被登记忽略的易变字段，删键式归一化会把漏字段藏起来。
 - 带 `body` 的 case 由 `parity.sh` 按 `content-type` 发送：JSON 直接发，multipart 由 `parity_multipart.py` 生成边界与二进制体（文件上传类接口的鉴权层对照常用它）。multipart case **不要**在 `headers` 里声明 `Content-Type`——两侧客户端都会忽略它并改用生成的 boundary，只打印 WARN。
-- `headers` 会原样透传给两侧；token 值写 `${ENV_NAME}` 或 `env:ENV_NAME`，由环境变量解析，不提交明文凭据。引用的环境变量未设置时按空串展开，脚本会打印 WARN——鉴权 / 租户类头会变成空值发出，两侧都可能返回 200 而测的是默认路径。
+- `headers` 会原样透传给两侧；token 值写 `${ENV_NAME}` 或 `env:ENV_NAME`，由环境变量解析，不提交明文凭据。引用的环境变量未设置或为空串时，脚本会打印 WARN——该值按空串展开：整个头的值为空则该头被省略（不发送），带前缀（如 `Bearer ${ENV_NAME}`）则以空凭据发出；鉴权 / 租户类头会退化成默认路径，两侧都可能返回 200 而测的是默认路径。环境变量导出成空串同样会触发 WARN。
 - 覆盖 200 / 400 / 401 / 404 / 500 各分支，以及分页边界、空结果、非法枚举、无 token。
 - 只用幂等只读请求；写接口的鉴权层对照可用「无 token → 401」，不会真写库。
 - **语义无序的数组**（两侧 `array_agg` 都无 `ORDER BY`）要用 case 的 `unordered_arrays` 声明 payload 相对路径，脚本只对登记路径排序；否则会周期性冒假 A 类差异。元素完整性仍逐个校验，不删键。路径支持 `*` 通配，嵌套在行内的数组写成 `data.items.*.tags`，不必为每行写一条数字下标路径。

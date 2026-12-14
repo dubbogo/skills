@@ -185,7 +185,7 @@
 - `parity.sh` 的产物目录改到 `$RS_ROOT/output/parity/`（未设 `FSC_RS_ROOT` 时仍是脚本父目录），与 `record_parity_py.py` / `testclient` 同址；README 的目录说明同步。
 - `parity.sh` 按 `parity_multipart.py` 的退出码分流：0 = multipart，3 = 回落 JSON body，其它退出码 = 失败，立即打印该脚本的 stderr 并中止；`parity_multipart.py` 对 `multipart` 不是对象、文件部分缺 `filename` 的情况给出明确错误并返回 2。
 - case 名必须是普通文件名（`[A-Za-z0-9._-]+`，不含 `..`）：`_config.load_cases()`、`parity.sh` 的 case 提取与 `preflight.py` 三处都拒绝；`path` 必须以 `/` 开头，`parity.sh` 直接拒绝。
-- 请求头引用未设置的环境变量时，`parity.sh` 与 `record_parity_py.py` 打印 WARN：该值按空串展开，鉴权 / 租户类头会变成空值发出。
+- 请求头引用未设置或为空串的环境变量时，`parity.sh` 与 `record_parity_py.py` 打印 WARN：该值按空串展开，整个头为空则该头被省略（不发送），带前缀则以空凭据发出，鉴权 / 租户类头会退化成默认路径；已设置成空串同样提示。
 
 验证：
 
