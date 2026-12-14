@@ -6,8 +6,8 @@
 
 ## 未发布
 
+- `cross-debate` 接受网页版 AI 账号作为一条执行路径：新增 `references/web-hosted-participants.md`，写明能力边界（只有挂连接器的账号能读 live 仓库，其余需要自足输入）、参与者身份怎么记、同一模型家族的多个账号为何是多视角而不是多模型共识、卡住的账号如何记为失败参与者且不由他人结论代替、账号的只读边界、其答复仍只是待核验的线索，以及参与者记录格式。方法层内容改编自本周期新增的 `web-ai-review` 包；通道机制仍由该包维护，因此 `cross-debate` 不链接相邻技能，仍可独立运行。
 - 新增 `web-ai-review` 包：用网页版 AI 账号评审 PR。同一份 live 快照分发给多个账号——挂 GitHub 连接器的 ChatGPT 能读 live 仓库，Gemini 与 Grok 接收自足输入的 diff——每条 finding 先在本地按 exact head 仲裁才算数。包内提供通道就绪与修复说明、各路 prompt 模板，以及一个 Python 取快照脚本（`scripts/pr_snapshot.py`）：快照按 base 与 head 的 SHA 固定，取快照期间 head 被推走或 PR 非 open 时直接报错退出，文件名单取自结构化接口载荷，diff 文件以私有权限创建。它是执行通道，不是第二套评审协议：定级、行内评论与合并结论仍归 `review-prs`。该包需要宿主提供浏览器控制能力，只能触达文本模型时降级为贴 diff 模式；不携带账号、凭据或扩展二进制。它由维护者提供的本地技能 `review-webs` 改编而来，安装 `web-ai-review` 前需先删除旧的 `review-webs` 目录，并把 `$review-webs` 调用改为 `$web-ai-review`。
-
 ## v0.6.0 - 2026-12-13
 
 - **破坏性变更**：将 `py2rust` 升级为 `x2rust`，重构为“通用迁移框架 + 语言适配器 + 可选专档”。Python 流程、语义、Oracle 与 PyO3/wheel 打包移到 `references/languages/python-to-rust/`；通用契约、验证、证据、安全和交付规则移到 `references/common/`；Python Web 服务专档移到 `references/profiles/python-web-service/`。TypeScript、Go、Java 以 `Planned` 状态登记，只有分析入口。安装 `x2rust` 前需先移除旧的 `py2rust` 目录，再更新 `$py2rust` 调用与包路径；历史 CHANGELOG 条目和评测用例 ID 保留旧名。
