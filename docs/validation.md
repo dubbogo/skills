@@ -177,6 +177,29 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## review-prs 的 GitHub 写入机制与语料对齐协议（2026-12-14）
+
+动机：`review-prs` 的 `R11` 只允许行内评论、禁止 `/pulls/[PR_NO]/reviews`，但语料里的仓库规则与经验条目仍在教相反的写法：`projects/apache-dubbo-admin.md` 教用 `pulls/<n>/reviews --input` 批量提交 review、并用 `PUT /reviews/<id>` 覆盖正文。传输中断后如何判断是否落库，协议没有规则，两条经验互相打架（`exp-002` 同一 Head 最多重试一次 vs `exp-094` 首页计数 + 重试 4 次），`exp-094` 的首页计数在评论超过一页时必然误判。多条 `gh api` 配方本身返回错数据：`exp-025` 只解包一层导致多页时文件计数变成页数，`exp-050` 用 check-run 里根本不存在的 `workflow_name` 分组，`exp-154` 用了 `gh api` 不存在的 `-R`，`03-validation.md` 的 Dependabot 调用未加引号且不分页，`09-merge.md` 的两个列表调用 `--paginate` 缺 `--slurp`，输出不再可解析。
+
+实现：
+
+- `protocol/07-comments.md`：R12 新增「传输中断的处理」——重试前按 `R02` 复检快照，用 `--paginate --slurp` 拉全量评论并展平每一页（`jq 'add'`），按 `path`、`line` + `side`、`body` 三项匹配，**同一 Head 最多重试一次**，并明确禁止用「评论总数是否变化」判断是否落库；回复示例由内联 `-f body='...'` 改为 `reply.json` + `--input reply.json`，并说明单引号破坏命令、反引号触发命令替换、`-f body=@file` 发送字面量三个坑（引 `exp-027`、`exp-158`）。
+- `protocol/09-merge.md`：rulesets 与 rules/branches 两个列表调用补 `--slurp`，正文说明 `--paginate --slurp` 的输出是页数组、必须展平；`protocol/03-validation.md` 的 Dependabot 调用加引号、`per_page=100` 与 `--paginate --slurp`，并说明 zsh `no matches found` 与默认只返回 30 条两个后果。
+- `projects/apache-dubbo-admin.md`：`commit_id` 必须 40 位 SHA 的教训改挂到 R11 行内评论（`POST /pulls/[PR_NO]/comments`），删掉 `/pulls/<n>/reviews --input`、批量清单提交与 `PUT /reviews/<id>` 覆盖正文的指引；历史 `validated_ref` 保留并注明只作 `commit_id` 长度证据、发布通道已由 `R11` 收敛。
+- `experience/review-contracts.md`：`exp-002` 改为指向 R12 并要求展平后按三项匹配；`exp-025` 改为遍历每一页展平（`[item for page in pages for item in page]` / `jq 'add'`）；`exp-084` 的「`R` 提到的」改为「`exp-078` 提到的」；`exp-094` 删掉首页计数判据与「重试上限 4 次、间隔 5–6 s」，改为指向 R12 的展平匹配 + 同一 Head 最多重试一次，并保留「本例 3 次 EOF、第 4 次成功」这一历史实测事实。
+- `experience/hosts-lifecycle.md`：`exp-032` 的 `reviewThreads(first:50)` 改为指向 R12 的翻页到 `hasNextPage=false`，并点明只读首批会漏掉第 51 条起的线程。
+- `experience/ci-build.md`：`exp-050` 改为按 `check_suite.id` + `name` 分组并点明 check-run 对象没有 `workflow_name`；`exp-154` 删掉 `-R`，改为在仓库目录执行或用完整路径 `repos/<OWNER>/<REPO>/actions/jobs/<id>/logs`。
+- `experience/environment.md`：`exp-174` 的 `pulls/<N>/files` 调用补引号与 `--slurp`（同类缺陷的其余实例）；`SKILL.md` 的「HTTP 响应中断先查是否落库」补上按 `R12` 处理。
+
+验证：
+
+- `python scripts/validate.py`：`PASS: 6 skill packages`（含链接目标、显式锚点、未引用文件与 README 覆盖检查）。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 314 项，1 项失败、13 项跳过。失败项为 `test_workflow.ReproducibilityJobTests::test_summary_step_checks_archives_against_their_manifest`，报错是 Windows 临时目录清理时的 `PermissionError: [WinError 32]`；把本轮改动 `git stash` 掉后在同一基线 `4b7ea85` 上复跑，失败项与计数完全相同，属既有的本机环境问题，与本次改动无关。
+- `wsl.exe -e bash -lc "cd /mnt/d/test/github/skills && python3 -m unittest discover -s tests"`：运行 314 项，全部通过、13 项跳过，确认该失败仅为 Windows 临时目录清理锁。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`（24 个文件）、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：全部通过；`python -m scripts.evals`：9/9 用例通过，0 problems；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
+- 配方行为用本机 `gh` 2.88.1 与真实 API 复核：`gh api --help` 无 `-R` 选项，`gh api -R ...` 复现 `unknown shorthand flag: 'R' in -R`；`repos/dubbogo/skills/commits/main/check-runs` 的元素 `has("workflow_name")` 为 `false` 而 `check_suite.id` 存在；`gh api "repos/dubbogo/skills/commits?per_page=100" --paginate --slurp` 的输出顶层长度为 3、元素均为 list（页大小 100/100/14），展平后 214 条——旧规则在这种情况下不会解包，文件计数会变成 3（页数）而不是 214（条目数）。
+
+边界：本轮只改 `review-prs` 的协议文本、语料条目与本仓库的验证记录，没有改动任何判据的定级口径，也没有新增脚本检查来防止同类配方回归。未在真实 PR 上重放发布流程（无授权写入），`exp-094` 的 3 次 EOF 属历史实测事实，本次只把它与现行「同一 Head 最多重试一次」的规则对齐，未重新复现该故障。
 ## review-prs 的发布授权以「用户明确选定本协议」为前提（2026-12-14）
 
 动机：`review-prs` 的 `agents/openai.yaml` 允许自动加载（`allow_implicit_invocation: true`），但默认发布授权只写在入口和协议索引里，管住写入动作的 §0.3、R11、§0.4 末段与 §0.5 清单都没有「技能是怎么被加载的」这一条件：用户只说「review PR #42」、技能被宿主按名称发现加载时，R11 仍按 §0.3 的默认授权直接发行内评论，用的是用户自己的 GitHub 账号。§0.3 里的「已有授权」也从未定义，自动加载的 Agent 可以把协议默认约定当成已有授权；§0.4 末段还把「不发布、只写本地报告」说成违反协议。

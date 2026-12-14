@@ -62,7 +62,7 @@
 | exp-047 | 产品测试对「工作树字节」做哈希时，先核 `.gitattributes` 与检出配置 | [存储、身份与迁移](storage-identity.md#exp-047) |
 | exp-048 | `pull_request` 的 CI 跑在 merge 树上：head 树自检通过不等于 CI 通过 | [CI、构建与依赖](ci-build.md#exp-048) |
 | exp-049 | job 级 conclusion 会掩盖 step 级超时，且超时会让同 job 后续 step 被 skip | [宿主、并发与生命周期](hosts-lifecycle.md#exp-049) |
-| exp-050 | 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `workflow_name` 取值 | [CI、构建与依赖](ci-build.md#exp-050) |
+| exp-050 | 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `check_suite.id` + `name` 分组（check-run 无 `workflow_name`） | [CI、构建与依赖](ci-build.md#exp-050) |
 | exp-051 | 「生成物与契约一致」不等于「生成物可编译」：漂移检查绿了还要看消费者编译 | [审查、契约与公共行为](review-contracts.md#exp-051) |
 | exp-052 | `mergeable_state=dirty` 要给出冲突文件，别只写"有冲突" | [CI、构建与依赖](ci-build.md#exp-052) |
 | exp-053 | 复核第三方 open 线程是否已修：同进程 A/B 跑两版实现，别读 head 源码推断 | [宿主、并发与生命周期](hosts-lifecycle.md#exp-053) |

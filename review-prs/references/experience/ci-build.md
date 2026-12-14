@@ -65,10 +65,10 @@
 
 <a id="exp-050"></a>
 
-## 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `workflow_name` 取值
+## 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `check_suite.id` + `name` 分组（check-run 无 `workflow_name`）
 
 - `validated_at: 2026-10-20`、`validated_ref: oceanbase/powercontext PR #2052`（head `6f136409`）、`applies_to: 引用 CI job 作为行为证据、且 job 名是 `validate` / `tests` / `quality` 这类跨 workflow 复用的通用名`、`recheck_when: workflow 重命名或合并`.
-- 现象：同一 head `6f136409` 的 check-runs 里有两条 `validate`——`Skill guidance validation`（success）与 `E2E harness`（当时 queued）。若按 job 名取「最新一条」会拿到 queued，按「success 那条」又会把技能校验当成 `make harness-check` 的证据。取法：`gh api repos/<o>/<r>/actions/jobs/<job_id> --jq '.workflow_name'`，或 `gh api .../commits/<sha>/check-runs` 后按 `workflow_name` + `name` 分组再取最新 `started_at`。
+- 现象：同一 head `6f136409` 的 check-runs 里有两条 `validate`——`Skill guidance validation`（success）与 `E2E harness`（当时 queued）。若按 job 名取「最新一条」会拿到 queued，按「success 那条」又会把技能校验当成 `make harness-check` 的证据。取法：`gh api repos/<o>/<r>/actions/jobs/<job_id> --jq '.workflow_name'`；或在 `gh api .../commits/<sha>/check-runs` 的结果里按 `check_suite.id` + `name` 分组再取最新 `started_at`。**check-run 对象没有 `workflow_name` 字段**，用它分组会得到全 `null` 的组，把不同 workflow 的同名 job 并成一组，正是本条要防的误归属。
 - 判据补充：`gh pr checks` 与 check-run 名都不含 workflow 归属，报告里必须写清「哪个 workflow 的哪个 job」，否则「CI 绿」无法复核。本例正确证据是 `E2E harness / validate`（job 118485927443）日志里的 `make harness-check` → `271 passed`。
 
 <a id="exp-052"></a>
@@ -548,7 +548,7 @@ REST `GET /repos/<OWNER>/<REPO>/commits/{sha}/check-runs` 不带 `per_page` 时�
   再逐作业读步骤结论。重试之间的 cancelled/failure 只说明当时被打断，不构成当前证据。
 - 落地：先列 `{group: max(started_at)}`，只对最新 attempt 里的失败 job 拉 `actions/jobs/<id>` 的 steps 与日志；
   对失败 job 的 `--log-failed` 若只回落到 cleanup 段，改用 `actions/jobs/<id>` 的 steps 定位到具体步骤再取整段日志。
-- 附带：`gh api actions/jobs/<id>/logs` 在非 git 目录下会报 `failed to determine base repo`，要在仓库目录执行或带 `-R`。
+- 附带：`gh api actions/jobs/<id>/logs` 在非 git 目录下会报 `failed to determine base repo`，要在仓库目录执行，或改用完整路径 `repos/<OWNER>/<REPO>/actions/jobs/<id>/logs`；`gh api` 没有 `-R` 选项，带上会报 `unknown shorthand flag: 'R' in -R`。
 
 `validated_at: 2026-11-24`、`validated_ref: #2749 head ec5218ee（check suite 121437460262）`、
 `applies_to: GitHub Actions 上开了自动重试或人工 rerun 的仓库`、`recheck_when: 仓库关闭 job 级重试或改用 merge queue 单一 SHA`。

@@ -13,12 +13,12 @@
 
 "有阻断问题"说明必须修复的 Finding；"等待审批或检查"说明治理条件；"无法确认"说明缺少什么证据。已确认问题与未完成范围可同时报告。没有发现 P0/P1 不等于已完成审查，也不等于可合并。
 
-`gh pr checks --required` 的 stdout、stderr 和退出码必须保存；pending 通常返回 8，空结果也可能返回非零。该命令只列出已产生且被标为 required 的检查，不能独自确定规则集合。准备给出合并肯定结论、PR 修改 CI/规则或出现缺失/异常检查时，核对目标分支适用的 branch protection、rulesets（包括继承规则）与 merge 状态。可使用以下只读 API 入口；对列表接口必须完整分页，对每个返回的 ruleset id 单独读取规则内容，并把目标分支名按 URL 路径要求正确编码：
+`gh pr checks --required` 的 stdout、stderr 和退出码必须保存；pending 通常返回 8，空结果也可能返回非零。该命令只列出已产生且被标为 required 的检查，不能独自确定规则集合。准备给出合并肯定结论、PR 修改 CI/规则或出现缺失/异常检查时，核对目标分支适用的 branch protection、rulesets（包括继承规则）与 merge 状态。可使用以下只读 API 入口；对列表接口必须完整分页（`--paginate --slurp` 的输出是页数组，读取时展平每一页，否则第二页会被当成新的顶层数组，输出不再可解析），对每个返回的 ruleset id 单独读取规则内容，并把目标分支名按 URL 路径要求正确编码：
 
 ```bash
-gh api "repos/<OWNER>/<REPO>/rulesets?includes_parents=true&per_page=100" --paginate
+gh api "repos/<OWNER>/<REPO>/rulesets?includes_parents=true&per_page=100" --paginate --slurp
 gh api "repos/<OWNER>/<REPO>/rulesets/[RULESET_ID]?includes_parents=true"
-gh api "repos/<OWNER>/<REPO>/rules/branches/[baseRefName]?per_page=100" --paginate
+gh api "repos/<OWNER>/<REPO>/rules/branches/[baseRefName]?per_page=100" --paginate --slurp
 gh api "repos/<OWNER>/<REPO>/branches/[baseRefName]/protection"
 ```
 
