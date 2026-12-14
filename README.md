@@ -16,7 +16,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [x2rust](x2rust/SKILL.md) | Migrating Python, TypeScript, Go or Java code to Rust, or profiling a migration unit | Shared migration framework, language adapters, verification/evidence and optional Python web-service profile |
 | [review-prs](review-prs/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with a verified export tar and a default-user check |
-| [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate | Attributed viewpoints and evidence-based synthesis |
+| [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate, including browser-hosted AI accounts as participants | Attributed viewpoints and evidence-based synthesis |
 | [review-docs](review-docs/SKILL.md) | Writing source-backed release, migration or API documentation | Evidence-checked technical documentation |
 | [web-ai-review](web-ai-review/SKILL.md) | Running a PR review through browser-hosted AI accounts (ChatGPT with a GitHub connector, Gemini, Grok, Qwen, DeepSeek, Kimi) | Multi-account findings arbitrated locally against the exact head |
 
@@ -25,6 +25,8 @@ The review package indexes 10 repository profiles and historical diagnostic mate
 When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Windows: `%USERPROFILE%\pr-review`). Set it to use another task-specific location.
 
 `web-ai-review` is an execution channel, not a second review protocol. It distributes one live snapshot to several browser-hosted accounts and arbitrates every finding locally against the exact head; grading, inline comments and the merge verdict stay with [`review-prs`](review-prs/SKILL.md). It needs a host that exposes browser control, and it degrades to a paste-diff mode when only text models are reachable.
+
+`cross-debate` accepts any authorized execution path, including browser-hosted AI accounts. An account is a participant, not a shortcut around the protocol: the same rules on independence, evidence and honest degradation apply, and several accounts of one model family are multiple viewpoints rather than a multi-model consensus. The channel mechanics live in [`web-ai-review`](web-ai-review/SKILL.md); both packages stay independently installable.
 
 ## Installation
 
