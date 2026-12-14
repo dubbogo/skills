@@ -178,18 +178,18 @@
 
 ## 类型核对、契约导出与产物对照的判定口径（2026-12-14）
 
-动机：`schema_lint.py` 判 `COUNT(*)` 时取的是**第一个** `SELECT`，CTE 体内的 `SELECT` 会被当成最外层——正确的 `i64` 代码被判错、真正的 int4/int8 漏网；取值点的列名只认小写，`"orderNum"` 这类 camelCase 列既不检查也不计数；`export_contract.py` 把 Python 代码写死在 `app/`，扫不到文件也照样打印「0 模型」并返回 0，Rust struct 又按裸名跨文件拼接字段、把 `r#type` 丢掉、`#[serde(rename)]` 忽略；`verify_artifacts.py xlsx --rel-tol` 的容差分支只收 float，openpyxl 写出的 `100.0` 读回来是 int，整数值上的登记容差从不生效。
+动机：`schema_lint.py` 判 `COUNT(*)` 时取的是**第一个** `SELECT`，CTE 体内的 `SELECT` 会被当成最外层——正确的 `i64` 代码被判错、真正的 int4/int8 漏网；取值点的列名只认小写，`"orderNum"` 这类 camelCase 列既不检查也不计数；`export_contract.py` 把 Python 代码写死在 `app/`，扫不到文件也照样打印「0 模型」并返回 0，Rust struct 又按裸名跨文件拼接字段、把 `r#type` 丢掉、`#[serde(rename)]` 忽略；`verify_artifacts.py xlsx --rel-tol` 的容差分支只收 float，openpyxl 写出的 `100.0` 读回来是 int，混合 int/float 数值对的登记容差从不生效，而两侧都是 int 时又必须先做精确比较。
 
 实现：
 
 - `schema_lint.py`：找**深度 0、引号外**的第一个 `SELECT` 作为最外层语句，CTE 体内的 `COUNT(*)` 不再冒充主体；主体是 `SELECT` / `INSERT` / `UPDATE` / `DELETE` / `MERGE` 都算有主语句，可写 CTE 不再误报。列名改为大小写敏感的全匹配，camelCase 列进入核对；快照里没有的列也算一个取值点（计入「无法判定」）。新增 `FSC_DB_SCHEMA`（默认 `public`）选择扫描的 schema，快照记录 schema 名；快照 0 列时直接报错，不再「全部无法判定」后 0 退出；缺 asyncpg 的提示改为指向 `FSC_PYTHON`。
 - `export_contract.py`：新增 `FSC_PY_APP` 覆盖 Python 代码目录；目录不存在或没有 `.py` 文件时 `export` 失败，不再输出「0 模型」。Rust struct 按「文件 + 名字」索引，同名 struct 分布在多个文件时按歧义跳过并报出，不再跨文件拼字段；字段名解析 `r#ident`（去掉 `r#`）与 `#[serde(rename = "...")]`（取序列化名）。
-- `verify_artifacts.py`：xlsx 数值分支对任何非布尔的 int/float 组合生效，整数单元格也走 `--rel-tol`；失败信息由「浮点」改为「数值」。
+- `verify_artifacts.py`：xlsx 数值分支对非布尔的 int/float 组合生效；两侧都是 int 时按整数精确比较，至少一侧是 float 时才走 `--rel-tol`；精确模式下混合 int/float 也按原始值比较，避免 >2^53 的不同值转 double 后误判相等；失败信息由「浮点」改为「数值」。
 - 文档：`scripts/web-service/README.md` 补 `FSC_PY_APP` / `FSC_DB_SCHEMA`；`verification.md`、`contracts.md`、`artifacts.md` 同步新的判定口径。
 
 验证：
 
-- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 333 项，全部通过；新增 19 项覆盖 CTE 后主体的 `COUNT(*)`、CTE 体内 `COUNT(*)` 不冒充主体、camelCase 列参与核对与未知 camelCase 列仍产取值点、空快照报错并报出 schema、`FSC_PY_APP` 覆盖与目录缺失/无 `.py` 时失败、`r#type` 不丢字段、`#[serde(rename)]` 取序列化名、同名 struct 歧义，以及 xlsx 整数单元格在容差内放过、无容差仍失败、超容差仍失败、整数相等逐格一致、float 容差不变。
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 333 项，全部通过；新增 19 项覆盖 CTE 后主体的 `COUNT(*)`、CTE 体内 `COUNT(*)` 不冒充主体、camelCase 列参与核对与未知 camelCase 列仍产取值点、空快照报错并报出 schema、`FSC_PY_APP` 覆盖与目录缺失/无 `.py` 时失败、`r#type` 不丢字段、`#[serde(rename)]` 取序列化名、同名 struct 歧义，以及 xlsx 混合 int/float 数值对在容差内放过、无容差仍失败、超容差仍失败、两侧 int 精确比较、浮点容差不变。
 - `python -m unittest discover -s tests`（本机 Windows）：运行 333 项，13 项跳过；一次运行出现已知的 `test_workflow.ReproducibilityJobTests::test_summary_step_checks_archives_against_their_manifest` 临时目录清理 `PermissionError [WinError 32]`，该问题在 `main`（`4b7ea85`）上 8 次运行出现 4 次，与本次改动无关。
 - `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
 

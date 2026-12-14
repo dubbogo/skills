@@ -129,6 +129,19 @@ def first_string_literal(text: str, pos: int) -> str | None:
     return None
 
 
+DOLLAR_QUOTE = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
+
+
+def _dollar_quote_end(sql: str, start: int) -> int | None:
+    """Return the end index of a PostgreSQL dollar-quoted string at ``start``."""
+    match = DOLLAR_QUOTE.match(sql, start)
+    if not match:
+        return None
+    tag = match.group(0)
+    close = sql.find(tag, match.end())
+    return -1 if close == -1 else close + len(tag)
+
+
 def strip_sql_comments(sql: str) -> str:
     """去掉 `--` 行注释与 `/* */` 块注释，跳过单引号字符串。"""
     out = []
@@ -140,6 +153,15 @@ def strip_sql_comments(sql: str) -> str:
         elif sql.startswith("/*", i):
             j = sql.find("*/", i + 2)
             i = n if j == -1 else j + 2
+        elif sql[i] == "$":
+            end = _dollar_quote_end(sql, i)
+            if end is None:
+                out.append(sql[i])
+                i += 1
+            else:
+                end = n if end == -1 else end
+                out.append(sql[i:end])
+                i = end
         elif sql[i] == "'":
             j = i + 1
             while j < n:
@@ -164,6 +186,11 @@ def _matching_close_paren(s: str, start: int) -> int:
     i, n = start, len(s)
     while i < n:
         ch = s[i]
+        if ch == "$":
+            end = _dollar_quote_end(s, i)
+            if end is not None:
+                i = n if end == -1 else end
+                continue
         if ch in "'\"":
             j = s.find(ch, i + 1)
             if j == -1:
@@ -197,6 +224,11 @@ def first_top_level_select(s: str):
     i, n = 0, len(s)
     while i < n:
         ch = s[i]
+        if ch == "$":
+            end = _dollar_quote_end(s, i)
+            if end is not None:
+                i = n if end == -1 else end
+                continue
         if ch in "'\"":
             j = s.find(ch, i + 1)
             i = n if j == -1 else j + 1
@@ -224,6 +256,11 @@ def is_top_level_count(sql: str | None) -> bool:
     depth, i, n = 0, m.end(), len(s)
     while i < n:
         ch = s[i]
+        if ch == "$":
+            end = _dollar_quote_end(s, i)
+            if end is not None:
+                i = n if end == -1 else end
+                continue
         if ch in "'\"":
             j = s.find(ch, i + 1)
             i = n if j == -1 else j + 1

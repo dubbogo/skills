@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check verify_artifacts.py: the xlsx comparison must apply the registered tolerance
-to integral cells too.
-
-openpyxl writes 100.0 as `<v>100</v>` and reads it back as an int, so a tolerance
-branch that only accepts floats never applies to values that land on a whole number.
-"""
+"""Check verify_artifacts.py: the xlsx comparison must compare ints exactly and apply
+the registered tolerance only to numeric pairs with at least one float."""
 
 import contextlib
 import importlib.util
@@ -64,6 +60,11 @@ class VerifyArtifactsXlsxTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("容差内差异", result.stdout)
 
+    def test_two_integer_cells_ignore_the_registered_tolerance(self):
+        result = self.compare([[100]], [[101]], "--rel-tol", "2")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("整数 100 != 101", result.stdout)
+
     def test_integral_cell_difference_fails_without_a_tolerance(self):
         result = self.compare([[100.0]], [[99.99999999999999]])
         self.assertEqual(result.returncode, 1)
@@ -84,9 +85,7 @@ class VerifyArtifactsXlsxTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("100 != 90", result.stdout)
 
-    def test_two_large_integers_are_compared_exactly(self):
-        # openpyxl 的 writer 会把 >2^53 的整数按 double 写出，所以这里直接给 cmp_xlsx
-        # 喂整数单元格：float() 会把这两个不同的 int 落到同一个 double。
+    def compare_raw_cells(self, left, right, rel_tol):
         from openpyxl import load_workbook as real_load_workbook
 
         class FakeSheet:
@@ -104,8 +103,6 @@ class VerifyArtifactsXlsxTest(unittest.TestCase):
             def __getitem__(self, name):
                 return FakeSheet(self._rows)
 
-        # 2^53+1 与 2^53 是两个不同的整数，但 float() 都把它们落到 9007199254740992.0。
-        left, right = 2**53 + 1, 2**53
         spec = importlib.util.spec_from_file_location("verify_artifacts_under_test", SCRIPT)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -119,11 +116,30 @@ class VerifyArtifactsXlsxTest(unittest.TestCase):
         try:
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                code = module.cmp_xlsx(Path("py.xlsx"), Path("rs.xlsx"), 0.0)
+                code = module.cmp_xlsx(Path("py.xlsx"), Path("rs.xlsx"), rel_tol)
         finally:
             openpyxl.load_workbook = real_load_workbook
-        self.assertEqual(code, 1, buf.getvalue())
-        self.assertIn(f"{left} != {right}", buf.getvalue())
+        return code, buf.getvalue()
+
+    def test_two_large_integers_are_compared_exactly(self):
+        # openpyxl 的 writer 会把 >2^53 的整数按 double 写出，所以这里直接给 cmp_xlsx
+        # 喂整数单元格：float() 会把这两个不同的 int 落到同一个 double。
+        left, right = 2**53 + 1, 2**53
+        code, output = self.compare_raw_cells(left, right, 0.0)
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"{left} != {right}", output)
+
+    def test_mixed_large_integer_and_float_are_compared_exactly(self):
+        left, right = 2**53 + 1, float(2**53)
+        code, output = self.compare_raw_cells(left, right, 0.0)
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"{left} != {right}", output)
+
+    def test_mixed_large_values_inside_tolerance_are_recorded(self):
+        left, right = 2**53 + 1, float(2**53)
+        code, output = self.compare_raw_cells(left, right, 1e-9)
+        self.assertEqual(code, 0, output)
+        self.assertIn("容差内差异", output)
 
 
 if __name__ == "__main__":
