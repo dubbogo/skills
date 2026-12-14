@@ -194,6 +194,135 @@
 - `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
 
 边界：`schema_lint.py refresh` 需要真实数据库连接，本次未连库执行，只验证了脚本对 `FSC_DB_SCHEMA` 的读取与快照为空时的失败路径；`export_contract.py diff` 与 `verify_artifacts.py xlsx` 只对着合成文件验证，未在真实迁移项目的产物上跑过；Rust 侧字段名以序列化名（`serde(rename)`）为准，若项目同时用 `alias` / `rename_all` 等其它 serde 属性，本次未覆盖。
+## 预检接线、CTE 判定与结构计数口径（2026-12-14）
+
+动机：`preflight.py` 在 `routes/<域>/mod.rs` 里没有自己的 router 函数时直接跳过该域，router() 已按 layout §3 拆到子模块的域整域不检查，未注册的子模块（如 `forgotten`）不会被报出来；`FSC_HELPER_MODULES` 只在聚合域生效，顶层 `pub mod extract;` 恒报警；CTE 检查把任何含 `WITH` 且少于两个 `SELECT` 的常量判为缺主体 SELECT，可写 CTE（主体是 INSERT）和 `timestamp with time zone` 都误报；`lint_structure.sh` 的 R6 对 `mod.rs` 全文匹配，R9 的文件头「不做：不写 async fn」被判成逻辑；R2 只在 `pub fn` 所在行数 `Result<Value,`，rustfmt 折行的签名全部漏数。
+
+实现：
+
+- `preflight.py` 的聚合域检查改为把 `mod.rs` 与该域目录下的同级文件一起当接线证据：`pub use` 重导出的子模块算已注册，任一 `router()` 引用的子模块算已注册，其余子模块报「已声明但 router() 未接线」；顶层域同样减去 `FSC_HELPER_MODULES`。
+- CTE 判定先遮蔽 `with time zone` / `with ordinality`，再解析 CTE 列表后的主语句关键字：`SELECT` / `INSERT` / `UPDATE` / `DELETE` / `MERGE` 都算有主体，可写 CTE 不再误报；确实缺主体 SELECT 的写法仍报 WARN。
+- `lint_structure.sh` 的 R6 先剥掉行注释再看代码，R9 文件头不再触发误判；R2 改为按整段签名（到 `{` 为止）计数，折行签名不再漏数。`code-rules.md` 的「收工验收」副本命令同步改成同一口径。
+- `layout.md` §3 与 `scripts/web-service/README.md` 补上拆分布局下预检的接线证据口径与 `FSC_HELPER_MODULES` 的适用范围。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 323 项，全部通过；新增 9 项覆盖拆分布局下的未注册子域、顶层辅助模块豁免、可写 CTE、`timestamp with time zone`、仍缺主体 SELECT 的回归，以及 R6 忽略文件头注释、R6 仍报真实逻辑、R2 计入折行签名、R2 不误计非 `Result<Value,` 返回。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 323 项，全部通过、17 项跳过（shell 脚本用例按既有约定在本机跳过）；一次运行出现已知的 Windows 临时目录清理 `PermissionError [WinError 32]`，重跑通过，该问题在 `main` 上同样可复现，与本次改动无关。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
+
+边界：预检与结构检查只对着合成目录与替身文件验证，未在真实迁移项目上跑过；CTE 主语句解析按常见写法实现，非常规 CTE 语法（物化视图刷新等）未覆盖；`FSC_HELPER_MODULES` 仍按名字豁免，不校验该模块是否真的无路由。
+## 容器内环境重写与选测口径（2026-12-14）
+
+动机：容器内的 `.env` 重写只认 `@host:` / `//host:`（带端口），无端口的 URL（`postgres://u:p@localhost/db`）与裸 `DB_HOST=localhost` 留在容器里指向容器自己的回环，测试以 connection refused 收场；`test-changed` 只输出 `--test <套名>`，改了 `src/` 里带内联单测的 service 时那些单测不会跑；只改 parity case 或文档时选测脚本返回「无可判定改动 -> 全量」，于是每次都跑全套。
+
+实现：
+
+- `verify-docker.sh` 的 `.env` 重写改为按锚点：`localhost` / `127.0.0.1` 后跟 `: / ?`、空白或行尾才算主机名，`*_HOST=localhost` 同样重写；`mylocalhost` 这类子串不受影响。
+- `select_tests.py` 在 `src/` 改动选中测试套时附带 crate 的单元测试目标（`--lib` / `--bins`，按 crate 实际有没有 lib / bin 目标决定）；`picked &= set(ALL_TESTS)` 提前到判空之前，映射表里的套名写错时回落全量而不是空选择；只改双跑资产 / 文档时返回独立结果（退出码 3 = 无需 cargo test）。
+- `verify-docker.sh test-changed` 识别退出码 3 并跳过 `cargo test`；cargo 命令在存在 `Cargo.lock` 时带 `--locked`（`FSC_NO_LOCKED=1` 可退出）；`FSC_RUST_TARGET` 默认改为官方镜像自带的 `x86_64-unknown-linux-gnu`，`rustup target add` 失败时打印 WARN 而不是静默。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 323 项，全部通过；新增 9 项覆盖 `.env` 重写的无端口 URL 与 `*_HOST` 形式、子串不受影响、`--locked` 的开关、默认目标、只改双跑资产时跳过 `cargo test`、`src/` 改动附带 `--lib`、映射表套名写错回落全量。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 323 项，全部通过、19 项跳过（shell 脚本用例按既有约定在本机跳过）。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
+
+边界：容器内命令只对着替身 `docker` 验证了参数与内层命令文本，没有真的起镜像跑 cargo；`--locked` 是否与目标仓库的锁文件状态一致，需要在真实项目里核对。
+## golden 导出模板与录制器对齐（2026-12-14）
+
+动机：#73 与 #75 两次修复只改了 `record_parity_py.py`，没有同步 `assets/web-service/golden_export_template.py`：模板仍按 `cfg["DATABASE_URI"].split("?")[0]` 建引擎（丢 `sslmode`，裸 `postgres://` 直接找不到方言插件），仍用 `r.text` 录制（非法字节被换成 U+FFFD），仍把快照直接写进冻结基线目录（没有 manifest，`check` 报「基线文件缺失或被改动」，回放拒绝使用）。
+
+实现：
+
+- 模板改用 `_config.asyncpg_engine_uri()` 建引擎，保留 asyncpg 方言与 `sslmode` 等查询参数。
+- `raw_from_response` 改为接收 `r.content` 并返回字节，模板新增 `write_bytes`，快照按原始字节落盘。
+- 模板不再写冻结基线：快照落到 `output/golden-snapshots/`（在 `output/parity/` 之外，避免 `record_parity_py.py` 把它当成来源目录）供人工核对，文件头写明回放基线来自 `parity.sh` + `record_parity_py.py record`（或 `testclient --promote`）。
+
+验证：
+
+- `python -m unittest discover -s tests`：运行 316 项，全部通过（Windows，13 项按既有约定跳过）；新增 2 项覆盖快照保留原始字节、模板不再引用冻结基线目录并走共享的 URI 助手。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
+
+边界：模板里的项目路径与 case 定义仍是占位符（`<crate>`、`<batch>`），需要在目标项目里替换；本轮只验证模板的连接串处理、字节保真与落盘位置，没有在真实项目上跑导出脚本。
+## 进程内录制的比较口径与坏 case 处理（2026-12-14）
+
+动机：`record_parity_py.py testclient` 自带一套 `diff_paths`，按排序后的键比较，从不检查键顺序，与 `parity_diff.diff` 的口径不一致——字段重排被判成一致，还能通过 `--promote` 门禁。进程内录制对任何非 GET case 直接整批拒绝，使 contracts.md 推荐的「无 token → 401」与 multipart 用例无法执行。`load_cases` 静默跳过解析失败或非对象的 case 文件，这条 case 会从 `parity_diff`、`check`、`fingerprint` 与 `testclient` 的范围里消失，最后只剩一句「全部 case A=0」。
+
+实现：
+
+- 删除 `diff_paths`，进程内录制改用 `parity_diff.diff`，键顺序默认参与比较，case 的 `ignore_key_order` 生效。
+- 非 GET case 在 `FSC_ALLOW_WRITES=1` 时允许执行（与 `parity.sh` 同口径），未设置时保留原来的整批拒绝并给出该变量名。
+- `_config.load_cases()` 对解析失败或非对象的 case 文件报错退出并点名文件；`parity.sh` 的 case 提取同样点名文件。
+- `record_parity_py.py pick_source` 在没有 `output/parity` 目录时按「没有可用 run」处理，给出指引而不是抛 `FileNotFoundError`。
+- 修正 `_config.py` 与 `verify-docker.sh` 里失效的配置样例路径（`assets/web-service/config.example.env`）。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 322 项，全部通过；新增 8 项覆盖键顺序漂移被报出、`--promote` 被拒、`ignore_key_order` 放行、坏 case 文件点名、非 GET 的写门禁、无 run 时的 `record` 指引。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 322 项，全部通过、14 项跳过（shell 脚本用例按既有约定在本机跳过）。`tests/test_workflow.py` 的临时目录清理 flake（`PermissionError [WinError 32]`）在本轮未复现，它在 `main` 上同样复现，与本次改动无关。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
+
+边界：进程内录制仍只跑了替身模块（无 FastAPI / SQLAlchemy / 数据库），未在真实项目上验证非 GET 用例的写副作用；`parity.sh` 与 `record_parity_py.py` 的其它口径差异不在本轮范围内。
+## Web 服务双跑脚本的目录、multipart 与 case 校验（2026-12-14）
+
+动机：`parity.sh` 把产物写到脚本父目录，而 `record_parity_py.py` 与 `testclient` 读写的是 `<FSC_RS_ROOT>/output/parity`；两者不是同一个目录时，一次成功的实时双跑之后 `record` 仍然找不到产物。multipart 生成器的失败被 `|| true` 吞掉，坏掉的 case 会静默变成空 body 的 POST。case 的 `name` 与 `path` 未经校验：`name` 直接拼成输出文件名，`path` 直接拼到 base URL 后面，`@host` 形式会被 curl 当成 userinfo 把请求发到别处。
+
+实现：
+
+- `parity.sh` 的产物目录改到 `$RS_ROOT/output/parity/`（未设 `FSC_RS_ROOT` 时仍是脚本父目录），与 `record_parity_py.py` / `testclient` 同址；README 的目录说明同步。
+- `parity.sh` 按 `parity_multipart.py` 的退出码分流：0 = multipart，3 = 回落 JSON body，其它退出码 = 失败，立即打印该脚本的 stderr 并中止；`parity_multipart.py` 对 `multipart` 不是对象、文件部分缺 `filename` 的情况给出明确错误并返回 2。
+- case 名必须是普通文件名（`[A-Za-z0-9._-]+`，不含 `..`）：`_config.load_cases()`、`parity.sh` 的 case 提取与 `preflight.py` 三处都拒绝；`path` 必须以 `/` 开头，`parity.sh` 直接拒绝。
+- 请求头引用未设置的环境变量时，`parity.sh` 与 `record_parity_py.py` 打印 WARN：该值按空串展开，鉴权 / 租户类头会变成空值发出。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 326 项，全部通过（含 16 项 shell 脚本用例，其中 8 项为本轮新增：`--replay`、写门禁、multipart 正常路径、multipart 定义非法、产物落点、case 名逃逸、`path` 缺少前导 `/`、未设置的环境变量）。
+- 同一批用例在改动前的脚本上跑：新增的 8 项中 5 项失败（产物落点、multipart 定义非法、case 名逃逸、`path` 缺少前导 `/`、未设置的环境变量），另有 2 项 `_config` 用例失败，确认用例确实覆盖所报缺陷。
+- 本机 Windows 上 `python -m unittest discover -s tests`：运行 326 项，1 项错误为 `tests/test_workflow.py` 的既有临时目录清理 flake（`PermissionError [WinError 32]`），在 `main` 上同样复现，与本次改动无关；shell 脚本用例在 Windows 上按既有约定跳过。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
+
+边界：未在真实目标项目上执行双跑或写库用例；`record_parity_py.py pick_source` 在没有任何 run 时的目录缺失处理、以及 `testclient` 的比较口径，不在本轮改动范围内。
+## Web 服务专档与通用判据对齐（2026-12-14）
+
+动机：Python Web Service Profile 把「Python 侧真实响应 = 契约」写成唯一事实源，没有接入 x2rust 核心的规格独立判据（Oracle 只证明兼容、`compatibility_only`、Discrepancy Report 与证据账本）；批次清单也没有强制项覆盖构建身份、负控与账本检查，验证文档与脚本工具说明还有多处与实现不一致。
+
+实现：
+
+- `methodology.md` §1 改写为「契约来源：Python 响应是行为 Oracle，不是业务真理」：区分 Behavioral Oracle / Intended Specification / Independent Invariants，要求业务语义单元给出独立规格或 `NOT_AVAILABLE`，纯重构声明 `compatibility_only`，与业务规格冲突时生成 Discrepancy Report 并由 `execution.performed_by` 以外的人裁决；§9 的「双方同步修复」改为裁决结论为「修正源程序」之后才启动。
+- `index.md` 的硬约束与最短路径、`verification.md` 收尾检查、`assets/web-service/checklist.md` 的验证段补上规格状态、差异裁决、构建身份、比较器与入口负控、`check_verification_ledger.py` 六项。
+- `verification.md` §8 的 xlsx 判据改为默认精确相等（容差只在显式登记 `--rel-tol` 时启用），与 `artifacts.md`、`pitfalls.md` 和脚本默认 `rel_tol=0.0` 对齐。
+- `artifacts.md` 与 `scripts/web-service/README.md` 更正 `verify_artifacts.py` 的描述：xlsx 逐个 sheet 比较并打印差异定位（普通值最多 20 条，公式/类型/浮点差异逐条全部打印），bytes 报告第一个不同字节；并写明脚本只回读单元格值、不比较显示格式。
+- `verification.md` §1 的容器示例不再 `source` `.env`：改用 `verify-docker.sh` 同款的锚点重写（`@localhost:` / `//localhost:`）并导出 `FSC_ENV_FILE`。
+- `scripts/web-service/README.md` 补齐 `FSC_PY_BASE`、`FSC_RS_BASE`、`FSC_NO_CACHE`、`FSC_TARGET_VOLUME`、`FSC_INCREMENTAL`、`FSC_PRE_BUILD_HOOK` 六个环境变量，修正 MIT 文本与 `contracts.md §3` 的相对链接；`collaboration.md` 的「三类/四类」与 `artifacts.md` 的「三类/四类非 JSON 产物」计数对齐。
+
+验证：
+
+- `python -m unittest discover -s tests`：322 项，309 项通过、13 项跳过（与上一节同一基线，本次为纯文档改动）。
+- `python scripts/validate.py`：`PASS: 6 skill packages`（覆盖链接目标、围栏与未引用文件）。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems。
+
+边界：本节只改文档与清单，没有改脚本行为；未在真实目标项目上执行双跑、容器构建或账本落盘，验证限于结构校验、链接检查与既有回归测试。
+## Web 服务 parity diff 归一化口径修正（2026-12-14）
+
+动机：`x2rust/scripts/web-service/parity_diff.py` 的实现与 Web 服务专档写明的归一化口径不一致，会把真实差异判成 PASS。`ignore_fields` 删键而不是替换值，Rust 侧漏掉同一字段就被藏起来；响应体在切分之前整体做 CRLF 归一化，Python `csv` 模块默认的 `\r\n` 行尾被抹平；缺 case 定义的响应对在「有响应但缺少 case 定义」行计过一次之后，又走一遍逐 case 循环被计第二次 A。
+
+实现：
+
+- `ignore_fields` 命中后写入固定哨兵：只抹「值」，键仍在，字段在一侧缺失照报「只在一侧存在」；与 methodology.md「归一化的边界」、contracts.md §3 的写法一致。
+- 响应头与响应体按第一个空行切分（`\r\n\r\n` 或 `\n\n`，取先出现者），CRLF 归一化只作用于响应头，body 保持原始字节。
+- 逐 case 循环只处理「两侧都有响应且有 case 定义」的组合，缺定义的组合只报一行。
+- `unordered_arrays` / `unordered_rows` 支持 `*` 通配路径（如 `data.items.*.tags`）；`unordered_rows` 的 `id` 支持整数与字符串（UUID 等），同类型内按值升序，缺 `id` 或 `id` 重复时用整行 canonical JSON 兜底。
+
+验证：
+
+- `python -m unittest discover -s tests`：运行 322 项，309 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；新增 8 项覆盖哨兵归一化的字段存在性、CRLF body 差异、缺定义响应对只报一次、`*` 通配排序与字符串 id 行排序。
+- `python scripts/validate.py`：`PASS: 6 skill packages`。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS。
+
+边界：只改 `parity_diff.py` 与其文档；`record_parity_py.py` 的进程内录制比对与 `parity.sh` 的采集行为未在本轮改动范围内；未在真实目标项目上跑双跑录制，证据来自合成 run 目录的回归测试。
 
 ## 尚未覆盖
 

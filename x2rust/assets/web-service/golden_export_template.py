@@ -7,6 +7,11 @@
 - 进程内 TestClient，不启动服务、不开端口。
 - 一个脚本同会话产出 golden + parity case + HTTP 原始响应快照。
 - 只读；会写库的接口需在 case 里登记 ignore_fields 并同会话立即测试。
+
+冻结基线（recordings）不归本模板写：回放用的基线由 `parity.sh` +
+`record_parity_py.py record`（或 `testclient --promote`）写入并带 manifest.json。
+本模板只把原始响应快照写到 output/golden-snapshots/ 供人工核对；
+直接写冻结基线目录会让 check 报「基线文件缺失或被改动」，回放也会拒绝使用它。
 """
 from __future__ import annotations
 
@@ -15,7 +20,7 @@ import os
 import sys
 from pathlib import Path
 
-from _config import parse_env_file, recorded_dir
+from _config import asyncpg_engine_uri, parse_env_file
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -32,7 +37,11 @@ sys.path.insert(0, str(PY_REF))
 
 GOLDEN = RS_ROOT / "crates/<crate>/tests/golden"
 CASES = RS_ROOT / "crates/<crate>/tests/parity/cases/<batch>"
-RECORDINGS = recorded_dir()
+# 原始响应快照的临时落点；不是冻结基线目录。
+# 必须落在 output/parity 之外：record_parity_py.pick_source 会把 output/parity 下
+# 覆盖全部 case 的最新目录当成来源，这里的 <batch>_<name>.py.txt 正好满足条件却没有
+# run.json，会让 record 选错目录后退出。
+SNAPSHOTS = RS_ROOT / "output" / "golden-snapshots"
 
 # (name, path, expected_status, purpose)
 GOLDEN_DEFS: list[tuple[str, str, int, str]] = [
@@ -53,7 +62,10 @@ def read_cfg() -> dict:
 
 def build_app() -> FastAPI:
     cfg = read_cfg()
-    uri = cfg["DATABASE_URI"].split("?")[0]
+    # 统一走 _config.asyncpg_engine_uri：保留 asyncpg 方言与 sslmode 等查询参数。
+    # 直接用 .split("?")[0] 会丢掉 sslmode（asyncpg 回落到 prefer，TLS 不再强制），
+    # 裸 postgres:// 还会让 SQLAlchemy 找不到方言插件。
+    uri = asyncpg_engine_uri(cfg["DATABASE_URI"])
     factory = async_sessionmaker(create_async_engine(uri, pool_pre_ping=True), expire_on_commit=False)
 
     app = FastAPI()
@@ -75,17 +87,27 @@ def write_text(path: Path, text: str) -> None:
         f.write(text)
 
 
+def write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
 def write_json(path: Path, obj) -> None:
     write_text(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
 
 
-def raw_from_response(status: int, headers, text: str) -> str:
+def raw_from_response(status: int, headers, body: bytes) -> bytes:
+    """合成 curl -i 格式的原始字节，供 parity_diff.parse_raw 消费。
+
+    body 传 `r.content`：`r.text` 会按字符集解码并把非法字节替换成 U+FFFD，
+    录下的就不再是服务实际返回的内容（Rust 侧按字节录，两侧就会假不一致）。
+    """
     # multi_items() 逐行保留重复头（如多条 Set-Cookie）；httpx 的 items() 会把它们拼成一行。
     lines = [f"HTTP/1.1 {status} OK"]
     for k, v in headers.multi_items():
         if k.lower() not in {"date", "server", "content-length", "connection", "keep-alive"}:
             lines.append(f"{k}: {v}")
-    return "\n".join(lines) + "\n\n" + text
+    return ("\n".join(lines) + "\n\n").encode("utf-8") + body
 
 
 def main() -> int:
@@ -95,12 +117,12 @@ def main() -> int:
             r = client.get(path)
             assert r.status_code == expected, f"{name}: 期望 {expected}，实际 {r.status_code} {r.text[:200]}"
             write_json(GOLDEN / f"<batch>_{name}.json", r.json())
-            write_text(
-                RECORDINGS / f"<batch>_{name}.py.txt",
-                raw_from_response(r.status_code, r.headers, r.text),
+            write_bytes(
+                SNAPSHOTS / f"<batch>_{name}.py.txt",
+                raw_from_response(r.status_code, r.headers, r.content),
             )
-            # GOLDEN_DEFS 的 recordings 只有存在同名 case 时才会被回放；
-            # 不同步补写 case 的话这些快照是死资产（不进 manifest、回放用不到）。
+            # 快照只供人工核对；回放基线由 parity.sh + record_parity_py.py record
+            # （或 testclient --promote）写入并带 manifest.json。
             write_json(CASES / f"<batch>_{name}.json", {
                 "name": f"<batch>_{name}", "method": "GET", "path": path, "query": "",
                 "headers": {}, "body": None, "expected_status": expected,
