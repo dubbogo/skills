@@ -200,6 +200,21 @@ class RecordParityWithoutPythonSideTest(unittest.TestCase):
             ):
                 self.assertEqual(config.recorded_dir(), want)
 
+    def test_record_without_any_run_gives_the_guidance(self):
+        # 还没跑过实时双跑时 output/parity 目录可能根本不存在：
+        # 按「没有可用 run」处理，给指引，而不是抛 FileNotFoundError。
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "rs"
+            cases = root / "crates" / "app" / "tests" / "parity" / "cases"
+            cases.mkdir(parents=True)
+            (cases / "c1.json").write_text(
+                json.dumps({"name": "c1", "path": "/x", "expected_status": 200}), "utf-8"
+            )
+            record = self.run_script(root, "record")
+            self.assertEqual(record.returncode, 1, record.stdout + record.stderr)
+            self.assertIn("未找到覆盖当前全部 case 的历史双跑产物", record.stderr)
+            self.assertNotIn("FileNotFoundError", record.stderr)
+
 
 class AsyncpgEngineUriTest(unittest.TestCase):
     def test_engine_url_keeps_the_asyncpg_dialect(self):

@@ -70,10 +70,25 @@ def cmp_xlsx(py_path: Path, rs_path: Path, rel_tol: float) -> int:
                 if isinstance(x, bool) != isinstance(y, bool):
                     print(f"FAIL [{name}] ({r},{c}) 布尔/数值类型不同: {x!r} != {y!r}")
                     failed += 1
-                elif isinstance(x, float) and isinstance(y, float):
-                    ulp = _ulp_diff(x, y)
-                    if not math.isclose(x, y, rel_tol=rel_tol, abs_tol=0.0):
-                        print(f"FAIL [{name}] ({r},{c}) 浮点 {x!r} != {y!r} (ulp={ulp})")
+                elif (
+                    not isinstance(x, bool)
+                    and not isinstance(y, bool)
+                    and isinstance(x, (int, float))
+                    and isinstance(y, (int, float))
+                ):
+                    # 两侧都是 int 时按整数比较：float() 会把 >2^53 的不同整数落到
+                    # 同一个 double，真实差异会被 isclose 判等而放行。
+                    if isinstance(x, int) and isinstance(y, int):
+                        if x != y:
+                            print(f"FAIL [{name}] ({r},{c}) 整数 {x!r} != {y!r}")
+                            failed += 1
+                        continue
+                    # openpyxl 把 `<v>100</v>` 读成 int、`<v>100.0</v>` 读成 float，
+                    # 两种都要进数值分支：只收 float 时整数值永远走不到容差判定。
+                    fx, fy = float(x), float(y)
+                    ulp = _ulp_diff(fx, fy)
+                    if not math.isclose(fx, fy, rel_tol=rel_tol, abs_tol=0.0):
+                        print(f"FAIL [{name}] ({r},{c}) 数值 {x!r} != {y!r} (ulp={ulp})")
                         failed += 1
                     elif ulp:
                         # 仅因显式 --rel-tol 才放行：这是登记的容差，不是「值一致」。
@@ -91,7 +106,7 @@ def cmp_xlsx(py_path: Path, rs_path: Path, rel_tol: float) -> int:
         return 1
     if tolerated:
         print(f"OK xlsx 在显式容差 rel_tol={rel_tol} 内通过（{len(names_a)} 个 sheet，"
-              f"{len(tolerated)} 处浮点差异需人工核对）")
+              f"{len(tolerated)} 处数值差异需人工核对）")
     else:
         print(f"OK xlsx 逐格一致（{len(names_a)} 个 sheet，精确比较）")
     return 0

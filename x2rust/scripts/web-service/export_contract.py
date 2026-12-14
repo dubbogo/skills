@@ -15,13 +15,13 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import re
 from pathlib import Path
 
 from _config import crate_root, py_ref, rs_root
 
 ROOT = rs_root()
-PY_APP = py_ref() / "app"
 RUST_DOMAIN = crate_root() / "src/domain"
 OUT = ROOT / "output/contract.json"
 
@@ -30,6 +30,15 @@ ENUM_HINTS = ("Enum", "StrEnum", "IntEnum")
 ERROR_HINTS = ("BusinessError", "ResourceNotFoundError", "HTTPException",
                "ValidationError", "PermissionDeniedError")
 _UNSUPPORTED = object()
+
+
+def py_app() -> Path:
+    """Python 业务代码目录：默认 `<FSC_PY_REF>/app`，可用 FSC_PY_APP 覆盖。"""
+    override = os.environ.get("FSC_PY_APP", "").strip()
+    return Path(override) if override else py_ref() / "app"
+
+
+PY_APP = py_app()
 
 
 def base_names(node: ast.ClassDef) -> list[str]:
@@ -226,7 +235,17 @@ def ordered_fields(entry: dict | None, by_key: dict) -> list[dict]:
 def build() -> dict:
     entries: list[dict] = []
     errors: list[str] = []
+    if not PY_APP.is_dir():
+        raise SystemExit(
+            f"ERROR: Python 代码目录不存在: {PY_APP}"
+            "（默认 <FSC_PY_REF>/app，可用 FSC_PY_APP 指向真实代码目录）"
+        )
     files = sorted(p for p in PY_APP.rglob("*.py") if "__pycache__" not in str(p))
+    if not files:
+        raise SystemExit(
+            f"ERROR: {PY_APP} 下没有 .py 文件，导出 0 个模型不是有效契约清单"
+            "（可用 FSC_PY_APP 指向真实代码目录）"
+        )
     for p in files:
         parse_file(p, entries, errors)
 
@@ -261,13 +280,40 @@ def load() -> dict:
     return json.loads(OUT.read_text(encoding="utf-8"))
 
 
-def rust_structs() -> dict[str, list[str]]:
-    out = {}
+RE_STRUCT = re.compile(r"pub\s+struct\s+(\w+)\s*\{([^}]*)\}", re.S)
+RE_SERDE_RENAME = re.compile(r"#\s*\[\s*serde\s*\([^)]*?rename\s*=\s*\"([^\"]+)\"[^)]*?\)\s*\]")
+
+
+def struct_fields(body: str) -> list[str]:
+    """struct 字段名（按声明序）。
+
+    - `r#type` / `r#match`：Rust 关键字做字段名只能写成裸标识符，去掉 `r#` 才是
+      Python 侧的字段名；
+    - `#[serde(rename = "...")]`：以序列化名为准，这是对外契约里的键名。
+    """
+    fields = []
+    prev_end = 0
+    for m in re.finditer(r"pub\s+(?:r#)?(\w+)\s*:", body):
+        rename = None
+        for rm in RE_SERDE_RENAME.finditer(body[prev_end : m.start()]):
+            rename = rm.group(1)
+        fields.append(rename or m.group(1))
+        prev_end = m.end()
+    return fields
+
+
+def rust_structs() -> dict[str, list[tuple[str, list[str]]]]:
+    """Rust struct 索引：struct 名 → [(相对路径, 字段序)]。
+
+    同名 struct 出现在多个文件时各自保留：跨文件拼接字段会造出两边都不存在的
+    字段序，比对时按歧义跳过并报出来。
+    """
+    out: dict[str, list[tuple[str, list[str]]]] = {}
     for p in sorted(RUST_DOMAIN.rglob("*.rs")):
         text = p.read_text(encoding="utf-8")
-        for m in re.finditer(r"pub\s+struct\s+(\w+)\s*\{([^}]*)\}", text, re.S):
-            fields = re.findall(r"pub\s+(\w+)\s*:", m.group(2))
-            out.setdefault(m.group(1), []).extend(fields)
+        rel = p.relative_to(RUST_DOMAIN).as_posix()
+        for m in RE_STRUCT.finditer(text):
+            out.setdefault(m.group(1), []).append((rel, struct_fields(m.group(2))))
     return out
 
 
@@ -289,7 +335,7 @@ def cmd_export() -> int:
     write_text(OUT, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
     s = data["stats"]
     print(f"OK 契约清单：{s['models']} 模型 / {s['enums']} 枚举 / {s['error_texts']} 异常文案"
-          f"（扫描 {data['source_files']} 个 .py） -> {OUT}")
+          f"（扫描 {data['source_files']} 个 .py，来源 {PY_APP}） -> {OUT}")
     return 0
 
 
@@ -330,14 +376,19 @@ def cmd_model(name: str) -> int:
 def cmd_diff() -> int:
     d = load()
     rs = rust_structs()
-    matched, ordered_diff, missing = 0, [], []
+    matched, ordered_diff, missing, ambiguous = 0, [], [], []
     for key, fields in d["models"].items():
         cls = key.split("::")[-1]
-        if cls not in rs:
+        candidates = rs.get(cls)
+        if not candidates:
+            continue
+        if len(candidates) > 1:
+            # 同名 struct 分布在多个文件时无法判定该比对哪一份，按歧义报出。
+            ambiguous.append((cls, [rel for rel, _ in candidates]))
             continue
         matched += 1
         py_seq = [f["name"] for f in fields]
-        rs_seq = rs[cls]
+        rs_seq = candidates[0][1]
         if py_seq != rs_seq:
             ordered_diff.append((cls, py_seq, rs_seq))
         only_py = [f for f in py_seq if f not in rs_seq]
@@ -351,6 +402,10 @@ def cmd_diff() -> int:
     print(f"- Rust 侧缺少 Python 字段：{len(missing)}")
     for cls, fields in missing[:8]:
         print(f"  - {cls}: {fields}")
+    if ambiguous:
+        print(f"- 同名 Rust struct 不唯一（按歧义跳过）：{len(ambiguous)}")
+        for cls, rels in ambiguous[:8]:
+            print(f"  - {cls}: {rels}")
     return 0  # 信息性报告，不阻断（两侧命名/字段裁剪本就允许不同）
 
 
