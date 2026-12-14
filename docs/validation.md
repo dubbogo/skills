@@ -177,6 +177,29 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## review-prs 的凭据授权、单机事实与转义损坏（2026-12-14）
+
+动机：`review-prs` 语料里有三类会误导 Agent 的内容。一是**越过授权的动作**：exp-170 直接改用户 TUN 代理的选择器（影响整机出站流量）后才在报告里说明，exp-038 用 `git credential fill` 换另一个凭据源的 token 注入 `GH_TOKEN`，可能把评论记到别人账号下。二是**把单机事实写成规则**：exp-109 的 `.venv312` asyncio 挂死、R-PC103 的「本机无法提供行为证据」都是某一台机器/某一个 venv 的现象，却写成 `applies_to` 的通用前提，还带着 `_state/r107`、`_shared/venv-wsl`、控制器 PID 这类私有路径。三是**转义损坏**：`\n` / `\r\n` 在导入时变成真实换行，教人做行尾归一化的条目不再显示要归一化的字节，校验器只查了 TAB 没查这一类。
+
+实现：
+
+- **授权边界**：`experience/environment.md` 的 exp-170 改为只做只读诊断——切换 TUN 的 Selector 会改写整机出站流量，超出 §0.3 的默认授权范围（GitHub 读取、隔离目录验证、行内评论），必须先把当前 `now`、候选节点与实测延迟报告给用户并取得明确授权，未获授权时记为环境阻塞写进 §10 缺口；同时删掉控制器 PID。`experience/gateway-recall.md` 的 exp-038 移到 `experience/environment.md`（原主题是「网关、召回与上下文」，与 `gh` 认证无关），正文改为「报告认证失败并请用户重新登录或提供 token」，删掉 `git credential fill` 注入 `GH_TOKEN` 与落 `ghw.sh` 包装脚本的写法，并说明理由（token 可能属于另一个账号、作用域不同；脚本与凭据不进用户工作树、不回显 token）；`experience/index.md` 同步该行的标题与位置。
+- **转义损坏**：`experience/ci-build.md`（`assert b'{\n … }\n' == b'{\n … }\n'` 与三处 `newline="\n"`）、`experience/environment.md`（`b'{"ok":1}\n'`）、`experience/review-contracts.md`（`\r\n`→`\n`）、`projects/powercontext/ci-build.md`（`"{hash}  {name}\n"`）、`projects/powercontext/storage-identity.md`（`\r\n`→`\n`）恢复为字面转义序列，恢复后的行不再被换行切断。
+- **校验器**：`scripts/validate.py` 新增 `inline_code_spans` / `open_quote` / `split_code_span` / `broken_code_spans`，报告**行内代码 span 被换行切断**的三种形态：span 里只剩一个换行（`the code span holds nothing but a line break`）、换行把带引号的值切成两半（`the line break splits a quoted value`）、换行把箭头切成两半（`the line break splits an arrow`）。判定按 CommonMark 语义：span 内的反斜杠不转义反引号，span 内的换行在渲染时被读成空格，因此必须在原始 inline 文本上扫描。`tests/test_validate.py` 新增三组用例：被切断的四种写法必须报错；作者主动折行的长值（`recheck_when: …` 与含引号的 `needs.quality.result == 'success' && …`）不得报错；围栏代码块内的换行不得报错。
+- **单机事实**：exp-109 改写为「先跑 `asyncio.run(asyncio.sleep(0, result=42))` 这条最小用例再归因」，并注明这是单机现象、换机器要重跑；R-PC103 改写为「取行为证据前先确认目标平台与链接器」，把「Windows 必然编译失败」「WSL 兜底不可用」改成按报错文本判断（`cannot find 'ld'` 是链接器缺失，不是代码问题）；`projects/powercontext/environment.md` 的 R-PC05 把「本机沙箱不可达」改成条件句、把「本机 bash 内调 PowerShell 被拒绝」改成条件句。删掉的私有路径与 PID：`_state/r107`、`_state/r109/probe_bind_tools_2725.py`、`_shared/venv-wsl`（4 处改为「共享 venv」）、控制器进程号。
+- **`.pth` 顺序**：exp-149 原先说 `.pth` 的路径「排在 `PYTHONPATH` 之前（或被插入到索引 0）」，与 exp-139 矛盾。按 CPython 语义改正为：`.pth` 里的**普通路径行**由 `site` 初始化时追加到 `sys.path` 末尾、排在 `PYTHONPATH` **之后**，只有 `import` 行才能插到索引 0；本例真正的原因是 `PYTHONPATH` 路径写法错（POSIX 形式被 Windows CPython 静默丢弃）。exp-149 标题随之改写，`experience/index.md` 同步。
+- **重复条目与跨包引用**：R-PC107 与 R-PC112 记录同一条 #2567 的 `scope.lock` span 契约，判据、复现命令与复核口径统一到 R-PC112，R-PC107 改为指针并保留宿主侧要点；R-PC132 与通用条目 exp-171 重复，R-PC132 改为指向 exp-171 并保留本仓实测数据。通用条目里对 PowerContext 规则 ID 的依赖改为通用规则：`experience/ci-build.md` 的 `R-PC03` → `R15`（上游门禁红 ⇒ 全部 suite 级联 skipped ⇒ 零覆盖），`experience/review-contracts.md` 的 `R-PC55` → `exp-084`，`experience/environment.md` 的 `R-PC119` → 通用表述；`experience/review-contracts.md` 指向仓库专属规则的旧文件名 `review-oceanbase-powercontext.md` 改为可解析链接 [oceanbase-powercontext](../review-prs/references/projects/oceanbase-powercontext.md)。
+- **归档位置**：`experience/review-contracts.md` 的 exp-025 里那条与「工作目录漂移」无关的 `--slurp` 说明移到 `protocol/02-diff.md`（取文件列表那一节），写清 `--paginate --slurp` 的输出是页数组、展平要遍历每一页。`projects/oceanbase-powercontext.md` 补上与 `experience/index.md` 一致的「按锚点 id 检索、不要从文件头翻找」说明——它指向的 `powercontext/review-contracts.md`（约 143 KB）与 `hosts-lifecycle.md`（约 81 KB）是包内最大的两个文件。
+
+验证：
+
+- `python scripts/validate.py`：`PASS: 6 skill packages`。新检查在修复前对 8 个损坏点报出 8 条 `inline code span broken across lines`（`experience/ci-build.md` 3 条、`experience/environment.md` 1 条、`experience/review-contracts.md` 2 条、`projects/powercontext/ci-build.md` 1 条、`projects/powercontext/storage-identity.md` 1 条），修复后归零；对全仓 Markdown 扫描确认没有误报作者主动折行的长值。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 320 项，全部通过、13 项跳过；该套件在本机偶发 `test_workflow.ReproducibilityJobTests::test_summary_step_checks_archives_against_their_manifest` 的 Windows 临时目录清理 `PermissionError: [WinError 32]`，同一基线 `4b7ea85` 也能复现，属既有环境问题。
+- `wsl.exe -e bash -lc "cd /mnt/d/test/github/skills && python3 -m unittest discover -s tests"`：运行 320 项，全部通过（无跳过），确认上述失败仅为 Windows 临时目录清理锁。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`（24 个文件）、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：全部通过；`python -m scripts.evals`：9/9 用例通过，0 problems；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
+- `.pth` 顺序用本机 CPython 实测：`site.addsitedir()` 加载只含普通路径行的 `.pth` 时，该路径在 `sys.path` 索引 9、`PYTHONPATH` 项在索引 1（普通路径行排在 `PYTHONPATH` 之后）；把 `.pth` 换成 `import sys; sys.path.insert(0, …)` 后该路径落到索引 0（`import` 行才能插到索引 0）。
+
+边界：本轮没有改动任何判据的定级口径，也没有为「代理切换」「凭据借用」增加新的授权条款——改动只是把越权动作收回到 §0.3 的默认范围内并要求显式授权。exp-109 与 R-PC103 的单机实测数据（3.12 venv 的 asyncio 挂死、`collect2: cannot find 'ld'`）本轮未在本机复现，只把结论改写成可执行的检查步骤；`exp-171` 与 R-PC132 的去重保留了仓库侧的实测数据但把判据统一到通用条目。两份 PR（#123 的 PR #144 与本 PR）都改了 `experience/review-contracts.md` 的 exp-025 一行：#123 就地修正展平写法，本 PR 把该说明移到 `protocol/02-diff.md`，合并时该行需按后合并的版本取舍。
 ## review-prs 的 GitHub 写入机制与语料对齐协议（2026-12-14）
 
 动机：`review-prs` 的 `R11` 只允许行内评论、禁止 `/pulls/[PR_NO]/reviews`，但语料里的仓库规则与经验条目仍在教相反的写法：`projects/apache-dubbo-admin.md` 教用 `pulls/<n>/reviews --input` 批量提交 review、并用 `PUT /reviews/<id>` 覆盖正文。传输中断后如何判断是否落库，协议没有规则，两条经验互相打架（`exp-002` 同一 Head 最多重试一次 vs `exp-094` 首页计数 + 重试 4 次），`exp-094` 的首页计数在评论超过一页时必然误判。多条 `gh api` 配方本身返回错数据：`exp-025` 只解包一层导致多页时文件计数变成页数，`exp-050` 用 check-run 里根本不存在的 `workflow_name` 分组，`exp-154` 用了 `gh api` 不存在的 `-R`，`03-validation.md` 的 Dependabot 调用未加引号且不分页，`09-merge.md` 的两个列表调用 `--paginate` 缺 `--slurp`，输出不再可解析。

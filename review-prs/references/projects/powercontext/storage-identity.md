@@ -281,9 +281,7 @@ R-PC68 覆盖的是「新增 operation」的消费方清单；**修改已有参�
   `mysql/versions/<rev>.py` + `schemas/mysql-<rev>.json`、`manifest.json` 的 `mysql_state_layouts`。
 - **`managed_digest` 不需要 checkout**：`scripts/upgrade_release_gate.py::managed_digest` 只对
   `MANAGED_INPUTS`（`builtin/persistence`、`builtin/code`、`server/identity.py`、`server/authz`、`limits.py`）下
-  `*.py|*.sql|*.json` 求 SHA-256（`
-→
-` 归一化）再对 `json.dumps(sort_keys=True)` 取 SHA-256。可直接在
+  `*.py|*.sql|*.json` 求 SHA-256（`\r\n`→`\n` 归一化）再对 `json.dumps(sort_keys=True)` 取 SHA-256。可直接在
   `--filter=blob:none` 的裸克隆上用 `git ls-tree -r -z --full-tree <rev> -- <path>` + `git cat-file blob` 复算，
   省掉整树导出。实测 #2296 head `bae2f3e7` 复算 `4d7d3eb3…`（241 文件）== 声明值，可据此排除「摘要未重算」类缺陷。
   注意：裸克隆若缺该提交的 blob，`cat-file` 会返回 128 ⇒ 先 `git fetch origin refs/pull/<N>/head:refs/pr/<N> --force`。
@@ -315,7 +313,7 @@ durations 文件的键数或 PR 正文里的用例数。`tests/test_oceanbase_ci
   `assert (90 * 60) >= ((17 * (360 + 10)) + 190)`。变异副本要整树复制（该用例 `cwd=root` 跑子进程收集）。
 - 早期记录里的"clean migration 47 例"是 `-k oceanbase` 之外的合计，不要再用。
 
-关键词：`validated_at: 2026-11-10`、`validated_ref: #2515 head 77b22dc5`、`toolchain: WSL + _shared/venv-wsl（3.13.11）`、
+关键词：`validated_at: 2026-11-10`、`validated_ref: #2515 head 77b22dc5`、`toolchain: WSL + 共享 venv（3.13.11）`、
 `applies_to: e2e-harness.yml 的 atomic-memory-clean-* / acceptance 作业`、
 `recheck_when: run_atomic_memory_clean_migration.py 的分配算法、`.github/oceanbase-migration-durations.json` 的键集、
 或 SUITES 列表变更`。

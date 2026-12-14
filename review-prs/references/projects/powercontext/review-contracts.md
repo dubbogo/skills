@@ -1352,16 +1352,16 @@ hand-merge 之后的「生成物是否真的重生成」不要靠肉眼比 diff�
 
 ## R-PC132. PR 面里出现的 hunk 可能已由 master 合入；判「本 PR 新增 / 与在飞 PR 冲突」前先比 blob（2026-11-22 实测 #2727）
 
-- #2727（`fix(dashboard): narrow prompt revision selection` 一类提交）在 `server/dashboard/content.py` 有一段 12 行改动，
-  与主题无关、且看起来会和在同一函数上重写的 #2721 冲突；`git merge-tree --write-tree refs/pr/2721 refs/pr/2727`
-  也确实报 `content.py` 与 `profile.html` 冲突。
-- 实测反证：`git ls-tree master -- src/powercontext/server/dashboard/content.py` 与 head 的 blob 都是 `a9dce2b0`，
-  `git diff master refs/pr/2727 -- <path>` 为空 ⇒ 该改动已由 master 的 `3720f29b` 合入，PR 侧没有新增内容，
-  merge-base 陈旧才让它在 Files changed 里出现。
-- 判据：①先比 `refs/pr/<N>` 与当前 `master` 的同路径 blob（`git rev-parse`）；②相同即不计为本 PR 新增，也不作为
-  「与某 PR 冲突」的依据；③两个 PR 分支之间的 `merge-tree` 不等于合并结果（本轮 #2721 对 master 干净、对 #2727 才冲突）。
-- 反向：`git diff master refs/pr/<N>` 会把 master 之后他人合入的改动显示成本 PR 的删除，只用于单文件比对，不用于
-  统计新增面。
+本条与通用经验条目重复，判据与顺序统一以 [exp-171](../../experience/review-contracts.md#exp-171) 为准：
+先比 `refs/pr/<N>` 与当前 `master` 的同路径 blob（`git rev-parse`），相同即不计为本 PR 新增，也不作为
+「与某 PR 冲突」的依据；两个 PR 分支之间的 `merge-tree` 不等于合并结果；`git diff master refs/pr/<N>` 会把 master
+之后他人合入的改动显示成本 PR 的删除，只用于单文件比对，不用于统计新增面。
+
+本仓的实测数据：#2727 在 `src/powercontext/server/dashboard/content.py` 有一段 12 行改动，与主题无关、且看起来会
+和在同一函数上重写的 #2721 冲突；`git merge-tree --write-tree refs/pr/2721 refs/pr/2727` 也确实报 `content.py` 与
+`profile.html` 冲突。但 `git ls-tree master -- src/powercontext/server/dashboard/content.py` 与 head 的 blob 都是
+`a9dce2b0`，`git diff master refs/pr/2727 -- <path>` 为空 ⇒ 该改动已由 master 的 `3720f29b` 合入，PR 侧没有新增内容，
+merge-base 陈旧才让它在 Files changed 里出现。
 
 关键词：`validated_at: 2026-11-22`、`validated_ref: #2727 head 5d25170b / master 1840db81 / content.py blob a9dce2b0`、
 `toolchain: git 2.55.0`、`applies_to: master`、

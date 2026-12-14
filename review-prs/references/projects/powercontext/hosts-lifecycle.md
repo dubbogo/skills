@@ -575,14 +575,13 @@ Windows 上两个产物的行尾行为不同：**dsh `lib/index.js` 与提交值
 
 ## R-PC107. `capture()` 的 `scope.lock` span 拓扑是 e2e 契约：把取锁移进 `memory.capture` 之内会静默打红（2026-11-10 实测 #2567）
 
-- `tests/e2e/test_observability.py::test_memory_write_stage_spans_are_bounded_and_nested` 断言
-  `powercontext capture_content_source` 的直接子 span 恰好是 `scope.lock` 与 `memory.capture` 各一个（`_only_child`）。
-  `scope.lock` 由 `BuiltinRuntime._locked()` 用 `self._stage("scope.lock", ...)` 产生，父 span 就是**进入该上下文时的当前 span**。
-- 因此凡是把 `_locked(...)` 从"stage 之外"挪到"stage 之内"的重构（本次是 `SourceCaptureCoalescer` 在 `_MEMORY_CAPTURE_STAGE`
-  内部才 `async with lock`），`scope.lock` 会变成 `memory.capture` 的子 span，用例 `assert 0 == 1` 红，且 e2e 红会经
-  `contains(["success","skipped"], needs.tests.result)` 让 31 个 suite job 全部 skip（本次同 head 的 OceanBase 验收因此零证据）。
-- 归因手法：本地跑该单用例即可，42s 量级。`head` 1 failed / `merge-base` 1 passed 就是 PR 引入；不要因为"只是 trace 形状"
-  判 P3，它拦的是强制 e2e 门禁。复现要带 `PYTHONPATH=<head>/src` 与 `psutil`（`server/process_metrics.py` 直接 import）。
+本条与 [R-PC112](gateway-recall.md#r-pc112) 记录的是同一条 2026-11-10 #2567 的 `scope.lock` span 契约。
+判据、复现命令与复核口径统一以 R-PC112 为准，本条不再重复正文。
+
+宿主侧只需记住两点：这条契约由 `tests/e2e/test_observability.py::test_memory_write_stage_spans_are_bounded_and_nested`
+守住，它不在 PR 的 diff 里，是仓库既有的可观测性契约；改动 `ScopedSourceApplication.capture`、`_locked`、`_stage`
+或 trace 拓扑的 PR 都要复跑它，e2e 红还会经 `contains(["success","skipped"], needs.tests.result)` 让 31 个 suite job
+级联 `skipped`（本次同 head 的 OceanBase 验收因此零证据）。
 
 关键词：`validated_at: 2026-11-10`、`validated_ref: oceanbase/powercontext #2567 head d47f4279（head 1 failed 42.63s / merge-base 2291237a 1 passed 28.82s；CI job 129279017925）`、
 `applies_to`：改动 ScopedSourceApplication.capture、_locked、_stage 或 trace 拓扑的 PR；`recheck_when`：该用例被重写、_locked 不再自建 span，或 e2e 门禁改为 required check。
@@ -677,7 +676,7 @@ profile 不再要求摘要相等、或 `desktop/scripts/generate.mjs` 改为只�
   对每个 current 操作都传 `{"scope_id": "agent-selected"}`，缺项的成员仍会走 `resolve_scope_id` 并被覆盖成绑定值，
   所以照样通过。判「集合已同步」必须确认用例里存在**省略该键**的变体，而不是看它对集合做了参数化。
 - 取证：按路径 `importlib` 加载钩子，monkeypatch `resolve_scope_id` / `CodexPluginSettings`，喂 stdin 比较三类操作
-  的输出（探针 `_state/r109/probe_bind_tools_2725.py`）。钩子文件未被 PR 改动时，`git rev-parse` 两侧 blob 相同即可
+  的输出。钩子文件未被 PR 改动时，`git rev-parse` 两侧 blob 相同即可
   直接拿工作区副本当 head 证据（#2725：`7c82e0ea`）。
 
 关键词：`validated_at: 2026-11-23`、`validated_ref: #2725 head f2b960a2 / master 95bc5733`、

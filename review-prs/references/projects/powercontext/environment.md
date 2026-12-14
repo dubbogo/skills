@@ -10,7 +10,7 @@
 
 ## R-PC05. 无网络时的本地验证方式（该仓库 TS 插件）
 
-本机沙箱对 `npm registry` 与 `github.com:443`（git over HTTPS 走 127.0.0.1 代理）均不可达，`pnpm install` 无法执行。此时按以下方式仍可获得可执行证据：
+**若**当前执行环境对 `npm registry` 与 `github.com:443`（git over HTTPS 走 127.0.0.1 代理）均不可达，`pnpm install` 无法执行。此时按以下方式仍可获得可执行证据：
 
 1. 用 `gh api repos/oceanbase/powercontext/tarball/<headRefOid>` 取 Head 归档，**用 Python `tarfile` 解压**（`tar -xzf` 对该文件会报 `unexpected end of file`），去掉顶层目录写入 `source/`。
 2. 把 `src/`、`extensions/`、`package.json` 复制到 `probes/<case>/`，为其建立两个最小桩：
@@ -20,7 +20,7 @@
 4. 变异式反证：在 `probes/mutant-run/` 里把 `extensions/powercontext.ts` 的 sink 还原成 `createDiagnosticEmitter((line) => console.warn(line))`，同一探针必须失败，才能证明新回归测试有效。
 5. 该结果是**重建探针**，不等同于 `pnpm test`；收尾对账里必须写明未运行项目测试套件、平台差异（Windows vs ubuntu）与未覆盖范围。
 
-关键词：`validated_at: 2026-09-11`、`validated_ref: 7307e8e08fa230cac67743be7db77caa5e44302d`、`toolchain: node 22.22.2（Windows 沙箱）`、`recheck_when: 插件引入除 typebox / pi-coding-agent 之外的运行时依赖，或沙箱恢复依赖安装能力`。
+关键词：`validated_at: 2026-09-11`、`validated_ref: 7307e8e08fa230cac67743be7db77caa5e44302d`、`toolchain: node 22.22.2（Windows）`、`recheck_when: 插件引入除 typebox / pi-coding-agent 之外的运行时依赖，或执行环境恢复依赖安装能力`。
 
 <a id="r-pc09"></a>
 
@@ -35,7 +35,7 @@
    `PYTHONPATH=<镜像>/tree/src <repo>/.venv/Scripts/python.exe -m pytest <目标文件> -q -p no:cacheprovider`。
    `PYTHONPATH` 优先于 editable 安装的 `.pth` finder，已验证 `powercontext.__file__` 指向镜像（venv 为 Python 3.14.3，`aiosqlite 0.22.1` / `httpx 0.28.1` / `sqlalchemy 2.0.51`）。
 5. **Windows 上能跑的范围**：`builtin/persistence`（SQLite 族）、`builtin/artifacts`、`builtin/runtime` 的纯逻辑与 SQLite 用例都可以直接跑（实测 `test_sqlite_profile.py` 16 passed、回忆权重四文件 100 passed）。`builtin/code` 仍受 R-PC06 的 POSIX 限制。e2e 与 OceanBase/seekdb 用例不在此列。
-6. 镜像内探针脚本放 `probes/`，输出重定向到 `evidence/*.out`；探针跑挂时用 `Get-CimInstance Win32_Process | Where-Object CommandLine -like '*probe*'` 收尸（本机 `bash` 内调 PowerShell 会被安全策略拒绝，必须走 PowerShell 工具）。
+6. 镜像内探针脚本放 `probes/`，输出重定向到 `evidence/*.out`；探针跑挂时用 `Get-CimInstance Win32_Process | Where-Object CommandLine -like '*probe*'` 收尸（`bash` 内调用 PowerShell 被安全策略拒绝时，改从 PowerShell 侧执行）。
 
 关键词：`validated_at: 2026-10-09`、`validated_ref: 1140bd71d79ffe6de8cdf4d91f35e9f23ea4bdff`（PR #1782 Head）、`78721714f9b7cf9deee4489d15574bf9bc030c92`（PR #1891 Head）、`toolchain: Windows / Python 3.14.3 / aiosqlite 0.22.1`、`applies_to: 任意 PR 的 Python 侧验证`、`recheck_when: 工作区 .venv 被重建或升级、仓库改为 non-editable 安装、pytest 配置新增 addopts 依赖`。
 
@@ -181,25 +181,25 @@
 
 <a id="r-pc103"></a>
 
-## R-PC103. 本机无法为 `pc-gateway-core` 提供行为证据：Windows 缺 UDS、WSL 缺链接器（2026-11-09 实测 #2451）
+## R-PC103. 给 `pc-gateway-core` 取行为证据前先确认目标平台与链接器（2026-11-09 实测 #2451）
 
-- `cargo test -p pc-gateway-core` 在 Windows 宿主上**必然编译失败**：`crates/pc-gateway-core/src/uds_gate_client.rs`
-  无条件 `use tokio::net::UnixStream`，Windows 的 tokio 该符号被 `#[cfg(all(unix, ...))]` 裁掉（E0432）。
-  即网关 crate 事实上只支持 Unix 目标，本机不要把它当"可本地复跑"的模块。
-- WSL 兜底同样不可用：`/mnt/d` 上直接 `cargo test` 报 `the self-contained linker was requested, but it wasn't found`，
-  加 `-C link-self-contained=no` 后改为 `collect2: fatal error: cannot find 'ld'`（缺 binutils/lld）。
-  因此 Rust 侧行为证据只能引用 exact head 的 `gateway-validation / check`（其 `cargo test --workspace` 会打印
+- 该 crate 只支持 Unix 目标：`crates/pc-gateway-core/src/uds_gate_client.rs` 无条件 `use tokio::net::UnixStream`，
+  Windows 的 tokio 把该符号裁掉（E0432）。**在 Windows 宿主上先确认目标平台**，不要把它当"可本地复跑"的模块。
+- WSL 侧跑不动时先读报错文本：`the self-contained linker was requested, but it wasn't found` 与
+  `collect2: fatal error: cannot find 'ld'` 都是**链接器缺失**（binutils/lld 未装），不是代码问题；
+  装上链接器或换到已具备 Rust 工具链的环境再复跑。
+- Rust 侧行为证据可以引用 exact head 的 `gateway-validation / check`（其 `cargo test --workspace` 会打印
   新单测名，例如 `capture_coverage::tests::shared_capture_coverage_contract ... ok`，可作为"该用例真的执行"的证据）。
-- `tests/e2e/` 的 Python 用例在本机可 `--collect-only`（约 16 s 收集完成），但**实跑会挂死**：`tests/e2e/test_capture_coverage.py`
-  4 项实跑 900 s 零输出被 timeout（exit 124）。判覆盖时用 `--collect-only` 证明用例在 CI 的 `make e2e-test` 选择集内，
-  再用 exact head 的 `tests (3.x, e2e)` 汇总数（如 1477 passed）作为执行证据，不要声称"本地复跑通过"。
-- 非 e2e 的集成用例（`tests/integrations/*`、`tests/integration_conformance/*`）在本机可正常跑（同一镜像
+- `tests/e2e/` 的 Python 用例可用 `--collect-only`（约 16 s）证明用例在 CI 的 `make e2e-test` 选择集内；
+  **实跑挂死时**（例如 `tests/e2e/test_capture_coverage.py` 4 项 900 s 零输出被 timeout，exit 124）
+  不要声称"本地复跑通过"，改用 exact head 的 `tests (3.x, e2e)` 汇总数（如 1477 passed）作为执行证据，并附上目标用例在该 job 日志中实际 passed（非 skipped）的记录；汇总数本身不能证明目标用例运行。
+- 非 e2e 的集成用例（`tests/integrations/*`、`tests/integration_conformance/*`）通常可跑（同一镜像
   `uv sync --frozen --no-install-project` + `PYTHONPATH=<mirror>/src`），适合承担本轮行为证据。
 
 关键词：`validated_at: 2026-11-09`、`validated_ref: #2451 head 9c5e59ee4f22（run 42393916562）`、
 `toolchain: rustc 1.96.0 (Windows) / rustc 1.95.0 (WSL) / Python 3.13（uv 0.11.2）`、
-`applies_to: gateway/ 下的 Rust crate 与 tests/e2e 的本地执行`、
-`recheck_when: uds_gate_client 增加 cfg 门控、仓库改为跨平台网关、或本机 WSL 补齐 binutils/lld`。
+`applies_to: gateway/ 下的 Rust crate 与 tests/e2e 的本地取证`、
+`recheck_when: uds_gate_client 增加 cfg 门控、仓库改为跨平台网关、或执行环境补齐 binutils/lld`。
 
 <a id="r-pc119"></a>
 
