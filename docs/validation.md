@@ -177,6 +177,28 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## web-ai-review 新增包（2026-12-14）
+
+动机：本机验证过的「网页版 AI 账号评审通道」此前只存在于维护者个人技能目录，缺少可分发、可复核的形态。评审协议（`review-prs`）与多视角结构（`cross-debate`）已存在，缺口是执行通道与证据仲裁的职责边界：谁负责把同一份 live 快照分发给多个网页版账号、谁负责按 exact head 判定一条 finding 是否成立。
+
+实现：
+
+- 新增 `web-ai-review` 包：入口 `SKILL.md`、通道就绪与修复 `references/channels.md`、各路 prompt 模板 `references/prompts.md`、来源与改编边界 `references/provenance.md`、取 PR 快照的脚本 `scripts/pr_snapshot.py`；自带 `LICENSE` 与 `NOTICE`，按目录独立分发。
+- 快照脚本由 PowerShell 改写为 Python 3.11+ 标准库实现：`--list` 列出开放 PR 的精确 head，`--number` 落地 diff 与元数据，PR 非 OPEN 时直接终止并以非零码退出；不再依赖 PowerShell 执行策略，也不再硬编码用户目录。
+- 入口与根 README、README_CN 明确分工：本包是执行通道，只产出线索，定级、行内评论与合并结论仍归 `review-prs`；需要宿主提供浏览器控制能力，只能触达文本模型时降级为贴 diff 模式。
+- 来源与改编边界记入包内 `references/provenance.md`、仓库 `docs/provenance.md` 与 `docs/source-manifest.json`（输入摘要 `a405ef29…059ad1b76`）。
+
+验证：
+
+- `python scripts/validate.py`：`PASS: 7 skill packages`，覆盖 YAML、分发文件、围栏、链接、未引用文件与 README 覆盖。
+- `python -m unittest discover -s tests`：运行 314 项，301 项通过、13 项跳过。
+- `python -m pip check`：无依赖冲突。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`（24 个文件）、`python -m ruff check --isolated --select E9,F web-ai-review`：均通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems。
+- `python -m scripts.package --output-dir dist`：7 个独立归档 PASS，含 `web-ai-review.zip`。
+- 脚本功能验证：`--list` 输出 `dubbogo/nature` 4 个开放 PR 的精确 head（`#16` ed0c52a1、`#15` 4fa709a8、`#14` ce2d89da、`#13` ec077fa1）；`--number 14` 落地 diff 并报告 22 个改动文件；对已合并的 PR #17 直接终止、退出码 1；`--list` 与 `--number` 同时给出时报互斥错误。
+
+边界：未做 live 宿主安装与自动发现验收；通道可用性取决于使用者的浏览器、扩展与宿主，包内不携带账号、凭据或扩展二进制；来源材料记录的是维护者本机的一次试点，不构成对其他仓库或环境的验证；本地检查不等于远端 CI 通过，本次改动的 run 状态须在推送后核实。
 ## review-prs 的凭据授权、单机事实与转义损坏（2026-12-14）
 
 动机：`review-prs` 语料里有三类会误导 Agent 的内容。一是**越过授权的动作**：exp-170 直接改用户 TUN 代理的选择器（影响整机出站流量）后才在报告里说明，exp-038 用 `git credential fill` 换另一个凭据源的 token 注入 `GH_TOKEN`，可能把评论记到别人账号下。二是**把单机事实写成规则**：exp-109 的 `.venv312` asyncio 挂死、R-PC103 的「本机无法提供行为证据」都是某一台机器/某一个 venv 的现象，却写成 `applies_to` 的通用前提，还带着 `_state/r107`、`_shared/venv-wsl`、控制器 PID 这类私有路径。三是**转义损坏**：`\n` / `\r\n` 在导入时变成真实换行，教人做行尾归一化的条目不再显示要归一化的字节，校验器只查了 TAB 没查这一类。

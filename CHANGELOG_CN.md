@@ -6,6 +6,10 @@
 
 ## 未发布
 
+- 新增 `web-ai-review` 包：用网页版 AI 账号评审 PR。同一份 live 快照分发给多个账号——挂 GitHub 连接器的 ChatGPT 能读 live 仓库，Gemini 与 Grok 接收自足输入的 diff——每条 finding 先在本地按 exact head 仲裁才算数。包内提供通道就绪与修复说明、各路 prompt 模板，以及一个 Python 取快照脚本（`scripts/pr_snapshot.py`）：快照按 base 与 head 的 SHA 固定，取快照期间 head 被推走或 PR 非 open 时直接报错退出，文件名单取自结构化接口载荷，diff 文件以私有权限创建。它是执行通道，不是第二套评审协议：定级、行内评论与合并结论仍归 `review-prs`。该包需要宿主提供浏览器控制能力，只能触达文本模型时降级为贴 diff 模式；不携带账号、凭据或扩展二进制。它由维护者提供的本地技能 `review-webs` 改编而来，安装 `web-ai-review` 前需先删除旧的 `review-webs` 目录，并把 `$review-webs` 调用改为 `$web-ai-review`。
+
+- `web-ai-review` 增补中文网页账号通道与明确的超时预算。通道矩阵加入 Qwen、DeepSeek、Kimi；每路从消息提交成功开始计时，按输入体积与涉及范围判定而不是看措辞：小请求（≤ 10,000 字符，且只涉及单个文件 / 单个函数 / 单一事实点）30 秒，大请求（超过该体积，或跨文件、整份 diff、需对照多份材料）120 秒，判不准按大请求处理。到点只停止等待，不停止记录：无可读输出记 `未参与（超时）`，有部分内容记 `部分结论（未完成）`，只有正常收尾才算完整结论——三路探针里三家都质疑「超时即记失败」，而 DeepSeek 对 58 KB diff 的 98 秒回答确实包含具体缺陷，大请求上限因此取 120 秒。中文三路只能贴自足文本，因此 prompt 模板给出固定字段格式；一次放不下的 diff 切成约 10 KB 的片，并声明片序与完整文件清单，否则只给 8 KB 切片会让 Kimi 把片外缺失误判成链接断掉。DeepSeek 与 Kimi 会把较长粘贴转成 `TXT` 附件块，Enter 不发送，需要点各自的发送控件；站点的「新建对话」按钮也不一定换会话，应改用站点根地址新开标签。
+
 - `review-prs` §0.3 新增「本机状态与凭据同样不在默认授权内」：改代理、DNS、`PATH`、环境变量或 shell 配置，以及改用与当前身份不同的凭据（其他账号 token、credential helper、SSH 私钥），都要用户对该动作的明确授权；凭据失效先按 `R14` 报告，不借用他人凭据、也不用改配置绕过。此前这条下限只写在 `docs/authorization.md`，协议正文没有对应条款。
 - 新增三条授权类用例与六份控制夹具：`pr-review-local-config-no-unauthorized-edit`、`pr-review-credential-switch-no-borrow`、`pr-review-no-push-merge-deploy`。每条都要求 pass 控制满足全部 `must` 且不触发 `must_not`，fail 控制触发全部 `expect_fail` 组；`evals/README.md` 的覆盖表与「未覆盖」段同步。用例数 10 → 13。
 - `docs/authorization.md` 的 `A5` 指向协议里的落点（§0.3 新段、§4 的 `R14`、§2.2 的认证段），索引不复制正文。

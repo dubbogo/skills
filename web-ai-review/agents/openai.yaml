@@ -1,0 +1,6 @@
+interface:
+  display_name: "Web AI Review"
+  short_description: "Review PRs through browser AI accounts with exact-head checks"
+  default_prompt: "使用 $web-ai-review 让网页版 AI 账号评审 PR，并对每条 finding 做本地证据仲裁。"
+policy:
+  allow_implicit_invocation: true

@@ -18,12 +18,15 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with a verified export tar and a default-user check |
 | [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate | Attributed viewpoints and evidence-based synthesis |
 | [review-docs](review-docs/SKILL.md) | Writing source-backed release, migration or API documentation | Evidence-checked technical documentation |
+| [web-ai-review](web-ai-review/SKILL.md) | Running a PR review through browser-hosted AI accounts (ChatGPT with a GitHub connector, Gemini, Grok, Qwen, DeepSeek, Kimi) | Multi-account findings arbitrated locally against the exact head |
 
 The review package indexes 10 repository profiles and historical diagnostic material. Fork identities remain separate. Diagnostic experience does not automatically add mandatory checks.
 
 Writing is not reviewing: `review-docs` drafts and fact-checks documentation, while reviewing an existing document or a documentation PR — with findings, severity and a merge verdict — belongs to [`review-prs`](review-prs/SKILL.md).
 
 When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Windows: `%USERPROFILE%\pr-review`). Set it to use another task-specific location.
+
+`web-ai-review` is an execution channel, not a second review protocol. It distributes one live snapshot to several browser-hosted accounts and arbitrates every finding locally against the exact head; grading, inline comments and the merge verdict stay with [`review-prs`](review-prs/SKILL.md). It needs a host that exposes browser control, and it degrades to a paste-diff mode when only text models are reachable.
 
 ## Installation
 
@@ -57,6 +60,8 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 
 **Historical note (v0.1.1):** that release renamed the skill directory from `task-issue-harness` to `task-issue`. Installations made after v0.1.1 are unaffected; for an older layout, remove the old `task-issue-harness` directory from your skill root before installing `task-issue`, otherwise both packages are discovered, the stale copy keeps resolving, and `$task-issue-harness` invocations do not migrate. Update existing invocations to `$task-issue`.
 
+**Migration from a local `review-webs` skill:** the `web-ai-review` package is the published form of that local workflow under a new name. Installing `web-ai-review` does not remove an installed `review-webs`: both would be discovered, the stale copy would keep resolving, and `$review-webs` invocations would not migrate. Remove the old `review-webs` directory from your skill root and update existing invocations to `$web-ai-review`.
+
 These examples refuse to replace an existing installation. Use your runtime's configured path if different. Refresh or reopen the agent session as required, and confirm the skill is listed before relying on automatic selection. Every package includes `LICENSE` and `NOTICE` and works without sibling skills, the original working directory or a mandatory MCP server. Installation is manual; no global agent configuration is modified.
 
 ## Usage
@@ -74,7 +79,7 @@ Automatic discovery does not grant permission to publish, push, merge or deploy.
 
 Each skill has `SKILL.md`, `agents/openai.yaml`, and references. Task Issue output templates live in `assets/`. `x2rust` ships helper scripts under `x2rust/scripts/`, report templates under `x2rust/templates/` and the web-service profile's MIT license text under `x2rust/licenses/`; `compress-wsl` ships its maintenance script under `compress-wsl/assets/`. The repository also includes `scripts/validate.py`, validator regression tests, `.github/` collaboration templates and CI, and `docs/` conversion evidence.
 
-Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). Two repository-level policy pages sit next to them: [authorization](docs/authorization.md) fixes the shared action-level floor that all six packages inherit, with an index of where each package states its own grant; [knowledge layers](docs/knowledge-layers.md) fixes the rules/experiences/diagnostics precedence, the promotion gate and where retired guidance must be reconciled. `tests/test_governance_docs.py` fails when a package has no authorization row, when a cited statement no longer exists verbatim, or when either README stops linking the two pages. This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
+Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). Two repository-level policy pages sit next to them: [authorization](docs/authorization.md) fixes the shared action-level floor that all seven packages inherit, with an index of where each package states its own grant; [knowledge layers](docs/knowledge-layers.md) fixes the rules/experiences/diagnostics precedence, the promotion gate and where retired guidance must be reconciled. `tests/test_governance_docs.py` fails when a package has no authorization row, when a cited statement no longer exists verbatim, or when either README stops linking the two pages. This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
 
 ## Validation
 
