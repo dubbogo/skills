@@ -358,6 +358,13 @@ class VolumeKeyTest(unittest.TestCase):
         requirements = self.module.space_requirements(Path("wsl-backup"), Path("ubuntu-new"), 40.0)
         self.assertEqual(list(requirements.values()), [80.0])
 
+    def test_a_relative_and_an_absolute_path_on_one_volume_are_merged(self):
+        # 真正会被拆成两个键的是「相对 + 绝对」：Base 只解析绝对路径，相对路径
+        # 退化成 "."，于是同一卷被算成 40 + 40，低估一半空间。
+        absolute = (Path.cwd() / "ubuntu-new").resolve()
+        requirements = self.module.space_requirements(Path("wsl-backup"), absolute, 40.0)
+        self.assertEqual(list(requirements.values()), [80.0])
+
 
 class PrepareImportDirTest(unittest.TestCase):
     """导入目标的问题必须在注销发行版之前暴露出来。"""
