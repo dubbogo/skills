@@ -94,6 +94,37 @@ class SelectTestsTest(unittest.TestCase):
         self.assertIn("--lib", result.stdout)
         self.assertIn("--test user_test", result.stdout)
 
+    def test_autolib_false_suppresses_the_lib_flag(self):
+        # src/lib.rs 还在，但 autolib = false 表示没有 lib 目标：加 --lib 会让 cargo 报错。
+        crate = self.root / "crates" / "app"
+        (crate / "src" / "lib.rs").write_text("", encoding="utf-8")
+        (crate / "Cargo.toml").write_text(
+            '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\nautolib = false\n',
+            encoding="utf-8",
+        )
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "manifest")
+        self.change("crates/app/src/routes/user/list.rs")
+        result = self.run_select("--args")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--test user_test", result.stdout)
+        self.assertNotIn("--lib", result.stdout)
+
+    def test_autobins_false_suppresses_the_bins_flag(self):
+        crate = self.root / "crates" / "app"
+        (crate / "src" / "main.rs").write_text("fn main() {}\n", encoding="utf-8")
+        (crate / "Cargo.toml").write_text(
+            '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\nautobins = false\n',
+            encoding="utf-8",
+        )
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "manifest")
+        self.change("crates/app/src/routes/user/list.rs")
+        result = self.run_select("--args")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--test user_test", result.stdout)
+        self.assertNotIn("--bins", result.stdout)
+
     def test_parity_only_change_needs_no_cargo_test(self):
         # 只改了双跑资产：跑 cargo test 是白跑，不该被当成「无可判定改动 -> 全量」。
         self.change("crates/app/tests/parity/cases/user_list.json")

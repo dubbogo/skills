@@ -23,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
@@ -47,18 +48,36 @@ class Selection(NamedTuple):
     targets: list[str]
 
 
+def _manifest(root: Path) -> dict:
+    """读 crate 的 Cargo.toml；读不到时返回空表，退回按源文件推断。"""
+    try:
+        return tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
 def crate_targets() -> list[str]:
     """crate 的单元测试目标：src/ 里的 #[cfg(test)] 模块只在 --lib / --bins 下跑。
 
     只选集成测试套时 cargo 只编译那些 target，src/ 里的单元测试会被跳过——
     改了带内联单测的 service 却报绿。crate 没有 lib / bin 目标时不能加对应标志，
-    否则 cargo 直接报 "no library targets found"。
+    否则 cargo 直接报 "no library targets found"。是否存在目标以 Cargo.toml 为准：
+    `autolib` / `autobins` 为 false 时，即使 src/lib.rs、src/main.rs 还在，也没有对应目标。
     """
     root = crate_root()
+    manifest = _manifest(root)
+    package = manifest.get("package") or {}
     out = []
-    if (root / "src" / "lib.rs").is_file():
+    has_lib = "lib" in manifest or (
+        package.get("autolib") is not False and (root / "src" / "lib.rs").is_file()
+    )
+    if has_lib:
         out.append("--lib")
-    if (root / "src" / "main.rs").is_file() or any((root / "src" / "bin").glob("*.rs")):
+    has_bin = "bin" in manifest or (
+        package.get("autobins") is not False
+        and ((root / "src" / "main.rs").is_file() or any((root / "src" / "bin").glob("*.rs")))
+    )
+    if has_bin:
         out.append("--bins")
     return out
 

@@ -39,9 +39,11 @@ PROJECT_WIN=$(cd "$PROJECT_ROOT" && { pwd -W 2>/dev/null || pwd; })
 CARGO_HOME_IN=${FSC_CARGO_HOME_IN:-/usr/local/cargo}
 RUSTUP_HOME_IN=${FSC_RUSTUP_HOME_IN:-/usr/local/rustup}
 # 锁文件存在时按通用门禁要求带 --locked；FSC_NO_LOCKED=1 可显式退出该要求。
+# 只看挂进容器的项目根：父级工作区的 Cargo.lock 没有被挂载，按它加 --locked 会让
+# cargo 在容器里无法创建子 crate 自己的锁文件。
 LOCKED=""
 if [ "${FSC_NO_LOCKED:-0}" != "1" ]; then
-  if [ -f "$PROJECT_ROOT/Cargo.lock" ] || [ -f "$(dirname "$PROJECT_ROOT")/Cargo.lock" ]; then
+  if [ -f "$PROJECT_ROOT/Cargo.lock" ]; then
     LOCKED="--locked"
   fi
 fi
@@ -160,7 +162,9 @@ INNER_CMD+='sed -E -e "s/@localhost([/:?]|[[:space:]]|\$)/@host.docker.internal\
 INNER_CMD+='-e "s/@127\.0\.0\.1([/:?]|[[:space:]]|\$)/@host.docker.internal\1/g" '
 INNER_CMD+='-e "s#//localhost([/:?]|[[:space:]]|\$)#//host.docker.internal\1#g" '
 INNER_CMD+='-e "s#//127\.0\.0\.1([/:?]|[[:space:]]|\$)#//host.docker.internal\1#g" '
-INNER_CMD+='-e "s/([A-Za-z0-9_]*_HOST=)(localhost|127\.0\.0\.1)([[:space:]]|\$)/\1host.docker.internal\3/g" '
+# 只改行首的赋值（允许前导空白与 export）：PASSWORD=DB_HOST=localhost 和
+# CALLBACK_URL=...?DB_HOST=localhost 里的内嵌赋值要保持原样。
+INNER_CMD+='-e "s/(^|[[:space:]])(export[[:space:]]+)?([A-Za-z0-9_]+_HOST=)(localhost|127\.0\.0\.1)([[:space:]]|\$)/\1\2\3host.docker.internal\5/g" '
 INNER_CMD+='/tmp/app.env > /tmp/test.env; '
 INNER_CMD+='export FSC_ENV_FILE=/tmp/test.env; '"$INNER"
 
