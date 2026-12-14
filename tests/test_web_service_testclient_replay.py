@@ -79,6 +79,7 @@ HOOK = """
             [("content-type", "application/json"), ("set-cookie", "a=1"), ("set-cookie", "s=X")],
             b'{"id":1}',
         ),
+        "/ordered": Response([("content-type", "application/json")], b'{"id":1,"name":"x"}'),
     }
 
 
@@ -113,10 +114,13 @@ class TestclientReplayTest(unittest.TestCase):
         case = {"name": name, "path": path, "expected_status": 200}
         (self.cases / f"{name}.json").write_text(json.dumps(case), encoding="utf-8")
 
+    def write_case(self, case):
+        (self.cases / f"{case['name']}.json").write_text(json.dumps(case), encoding="utf-8")
+
     def baseline(self, name, raw: bytes):
         (self.recordings / f"{name}.py.txt").write_bytes(raw)
 
-    def run_testclient(self):
+    def run_testclient(self, promote=False, **extra_env):
         env = {
             **os.environ,
             "FSC_RS_ROOT": str(self.rs),
@@ -129,8 +133,12 @@ class TestclientReplayTest(unittest.TestCase):
         }
         env.pop("FSC_CASES_DIR", None)
         env.pop("FSC_CRATE", None)
+        env.update(extra_env)
+        args = [sys.executable, str(SCRIPT), "testclient"]
+        if promote:
+            args.append("--promote")
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "testclient"],
+            args,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -168,6 +176,73 @@ class TestclientReplayTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("一致 1", result.stdout)
         self.assertIn(b"set-cookie: a=1\nset-cookie: s=X\n", self.recording("c1"))
+
+    def test_key_order_drift_is_reported(self):
+        # 键顺序默认属于契约：旧实现按排序后的键比较，字段重排会被判成一致。
+        self.case("c1", "/ordered")
+        self.baseline(
+            "c1",
+            b'HTTP/1.1 200 OK\ncontent-type: application/json\n\n{"name":"x","id":1}',
+        )
+        result = self.run_testclient()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("契约差异 1", result.stdout)
+        self.assertIn("键顺序不一致", result.stdout)
+
+    def test_key_order_drift_blocks_promote(self):
+        self.case("c1", "/ordered")
+        self.baseline(
+            "c1",
+            b'HTTP/1.1 200 OK\ncontent-type: application/json\n\n{"name":"x","id":1}',
+        )
+        result = self.run_testclient(promote=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("拒绝 --promote", result.stderr)
+
+    def test_ignore_key_order_allows_the_promote(self):
+        self.write_case(
+            {
+                "name": "c1",
+                "path": "/ordered",
+                "expected_status": 200,
+                "ignore_key_order": True,
+            }
+        )
+        self.baseline(
+            "c1",
+            b'HTTP/1.1 200 OK\ncontent-type: application/json\n\n{"name":"x","id":1}',
+        )
+        result = self.run_testclient(promote=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("一致 1", result.stdout)
+
+    def test_malformed_case_file_names_the_file(self):
+        # 坏掉的 case 文件不能被静默跳过：它会从比对范围里消失，
+        # 最后只剩一句「全部 case A=0」。
+        (self.cases / "broken.json").write_text('{"name": "c1",}', encoding="utf-8")
+        result = self.run_testclient()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("broken.json", result.stderr)
+        self.assertIn("无法解析", result.stderr)
+
+    def test_case_file_that_is_not_an_object_names_the_file(self):
+        (self.cases / "list.json").write_text("[]", encoding="utf-8")
+        result = self.run_testclient()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("list.json", result.stderr)
+        self.assertIn("JSON 对象", result.stderr)
+
+    def test_non_get_case_needs_the_write_gate(self):
+        self.write_case(
+            {"name": "c1", "path": "/ordered", "method": "POST", "expected_status": 200}
+        )
+        result = self.run_testclient()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("FSC_ALLOW_WRITES=1", result.stderr)
+
+        result = self.run_testclient(FSC_ALLOW_WRITES="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("新增 1", result.stdout)
 
     def test_golden_template_records_duplicate_headers_on_separate_lines(self):
         probe = textwrap.dedent(

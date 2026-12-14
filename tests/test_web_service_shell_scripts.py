@@ -19,6 +19,15 @@ for arg in "$@"; do
 done
 printf 'HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\n\\r\\n{"ok":true}'
 """
+# Same stub, but every case request is appended to a log file so the test can
+# assert which URL and headers were actually sent.
+FAKE_CURL_LOG = """#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = "%{http_code}" ]; then printf 200; exit 0; fi
+done
+printf '%s\\n' "$*" >> "$FAKE_CURL_ARGS"
+printf 'HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\n\\r\\n{"ok":true}'
+"""
 
 
 def write_executable(path, text):
@@ -79,6 +88,171 @@ class ParityShellTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("c1 (expect 200) saved", result.stdout)
             self.assertIn("契约对齐", result.stdout)
+
+    def test_malformed_case_file_is_reported_with_its_path(self):
+        # 坏掉的 case 文件必须点名，否则报告里只剩一个空名字。
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_executable(bin_dir / "curl", FAKE_CURL)
+            project = root / "rs"
+            shutil.copytree(SCRIPTS, project / "scripts")
+            cases = project / "crates" / "app" / "tests" / "parity" / "cases"
+            cases.mkdir(parents=True)
+            (cases / "broken.json").write_text('{"name": "c1",}', encoding="utf-8")
+            result = subprocess.run(
+                ["bash", str(project / "scripts" / "parity.sh")],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=base_env(bin_dir),
+                cwd=project,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("broken.json", result.stderr)
+
+
+@unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "needs a POSIX bash")
+class ParityShellProjectTest(unittest.TestCase):
+    """parity.sh 在真实项目布局下的行为：产物位置、写门禁、multipart、case 校验。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.args_file = self.root / "curl-args"
+        write_executable(self.bin / "curl", FAKE_CURL_LOG)
+        # 脚本放在项目外：产物必须跟着 FSC_RS_ROOT 走，而不是脚本父目录。
+        self.tools = self.root / "tools"
+        shutil.copytree(SCRIPTS, self.tools / "scripts")
+        self.rs = self.root / "rs"
+        self.cases = self.rs / "crates" / "app" / "tests" / "parity" / "cases"
+        self.cases.mkdir(parents=True)
+
+    def write_case(self, file_name, **fields):
+        case = {"path": "/x", "expected_status": 200}
+        case.update(fields)
+        (self.cases / f"{file_name}.json").write_text(json.dumps(case), encoding="utf-8")
+
+    def run_parity(self, *args, **extra_env):
+        env = base_env(self.bin)
+        env["FAKE_CURL_ARGS"] = str(self.args_file)
+        env["FSC_RS_ROOT"] = str(self.rs)
+        env.update(extra_env)
+        return subprocess.run(
+            ["bash", str(self.tools / "scripts" / "parity.sh"), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            cwd=self.root,
+            check=False,
+        )
+
+    def curl_requests(self):
+        """One line per case request; the health probes never reach the log."""
+        if not self.args_file.exists():
+            return []
+        return self.args_file.read_text(encoding="utf-8").splitlines()
+
+    def run_dirs(self):
+        return sorted((self.rs / "output" / "parity").glob("2*"))
+
+    def test_run_output_is_written_under_fsc_rs_root(self):
+        self.write_case("c1", name="c1")
+        result = self.run_parity()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        runs = self.run_dirs()
+        self.assertEqual(len(runs), 1, result.stdout)
+        self.assertTrue((runs[0] / "c1.rs.txt").is_file())
+        self.assertTrue((runs[0] / "c1.py.txt").is_file())
+        # 脚本父目录下不能留下产物：record_parity_py.py 读的是 <FSC_RS_ROOT>/output/parity。
+        self.assertFalse((self.tools / "output").exists())
+
+    def test_replay_uses_the_frozen_python_responses(self):
+        self.write_case("c1", name="c1")
+        recorded = self.rs / "output" / "parity" / "recordings"
+        recorded.mkdir(parents=True)
+        (recorded / "c1.py.txt").write_text(
+            'HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\r\n{"ok":true}',
+            encoding="utf-8",
+        )
+        (recorded / "manifest.json").write_text(json.dumps({"files": ["c1"]}), encoding="utf-8")
+        result = self.run_parity("--replay", FSC_SKIP_CHECK="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("契约对齐", result.stdout)
+        # 只打 Rust 侧：探活请求不写日志，日志里应只有一条 case 请求。
+        self.assertEqual(len(self.curl_requests()), 1, self.curl_requests())
+
+    def test_non_get_case_needs_the_write_gate(self):
+        self.write_case("c1", name="c1", method="POST")
+        result = self.run_parity()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("FSC_ALLOW_WRITES=1", result.stderr)
+        self.assertEqual(self.curl_requests(), [])
+
+        result = self.run_parity(FSC_ALLOW_WRITES="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_multipart_case_sends_the_generated_body(self):
+        self.write_case(
+            "up",
+            name="up",
+            method="POST",
+            multipart={
+                "fields": {"a": "1"},
+                "file": {"field": "f", "filename": "a.txt", "content_text": "hello"},
+            },
+        )
+        result = self.run_parity(FSC_ALLOW_WRITES="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        args = self.curl_requests()
+        self.assertTrue(any("content-type: multipart/form-data" in a for a in args), args)
+        self.assertTrue(any("--data-binary" in a for a in args), args)
+
+    def test_invalid_multipart_definition_stops_the_run(self):
+        self.write_case("up", name="up", method="POST", multipart=True)
+        result = self.run_parity(FSC_ALLOW_WRITES="1")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("multipart 定义非法", result.stderr)
+        self.assertNotIn("up (expect 200) saved", result.stdout)
+
+        self.write_case(
+            "up",
+            name="up",
+            method="POST",
+            multipart={"fields": {"a": "1"}, "file": {"content_text": "hello"}},
+        )
+        result = self.run_parity(FSC_ALLOW_WRITES="1")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("filename", result.stderr)
+
+    def test_case_name_with_path_traversal_is_rejected(self):
+        self.write_case("evil", name="../../../escaped")
+        result = self.run_parity()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("case 名称非法", result.stderr)
+        self.assertFalse((self.rs / "escaped.py.txt").exists())
+        self.assertFalse((self.rs / "output" / "escaped.py.txt").exists())
+
+    def test_case_path_must_start_with_a_slash(self):
+        self.write_case("c1", name="c1", path="@other.example/steal")
+        result = self.run_parity()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("path 必须以 / 开头", result.stderr)
+        # 请求不能发出去，更不能发到别的 host。
+        self.assertEqual(self.curl_requests(), [])
+
+    def test_unset_header_variable_is_reported(self):
+        self.write_case("c1", name="c1", headers={"Authorization": "Bearer ${FSC_UNSET_TOKEN}"})
+        result = self.run_parity()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("FSC_UNSET_TOKEN", result.stderr)
+        self.assertIn("WARN", result.stderr)
 
 
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "needs a POSIX bash")

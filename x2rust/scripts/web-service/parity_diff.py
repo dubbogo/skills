@@ -18,6 +18,8 @@ IGNORED_HEADERS = {"date", "server", "content-length", "connection", "keep-alive
 MEANINGFUL_HEADERS = {"content-type", "content-disposition", "location", "set-cookie"}
 # JSON 对象键集合相同、仅顺序不同时的差异文案；结论行据此给出 `ignore_key_order` 提示。
 KEY_ORDER_ISSUE = "键顺序不一致"
+# `ignore_fields` 命中后写入的固定哨兵：只抹掉「值」，保留「键」的存在性。
+IGNORED_SENTINEL = "__ignored__"
 
 
 def _parts(path: str) -> list[str]:
@@ -27,46 +29,82 @@ def _parts(path: str) -> list[str]:
     return parts
 
 
-def sort_array_at(node, parts: list[str]) -> None:
-    """按点分路径找到数组容器，按元素的 canonical JSON 排序（就地修改）。"""
+def _resolve_containers(node, parts: list[str]) -> list:
+    """按点分路径解析出待排序的数组容器（支持 `*` 通配数组元素 / dict 值）。
+
+    `data.items.*.tags` 会解析出每个元素的 `tags` 数组；解析不到的路径返回空列表，
+    不做猜测（解析不到 ≠ 已排序，见 contracts.md §3 的登记要求）。
+    """
     if not parts:
-        return
+        return [node]
     part, rest = parts[0], parts[1:]
+    if part == "*":
+        children = node if isinstance(node, list) else (
+            list(node.values()) if isinstance(node, dict) else []
+        )
+        out = []
+        for child in children:
+            out.extend(_resolve_containers(child, rest))
+        return out
     if isinstance(node, dict) and part in node:
-        if rest:
-            sort_array_at(node[part], rest)
-        elif isinstance(node[part], list):
-            node[part].sort(key=lambda x: json.dumps(x, ensure_ascii=False, sort_keys=True))
-    elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
-        sort_array_at(node[int(part)], rest)
+        return _resolve_containers(node[part], rest)
+    if isinstance(node, list) and part.isdigit() and int(part) < len(node):
+        return _resolve_containers(node[int(part)], rest)
+    return []
+
+
+def sort_array_at(node, parts: list[str]) -> None:
+    """按点分路径找到数组容器，按元素的 canonical JSON 排序（就地修改）。
+
+    路径支持 `*` 通配：`data.items.*.tags` 会对每个元素的 `tags` 数组分别排序，
+    不必为每一行写一条数字下标路径。
+    """
+    for container in _resolve_containers(node, parts):
+        if isinstance(container, list):
+            container.sort(key=lambda x: json.dumps(x, ensure_ascii=False, sort_keys=True))
 
 
 def sort_rows_by_id_at(node, parts: list[str]) -> None:
     """按点分路径找到数组容器，把元素按 `id` 升序排序（就地修改）。
 
-    `id` 相同的行再用整行 canonical JSON 兜底，保证两侧顺序一致；
+    `id` 支持 int / float / 字符串（UUID 等以字符串形式出现），按类型分组后升序；
+    `id` 相同或缺失的行再用整行 canonical JSON 兜底，保证两侧顺序一致；
     否则稳定排序会保留各自的响应顺序，制造假差异。
+    路径同样支持 `*` 通配（`data.items.*.children`）。
     """
-    if not parts:
-        return
-    part, rest = parts[0], parts[1:]
-    if isinstance(node, dict) and part in node:
-        if rest:
-            sort_rows_by_id_at(node[part], rest)
-        elif isinstance(node[part], list):
-            def key(row):
-                rid = row.get("id") if isinstance(row, dict) else None
-                has_id = isinstance(rid, int) and not isinstance(rid, bool)
-                full = json.dumps(row, ensure_ascii=False, sort_keys=True, default=str)
-                return (0, rid, full) if has_id else (1, 0, full)
+    for container in _resolve_containers(node, parts):
+        if isinstance(container, list):
+            container.sort(key=_row_sort_key)
 
-            node[part].sort(key=key)
-    elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
-        sort_rows_by_id_at(node[int(part)], rest)
+
+def _id_sort_key(rid):
+    """`id` 的类型标注排序键：同类型内按值升序，跨类型不比较值。
+
+    字符串 id（UUID、雪花 id 等）此前落到「无 id」分支，整行 JSON 兜底会让
+    一处真实差异把整段行顺序打乱，报出成倍的假差异。
+    """
+    if isinstance(rid, bool):
+        return (0, str(rid))
+    if isinstance(rid, (int, float)):
+        return (1, rid)
+    if isinstance(rid, str):
+        return (2, rid)
+    if rid is None:
+        return (3, "")
+    return (4, repr(rid))
+
+
+def _row_sort_key(row):
+    rid = row.get("id") if isinstance(row, dict) else None
+    full = json.dumps(row, ensure_ascii=False, sort_keys=True, default=str)
+    return (_id_sort_key(rid), full)
 
 
 def _strip_one(node, parts: list[str]) -> None:
-    """递归按路径片段剔除；`*` 通配 list 元素 / dict 值。"""
+    """递归按路径片段剔除；`*` 通配 list 元素 / dict 值。
+
+    剔除的是「值」：命中后写入固定哨兵，键仍然存在，字段在一侧缺失照样报差异。
+    """
     if not parts:
         return
     part, rest = parts[0], parts[1:]
@@ -81,17 +119,20 @@ def _strip_one(node, parts: list[str]) -> None:
         if rest:
             _strip_one(node[part], rest)
         else:
-            del node[part]
+            node[part] = IGNORED_SENTINEL
     elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
         if rest:
             _strip_one(node[int(part)], rest)
+        else:
+            node[int(part)] = IGNORED_SENTINEL
 
 
 def strip_paths(payload, paths) -> None:
-    """按 payload 相对点分路径删除字段（就地修改）。
+    """按 payload 相对点分路径把字段值替换成固定哨兵（就地修改）。
 
     `*` 通配数组元素（列表型响应的易漂移字段，如 `data.items.*.view_count`）；
-    原有数字索引 / 纯字典路径行为不变。
+    原有数字索引 / 纯字典路径行为不变。键保留，只抹值——否则 Rust 侧漏字段
+    （新 DTO 最容易漏的就是被登记忽略的易变字段）会被误判成 PASS。
     """
     for path in paths:
         _strip_one(payload, _parts(path))
@@ -145,12 +186,16 @@ def parse_raw(raw: str | bytes):
     headers 为 ``dict[str, list[str]]``：重复头（如多条 Set-Cookie）逐条保留，
     不再用 dict 覆盖成「只留最后一条」——那会把 A 侧多发的会话 cookie 判成 PASS。
     非 JSON body 保留原始字节（bytes），保证非法字节序列的差异也能被比较到。
+    响应头与响应体按**第一个**空行切分（`\r\n\r\n` 或 `\n\n`，取先出现者）；
+    CRLF 归一化只作用于响应头，body 原样保留——否则 CSV 等以 `\r\n` 结尾的
+    body 会被悄悄改写成 `\n`，真实差异被抹平。
     """
     if isinstance(raw, bytes):
-        head_b, _, body = raw.replace(b"\r\n", b"\n").partition(b"\n\n")
-        head = head_b.decode("utf-8", "replace")
+        head_b, body = _split_head_body(raw)
+        head = head_b.replace(b"\r\n", b"\n").decode("utf-8", "replace")
     else:
-        head, _, body = raw.replace("\r\n", "\n").partition("\n\n")
+        head_raw, body = _split_head_body(raw)
+        head = head_raw.replace("\r\n", "\n")
     lines = head.splitlines()
     status = int(lines[0].split()[1]) if lines else 0
     headers: dict[str, list[str]] = {}
@@ -173,6 +218,28 @@ def parse_raw(raw: str | bytes):
             if declared:
                 json_error = str(exc)
     return status, headers, payload, json_error
+
+
+def _split_head_body(raw):
+    """在第一个空行处切分响应头与响应体；响应体保持原始字节/字符。
+
+    空行按 `\r\n\r\n` 与 `\n\n` 判定，取先出现者；两者都不存在时整体视为响应头。
+    """
+    if isinstance(raw, bytes):
+        marker_crlf, marker_lf = b"\r\n\r\n", b"\n\n"
+    else:
+        marker_crlf, marker_lf = "\r\n\r\n", "\n\n"
+    idx_crlf = raw.find(marker_crlf)
+    idx_lf = raw.find(marker_lf)
+    candidates = []
+    if idx_crlf != -1:
+        candidates.append((idx_crlf, len(marker_crlf)))
+    if idx_lf != -1:
+        candidates.append((idx_lf, len(marker_lf)))
+    if not candidates:
+        return raw, b"" if isinstance(raw, bytes) else ""
+    idx, sep = min(candidates)
+    return raw[:idx], raw[idx + sep:]
 
 
 def diff(a, b, path="", check_key_order=True) -> list:
@@ -276,7 +343,9 @@ def main() -> int:
     for name in sorted(defined - py_names - rs_names):
         print(f"| {name} | - | - | - | 缺少响应 |")
         total_a += 1
-    for name in sorted(py_names & rs_names):
+    # 只处理「两侧都有响应且有 case 定义」的组合：缺 case 定义的组合已在上面的
+    # 「有响应但缺少 case 定义」行计过一次，再走一遍会重复计 A。
+    for name in sorted(py_names & rs_names & defined):
         py_file = out / f"{name}.py.txt"
         rs_file = out / f"{name}.rs.txt"
         case = cases.get(name, {})
