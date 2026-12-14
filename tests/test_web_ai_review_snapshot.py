@@ -220,7 +220,7 @@ class SnapshotTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as caught:
                 self.snapshot(FakeGitHub(self.module))
         self.assertIn("privately", str(caught.exception))
-        self.assertEqual([], list(self.out_dir.glob("*.diff")))
+        self.assertEqual([], list(self.out_dir.glob("*")))
 
     def test_no_temporary_file_is_left_behind(self):
         report = self.snapshot(FakeGitHub(self.module))
