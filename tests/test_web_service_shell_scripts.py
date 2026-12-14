@@ -207,7 +207,10 @@ class LintStructureShellTest(unittest.TestCase):
                 check=False,
             )
 
-    HEADER = "// 职责：示例\n// 不做：不写 SQL\n// 对应 Python：app/example.py\n"
+    # 「不做」行故意含 R6 的触发词：去掉注释剥离后 R6 必须报错，用例才有反证价值。
+    HEADER = (
+        "// 职责：示例\n// 不做：不写 async fn、不调 sqlx::query\n// 对应 Python：app/example.py\n"
+    )
 
     def test_r6_ignores_the_r9_header_comment(self):
         result = self.run_lint_with_content(

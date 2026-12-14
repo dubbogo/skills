@@ -96,20 +96,26 @@ def wired_modules(text: str) -> set[str]:
     return {m for body in router_bodies(text) for m in re.findall(r"\b(\w+)::", body)}
 
 
-RE_PUB_USE = re.compile(r"^\s*pub\s+use\s+([\w:]+)\s*;", re.M)
+RE_PUB_USE = re.compile(r"^\s*pub\s+use\s+([\w:{} ,*]+)\s*;", re.M)
+# 只有重导出路由入口（`router` / `Router`）才是接线证据；DTO、handler 等普通类型
+# 的 `pub use` 只说明可被外部引用，不代表子路由已 merge 进 router()。
+WIRING_REEXPORTS = {"router", "Router"}
 
 
 def reexported_modules(text: str) -> set[str]:
-    """`pub use 子模块::...` 的子模块名：拆分布局下的接线证据。
+    """`pub use 子模块::{router, ...}` 的子模块名：拆分布局下的接线证据。
 
     layout §3 规定 `mod.rs` 只做声明与 `pub use` 重导出，router() 住在子模块里，
-    所以「子模块被重导出」是它已注册的证据。普通 `use`（如 `use super::detail::Dto`）
-    是类型导入不是路由注册，不算证据。
+    所以「子模块的路由入口被重导出」是它已注册的证据。普通 `use`（如
+    `use super::detail::Dto`）和 DTO 重导出都不是路由注册，不算证据。
     """
     out = set()
     for m in RE_PUB_USE.finditer(text):
-        head = m.group(1).split("::")[0]
-        if head and head not in {"self", "super", "crate"}:
+        path = re.sub(r"^(?:self::)+", "", m.group(1))
+        head, _, tail = path.partition("::")
+        if not head or head in {"self", "super", "crate"}:
+            continue
+        if any(item in WIRING_REEXPORTS for item in re.findall(r"\w+", tail)):
             out.add(head)
     return out
 

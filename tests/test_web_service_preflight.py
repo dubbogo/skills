@@ -127,6 +127,48 @@ class PreflightTest(unittest.TestCase):
         self.assertNotIn("子域 `router`", out)
         self.assertNotIn("子域 `list`", out)
 
+    def test_reexporting_a_dto_is_not_wiring_evidence(self):
+        # pub use detail::DetailDto 只导出类型，不代表 detail 的路由已接线。
+        self.write(
+            "router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(user::router())\n}\n",
+        )
+        self.write(
+            "routes/user/mod.rs",
+            "mod detail;\nmod list;\npub use detail::DetailDto;\n\n"
+            "pub fn router() -> Router {\n    Router::new().merge(list::router())\n}\n",
+        )
+        self.write(
+            "routes/user/list.rs",
+            'pub fn router() -> Router {\n    Router::new().route("/u", get(handler))\n}\n',
+        )
+        self.write("routes/user/detail.rs", "pub struct DetailDto;\n")
+        out = self.run_preflight()
+        self.assertIn("user/mod.rs：子域 `detail` 已声明但 router() 未接线", out)
+
+    def test_reexporting_the_router_is_wiring_evidence(self):
+        self.write(
+            "router.rs",
+            "pub fn router() -> Router {\n    Router::new().merge(user::router())\n}\n",
+        )
+        self.write(
+            "routes/user/mod.rs",
+            "mod detail;\nmod list;\npub use detail::router;\n"
+            "pub use list::router as list_router;\n\n"
+            "pub fn router() -> Router {\n    Router::new().merge(list::router())\n}\n",
+        )
+        self.write(
+            "routes/user/list.rs",
+            'pub fn router() -> Router {\n    Router::new().route("/u", get(handler))\n}\n',
+        )
+        self.write(
+            "routes/user/detail.rs",
+            'pub fn router() -> Router {\n    Router::new().route("/d", get(handler))\n}\n',
+        )
+        out = self.run_preflight()
+        self.assertNotIn("子域 `detail`", out)
+        self.assertNotIn("子域 `list`", out)
+
     def test_helper_modules_are_exempt_at_the_top_level(self):
         self.write("routes/mod.rs", "pub mod user;\npub mod extract;\n")
         self.write(
