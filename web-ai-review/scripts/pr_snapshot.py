@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -93,22 +94,31 @@ def pull_files(repo: str, number: int, runner=run_gh) -> tuple[list[dict], bool]
 def write_private(path: Path, text: str) -> None:
     """Write a file that other local users cannot read.
 
-    The permissions are tightened before the content is written, so the diff is
-    never briefly readable by other local users. ``os.open`` applies the mode
-    only when it creates the file, so an existing file from an earlier run is
-    tightened explicitly.
+    The diff is written to a freshly created private file and then moved onto
+    the target, so the content never lives in a file with loose permissions
+    and a reader that already holds the old file open keeps reading the old
+    content instead of the new diff.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    descriptor = None
     try:
-        os.fchmod(descriptor, 0o600)
-    except (AttributeError, OSError):
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        mode = stat.S_IMODE(os.fstat(descriptor).st_mode)
+        if os.name != "nt" and mode & 0o077:
+            raise OSError(f"refusing to write {temporary}: mode {mode:o} is readable by others")
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
+            descriptor = None
+            handle.write(text)
+        os.replace(temporary, path)
+    except OSError as error:
+        if descriptor is not None:
+            os.close(descriptor)
         try:
-            os.chmod(path, 0o600)
+            os.unlink(temporary)
         except OSError:
             pass
-    with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
-        handle.write(text)
+        raise SystemExit(f"could not write the diff file privately: {error}")
 
 
 def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
@@ -131,10 +141,12 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
 
     after = pull_request(repo, number, runner)
     moved = str(after.get("head", {}).get("sha", ""))
-    if moved != head:
+    moved_base = str(after.get("base", {}).get("sha", ""))
+    if moved != head or moved_base != base:
         raise SystemExit(
-            f"PR #{number} head moved during the snapshot "
-            f"({head[:7]} -> {moved[:7]}); re-run to snapshot the current head."
+            f"PR #{number} head or base moved during the snapshot "
+            f"(head {head[:7]} -> {moved[:7]}, base {base[:7]} -> {moved_base[:7]}); "
+            f"re-run to snapshot the current pull request."
         )
 
     out_dir.mkdir(parents=True, exist_ok=True)

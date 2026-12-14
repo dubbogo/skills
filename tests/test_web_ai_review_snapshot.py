@@ -118,7 +118,15 @@ class SnapshotTest(unittest.TestCase):
         fake = FakeGitHub(self.module, after=moved)
         with self.assertRaises(SystemExit) as caught:
             self.snapshot(fake)
-        self.assertIn("head moved", str(caught.exception))
+        self.assertIn("head or base moved", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("*.diff")))
+
+    def test_base_moving_during_the_snapshot_is_reported(self):
+        moved = dict(PULL_REQUEST, base={"sha": "d" * 40, "ref": "main"})
+        fake = FakeGitHub(self.module, after=moved)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("base moved", str(caught.exception))
         self.assertEqual([], list(self.out_dir.glob("*.diff")))
 
     def test_diff_is_fetched_for_the_recorded_base_and_head(self):
@@ -176,6 +184,26 @@ class SnapshotTest(unittest.TestCase):
         report = self.snapshot(FakeGitHub(self.module))
         mode = stat.S_IMODE(Path(report["diffPath"]).stat().st_mode)
         self.assertEqual(0o600, mode)
+
+    @unittest.skipIf(os.name == "nt", "POSIX inode and permission bits")
+    def test_the_existing_file_is_replaced_instead_of_rewritten_in_place(self):
+        stale = self.out_dir / f"pr-dubbogo-nature-14-{'a' * 7}.diff"
+        stale.write_text("old", encoding="utf-8")
+        os.chmod(stale, 0o644)
+        before = stale.stat().st_ino
+        report = self.snapshot(FakeGitHub(self.module))
+        after = Path(report["diffPath"]).stat()
+        self.assertNotEqual(before, after.st_ino)
+        self.assertEqual(DIFF, Path(report["diffPath"]).read_text(encoding="utf-8"))
+        self.assertEqual(0o600, stat.S_IMODE(after.st_mode))
+
+    def test_no_temporary_file_is_left_behind(self):
+        report = self.snapshot(FakeGitHub(self.module))
+        directory = Path(report["diffPath"]).parent
+        self.assertEqual(
+            [Path(report["diffPath"]).name],
+            sorted(path.name for path in directory.iterdir()),
+        )
 
     def test_invalid_repository_is_rejected(self):
         with self.assertRaises(SystemExit):
