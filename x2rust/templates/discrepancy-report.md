@@ -3,7 +3,7 @@
 # Discrepancy Report 模板
 
 ```markdown
-## D<编号>
+## DR<编号>
 - 单元：
 - Oracle 结果（输入/输出/证据）：
 - 期望规格（来源/条款/快照）：
