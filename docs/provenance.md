@@ -45,3 +45,5 @@
 改编范围：目录与调用名由 `review-webs` 改为 `web-ai-review`；取 PR 快照的脚本由 PowerShell 改写为 Python 3.11+ 标准库实现；硬编码的用户目录改为按环境变量推导（Windows 上是 `%LOCALAPPDATA%`）；宿主专有的浏览器控制接口名保留为示例，通用要求写成与宿主无关的表述。改编范围、逐项差异与未改动项见 [web-ai-review 的 provenance](../web-ai-review/references/provenance.md)，归属保留在 `web-ai-review/NOTICE`。
 
 本次导入没有复制任何账号、凭据或扩展二进制，也没有把来源机器上的通道状态当作可移植能力：通道是否可用取决于使用者的浏览器、扩展与宿主。来源材料记录的是一次真实 PR 评审试点，不构成对其他仓库或环境的验证记录。
+
+同日增补中文网页账号通道（Qwen / DeepSeek / Kimi）与超时预算（小问题 30 秒、大问题 90 秒）。这部分不是来源材料，而是本机对三个已登录账号的实测记录：短提示词三站都在 10 秒内返回；58K 字符的整份 diff 在 Qwen 与 DeepSeek 上 90 秒内仍在思考；DeepSeek 与 Kimi 会把较长粘贴转成 `TXT` 附件块，此时 Enter 不发送，需要点各自的发送控件。增补内容与边界见 [web-ai-review 的 provenance](../web-ai-review/references/provenance.md)。换账号或换机器后需重测，不直接沿用这些秒数。

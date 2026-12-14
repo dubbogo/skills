@@ -1,6 +1,6 @@
 ---
 name: web-ai-review
-description: Use when the user asks for a pull-request or code review to be run through browser-hosted AI accounts (ChatGPT with a GitHub connector, Gemini, Grok), including multi-account cross-checking and exact-head verification. 适用于「用网页版 AI 账号评审 PR/代码并做交叉复核」；本地代码审查、或本地已有可用真实模型接入时不自动触发。
+description: Use when the user asks for a pull-request or code review to be run through browser-hosted AI accounts (ChatGPT with a GitHub connector, Gemini, Grok, Qwen, DeepSeek, Kimi), including multi-account cross-checking and exact-head verification. 适用于「用网页版 AI 账号评审 PR/代码并做交叉复核」；本地代码审查、或本地已有可用真实模型接入时不自动触发。
 license: Apache-2.0
 ---
 
@@ -14,25 +14,37 @@ license: Apache-2.0
 
 用宿主提供的浏览器控制能力枚举通道（Codex 上是 computer-use 通道）：`extension` 类型的 Chromium 浏览器才是可驱动的网页账号；每个浏览器实例是独立通道，浏览器 id 与标签页 id 每轮可能变化，必须每次重新枚举。
 
-| 能力 | ChatGPT（挂 GitHub 连接器） | Gemini | Grok |
-|---|---|---|---|
-| 拉 live PR / diff / head SHA | 可以 | 不行 | 不行 |
-| 贴 diff 评审 | 可以 | 可以 | 可以 |
-| 提问 / 追问 | 可以 | 可以 | 可以 |
+| 账号 | 拉 live PR / diff / head SHA | 贴 diff 评审 | 提问 / 追问 | 入口 |
+|---|---|---|---|---|
+| ChatGPT（挂 GitHub 连接器） | 可以 | 可以 | 可以 | chatgpt.com |
+| Gemini | 不行 | 可以 | 可以 | gemini.google.com |
+| Grok | 不行 | 可以 | 可以 | grok.com |
+| Qwen | 不行 | 可以 | 可以 | chat.qwen.ai |
+| DeepSeek | 不行 | 可以 | 可以 | chat.deepseek.com |
+| Kimi | 不行 | 可以 | 可以 | www.kimi.com |
 
-结论：**只有 ChatGPT 连接器能读到 live 仓库**。Gemini/Grok 只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
+结论：**只有 ChatGPT 连接器能读到 live 仓库**。其余各路（含 Qwen / DeepSeek / Kimi）只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
 
 通道缺失、扩展缺失、宿主侧登记缺失与不可用浏览器的成因与修复见 [references/channels.md](references/channels.md)。
 
 ## 流程
 
 1. **取快照**：用 [scripts/pr_snapshot.py](scripts/pr_snapshot.py) 落地精确 head 与 diff 文件；脚本按 head 与 base 的不可变 SHA 取 diff，head 在取快照期间被推走时直接报错退出，不写出文件。同时用 `gh` 记录 head SHA、状态、是否 Draft。
-2. **独立评审**：把同一份快照分发给各路账号。**任一路给出结论之前不把其他路的结论传给它**，否则交叉复核退化为互相背书。
+2. **独立评审**：把同一份快照分发给各路账号。**任一路给出结论之前不把其他路的结论传给它**，否则交叉复核退化为互相背书。整份 diff 超出各路的输入容量时，先按文件切成小片分片评审（见 [references/prompts.md](references/prompts.md)），再把各片结论合并。
 3. **本地仲裁**：每条 finding 回到 exact head 的源码上验证位置、触发条件与影响；跑与风险匹配的最小检查。站不住的直接剔除，不因为「别的模型也这么说」而保留。
 4. **只读边界**：连接器只用于读取；评论、Issue、合并一律用本地 `gh` 身份，且逐条取得用户授权后再发。
 5. **收尾**：分别说明每路参与者的账号身份与结果、本地验证证据、以及未覆盖的缺口。
 
-每路都要设超时（连接器可能长时间停在「获取拉取请求及其变更详情」而不产出任何结论）。超时就把它记为**失败参与者**并继续其余各路，不要无限等待，也不要用其他路的结论代替它。
+每路都要设超时（连接器可能长时间停在「获取拉取请求及其变更详情」而不产出任何结论）。超时从消息**提交成功**开始计时：
+
+| 问题规模 | 判定 | 超时上限 |
+|---|---|---|
+| 小问题 | 定点到单个函数 / 单个文件片段 / 单一契约问题 | 30 秒 |
+| 大问题 | 整份 diff、跨文件或跨模块的一致性问题 | 90 秒 |
+
+到点就收口并继续其余各路，不要无限等待，也不要用其他路的结论代替它。记录分三档：到点仍在生成且没有可读输出，记为**未参与（超时）**；已经产出部分内容但没写完，记为**部分结论（未完成）**，保留原文并标注缺哪一段，不并入完整结论；正常结束才是正常结论。
+
+实测：把约 58K 字符的整份 diff 交给 Qwen 或 DeepSeek，90 秒内都没有收尾；DeepSeek 在 98 秒给出的那份评审里有 3 条可核验的具体缺陷。硬切会连这类慢而有效的结论一起丢掉，所以预算只决定「还等不等」，不改变「已有输出要保留」。
 
 ## 硬约束
 
@@ -48,6 +60,12 @@ license: Apache-2.0
 - 用户正在使用的标签页不要当临时标签清理；自己开的临时标签用完即关。
 - 免费账号有频率与深度研究额度上限，触发限额提示时不要硬重试，改走贴 diff 的路径或换账号。
 - Gemini/Grok 拿到 GitHub PR 链接会回「无法访问该网址」——这不是失败，重贴 diff 即可。
+- DeepSeek 与 Kimi 会把**较长的粘贴**（实测约 1 万字符起）转成 `TXT` 附件块而不是行内文本，此时 Enter 不发送：DeepSeek 要点圆形发送按钮，Kimi 要点发送控件（`.send-icon`），点完才真正建会话。短文本仍用 Enter 即可。
+- 点站点里的「新建对话 / 开启新对话 / 新建会话」在 SPA 里不一定换会话：实测 Qwen 的 URL 与标题都没变，新问题直接进了旧会话。要干净隔离，用站点根地址新开标签，而不是复用当前会话再点新建。
+- 判断是否答完，不要只认某句文案（Qwen 用「正在思考...」、DeepSeek 用「正在思考」、Kimi 用「思考中」，收尾标记也各不相同）：以「生成中标志消失 + 回答容器内容停止增长」为准，否则会把已完成误判成超时。
+- Kimi 提交附件后进入「附件对话」，输入框提示「继续问，消息会排队发送…」，追问会排队而不是立刻开始。
+- 中文通道的生成中标志各不相同：Qwen 显示「正在思考...」、DeepSeek 显示「正在思考」、Kimi 显示「思考中」。看到这些是**正在生成**，不是失败；到了时间上限仍没有结论才记失败参与者。
+- 回答落点也不同：Qwen 在 `chat-response-message` 容器里（带复制/分享按钮），DeepSeek 在思考块之后并附「本轮消耗额度」按钮，Kimi 在「思考中 / 思考已完成」折叠块之后。取回答前先确认生成已结束，不要读半截输出。
 - 各浏览器的加载与输入入口不完全一致：新开的 ChatGPT 标签页可能只渲染出空壳，需要 reload 后再找输入框；找不到时先读一次页面结构确认实际可用的输入框名称，不要反复重试同一定位器。
 - 同一浏览器里不要劫持用户正在用的对话去跑评审，另开标签页或另起对话。
 

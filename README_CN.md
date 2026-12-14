@@ -18,7 +18,7 @@
 | [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附已校验的导出 tar 与默认用户检查 |
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询 | 标明来源的观点与基于证据的综合结论 |
 | [review-docs](review-docs/SKILL.md) | 基于源码撰写发布说明、迁移指南或 API 文档 | 经过事实核查的技术文档 |
-| [web-ai-review](web-ai-review/SKILL.md) | 用网页版 AI 账号（挂 GitHub 连接器的 ChatGPT、Gemini、Grok）评审 PR | 多账号结论，并按 exact head 在本地仲裁 |
+| [web-ai-review](web-ai-review/SKILL.md) | 用网页版 AI 账号（挂 GitHub 连接器的 ChatGPT、Gemini、Grok、Qwen、DeepSeek、Kimi）评审 PR | 多账号结论，并按 exact head 在本地仲裁 |
 
 Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fork 身份。诊断经验不自动增加检查门禁。
 
