@@ -65,7 +65,7 @@
 
 <a id="exp-050"></a>
 
-## 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `workflow_name` 取值
+## 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `check_suite.id` + `name` 分组（check-run 无 `workflow_name`）
 
 - `validated_at: 2026-10-20`、`validated_ref: oceanbase/powercontext PR #2052`（head `6f136409`）、`applies_to: 引用 CI job 作为行为证据、且 job 名是 `validate` / `tests` / `quality` 这类跨 workflow 复用的通用名`、`recheck_when: workflow 重命名或合并`.
 - 现象：同一 head `6f136409` 的 check-runs 里有两条 `validate`——`Skill guidance validation`（success）与 `E2E harness`（当时 queued）。若按 job 名取「最新一条」会拿到 queued，按「success 那条」又会把技能校验当成 `make harness-check` 的证据。取法：`gh api repos/<o>/<r>/actions/jobs/<job_id> --jq '.workflow_name'`；或在 `gh api .../commits/<sha>/check-runs` 的结果里按 `check_suite.id` + `name` 分组再取最新 `started_at`。**check-run 对象没有 `workflow_name` 字段**，用它分组会得到全 `null` 的组，把不同 workflow 的同名 job 并成一组，正是本条要防的误归属。
