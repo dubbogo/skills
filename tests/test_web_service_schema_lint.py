@@ -141,6 +141,18 @@ class SchemaLintTypesTest(unittest.TestCase):
         self.assertEqual(report["ok"], 0)
         self.assertEqual(report["unknown"], 1)
 
+    def test_dollar_quoted_apostrophe_keeps_the_count_check(self):
+        source = """let n: i32 = sqlx::query_scalar(r#"(SELECT COUNT(*) FROM t WHERE name = $$'$$)"#);\n"""
+        code, report = self.check(source)
+        self.assertEqual(code, 1)
+        self.assertIn("COUNT(*) 是 int8", report["bad"][0]["reason"])
+
+    def test_tagged_dollar_quoted_string_keeps_the_count_check(self):
+        source = """let n: i32 = sqlx::query_scalar(r#"(SELECT COUNT(*) FROM t WHERE name = $tag$'$tag$)"#);\n"""
+        code, report = self.check(source)
+        self.assertEqual(code, 1)
+        self.assertIn("COUNT(*) 是 int8", report["bad"][0]["reason"])
+
     def test_camel_case_column_is_checked(self):
         columns = [
             {"table": t, "column": c, "type": ty, "nullable": True, "udt": udt}

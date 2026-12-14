@@ -11,10 +11,9 @@ Rust 命令指向**实际拥有该单元的 manifest**。以下是 workspace 位
 cargo fmt --manifest-path rust/Cargo.toml --all --check
 cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 cargo test --locked --manifest-path rust/Cargo.toml --workspace
-rust-anything diff <crate>
-rust-anything bench <crate>
-rust-anything gate <crate>
 ```
+
+获批主工具自己的 gate、差分与计时命令由语言适配器给出（如 Python 适配器的主工具命令见 [Python planning](../languages/python-to-rust/planning.md)）；其他语言没有同名命令时，在计划里写明对应检查与独立证据。
 
 新 workspace 首次生成或有意更新锁文件属于依赖变更；核查后提交。后续构建、测试和 lint 使用 `--locked`，不得靠解锁绕过漂移。
 
@@ -45,13 +44,13 @@ PYTHONPATH="$PWD/src" .venv/bin/python -m pytest <相关测试路径> -q -rs
 
 - 相关既有测试在强制 Rust 路径通过；新增测试保护行为、选择后端和实际已构建产物。
 - 迁移改动的测试断言有变更清单与依据；删除或弱化的断言已逐条说明，契约依据已记入 `DECISIONS.md`（见[正确性与执行边界](correctness.md) §3.1），未以全绿掩盖覆盖下降。
-- 差分全部符合已批准契约，错误路径有覆盖；录制来源、比较规则和源码指纹有效。采用 Hypothesis 时附实际策略、预算、回放和回归样本；采用转译器时附生成与人工修正的来源，不把成功编译当成差分通过。
+- 差分全部符合已批准契约，错误路径有覆盖；录制来源、比较规则和源码指纹有效。采用生成式输入工具时附实际策略、预算、回放和回归样本（Python 的 Hypothesis 口径见 [Python planning](../languages/python-to-rust/planning.md)）；采用转译器时附生成与人工修正的来源，不把成功编译当成差分通过。
 - 独立规格、Oracle 和不变量分别记录；未裁决的 Discrepancy 没有被记成 PASS，保留源程序已知缺陷时有授权决定和单独修复项。
 - 关键比较器、入口和门禁有负控记录；正控通过但负控未运行时，相关测试只算 `INCOMPLETE`。
 - 每项结论绑定当前快照；源码、构建、语料、比较规则或环境变化后，旧证据已失效并按影响范围重跑。
 - 启用 skip、allow、快速模式或缩小审查范围时已登记到账本 `taint` 字段，结论没有写成 `COMPLETE`。
 - P0/P1 Finding 已关闭；`WAIVED`/`REJECTED` 有授权、授权人和证据；交付范围、入口、FFI 和门禁未被未授权削弱。
-- 获批主工具及替代验收方案的相关检查通过。若任务选定 rust-anything，则其既有 gate 要求仍须满足；其他工具没有同名命令时，在计划中明确对应检查及独立证据。工具不支持当前边界时列出缺口，不得伪称 gate 通过或自行取消已批准的完成条件，需先明确调整计划。
+- 获批主工具及替代验收方案的相关检查通过。若任务选定某个主工具，则其既有 gate 要求仍须满足（该工具的 gate 命令由语言适配器给出）；其他工具没有同名命令时，在计划中明确对应检查及独立证据。工具不支持当前边界时列出缺口，不得伪称 gate 通过或自行取消已批准的完成条件，需先明确调整计划。
 - 请求或扩展入口的错误均被处理，不能因合法/非法外部输入 panic。优先 `Result` 和 `?`；`expect` 的不变量说明不是运行时安全证明。
 - 许可证、生成文件、依赖与锁文件、打包及相关项目检查符合当前仓库规则。
 - 含桥接成本的性能结果符合预先约定目标，或明确记录该单元仅为兼容性试点、尚未批准默认接入。

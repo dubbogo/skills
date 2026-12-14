@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "x2rust" / "scripts" / "check_verification_ledger.py"
 TEMPLATE = ROOT / "x2rust" / "assets" / "verification-ledger.example.json"
+EVIDENCE = ROOT / "x2rust" / "references" / "common" / "evidence.md"
 
 
 def load_checker():
@@ -58,6 +59,48 @@ def complete_ledger():
     for control in ledger["controls"]["negative"]:
         control["result"] = "FAIL_AS_EXPECTED"
     return ledger
+
+
+# Which checker constant documents which ledger object. The reference must document
+# every constant the checker knows, so a new field set cannot appear without a
+# matching row in the shipped field table.
+DOCUMENTED_OBJECTS = {
+    "ledger": "LEDGER_FIELDS",
+    "ledger.execution": "EXECUTION_FIELDS",
+    "ledger.snapshot": "SNAPSHOT_FIELDS",
+    "ledger.specifications": "SPECIFICATION_FIELDS",
+    "ledger.specifications.behavioral_oracle": "ORACLE_FIELDS",
+    "ledger.specifications.intended": "INTENDED_FIELDS",
+    "ledger.specifications.invariants[]": "INVARIANT_FIELDS",
+    "ledger.specifications.discrepancies[]": "DISCREPANCY_FIELDS",
+    "ledger.checks[]": "CHECK_FIELDS",
+    "ledger.controls": "CONTROL_FIELDS",
+    "ledger.controls.positive[]": "CONTROL_ENTRY_FIELDS",
+    "ledger.controls.negative[]": "CONTROL_ENTRY_FIELDS",
+    "ledger.taint[]": "TAINT_FIELDS",
+    "ledger.findings[]": "FINDING_FIELDS",
+}
+
+
+def documented_rows(text: str) -> dict:
+    """The field table of `evidence.md` as {object: (allowed, required)}."""
+    section = text.split("### 账本字段表", 1)[1]
+    rows: dict = {}
+    for line in section.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            if rows:
+                break
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if len(cells) != 3:
+            continue
+        objects = re.findall(r"`([^`]+)`", cells[0])
+        allowed = set(re.findall(r"`([^`]+)`", cells[1]))
+        required = set(re.findall(r"`([^`]+)`", cells[2]))
+        for name in objects:
+            rows[name] = (allowed, required)
+    return rows
 
 
 class VerificationLedgerTest(unittest.TestCase):
@@ -580,6 +623,50 @@ class VerificationLedgerTest(unittest.TestCase):
         mutated = copy.deepcopy(ledger)
         mutated["conclusion"] = "COMPLETE"
         self.assertEqual("INCOMPLETE", ledger["conclusion"])
+
+
+class DocumentedLedgerFieldsTest(unittest.TestCase):
+    """The shipped field table must describe the schema the checker actually accepts.
+
+    The reference and the checker disagreed about taint authorization, finding fields
+    and the `NOT_AVAILABLE` form, and an agent could only discover that by running the
+    checker. The table is now part of the shipped reference, and this test keeps it in
+    step with the checker constants.
+    """
+
+    def setUp(self):
+        self.checker = load_checker()
+        self.rows = documented_rows(EVIDENCE.read_text(encoding="utf-8"))
+
+    def test_the_field_table_documents_every_object(self):
+        self.assertEqual(set(DOCUMENTED_OBJECTS), set(self.rows))
+
+    def test_the_documented_fields_match_the_checker(self):
+        for name, constant in DOCUMENTED_OBJECTS.items():
+            with self.subTest(object=name):
+                allowed, required = self.rows[name]
+                self.assertEqual(set(getattr(self.checker, constant)), allowed)
+                self.assertTrue(required <= allowed, f"{name}: required fields are not allowed")
+
+    def test_no_checker_constant_is_left_undocumented(self):
+        constants = {
+            name
+            for name in dir(self.checker)
+            if name.endswith("_FIELDS") and isinstance(getattr(self.checker, name), set)
+        }
+        documented = set(DOCUMENTED_OBJECTS.values())
+        self.assertEqual(constants, documented)
+
+    def test_the_documented_conditional_requirements_are_stated(self):
+        text = EVIDENCE.read_text(encoding="utf-8")
+        for phrase in (
+            "NOT_AVAILABLE",
+            "compatibility_only",
+            "DECISIONS.md",
+            "开放的 P2/P3 不阻止 `COMPLETE`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
 
 
 if __name__ == "__main__":

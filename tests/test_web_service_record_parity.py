@@ -73,6 +73,49 @@ def load_config_module():
     return module
 
 
+class ResolveHeadersTest(unittest.TestCase):
+    def setUp(self):
+        previous_path = list(sys.path)
+        sys.path.insert(0, str(SCRIPTS))
+        with mock.patch.dict(os.environ, {"FSC_RS_ROOT": str(SCRIPTS)}, clear=False):
+            try:
+                spec = importlib.util.spec_from_file_location("record_parity_under_test", SCRIPT)
+                module = importlib.util.module_from_spec(spec)
+                previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+                try:
+                    spec.loader.exec_module(module)
+                finally:
+                    sys.dont_write_bytecode = previous
+            finally:
+                sys.path[:] = previous_path
+        self.resolve_headers = module.resolve_headers
+
+    def resolve(self, raw, **env):
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch("sys.stderr") as stderr:
+            out = self.resolve_headers(raw)
+        return out, stderr.write.call_args_list
+
+    def test_unset_variable_omits_the_header_and_warns_accurately(self):
+        out, writes = self.resolve({"Authorization": "${FSC_UNSET}"})
+        self.assertNotIn("Authorization", out)
+        text = "".join(str(call) for call in writes)
+        self.assertIn("省略（不发送）", text)
+        self.assertNotIn("空值发出", text)
+
+    def test_empty_variable_also_omits_the_header_and_warns(self):
+        out, writes = self.resolve({"Authorization": "${FSC_EMPTY}"}, FSC_EMPTY="")
+        self.assertNotIn("Authorization", out)
+        text = "".join(str(call) for call in writes)
+        self.assertIn("FSC_EMPTY", text)
+        self.assertIn("省略（不发送）", text)
+
+    def test_prefixed_variable_keeps_the_header_with_an_empty_credential(self):
+        out, writes = self.resolve({"Authorization": "Bearer ${FSC_UNSET}"})
+        self.assertEqual("Bearer ", out["Authorization"])
+        text = "".join(str(call) for call in writes)
+        self.assertIn("空凭据发出", text)
+
+
 class RecordParityWithoutPythonSideTest(unittest.TestCase):
     def run_script(self, root, *args, extra_env=None):
         env = {

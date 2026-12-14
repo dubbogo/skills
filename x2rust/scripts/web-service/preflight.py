@@ -96,7 +96,9 @@ def wired_modules(text: str) -> set[str]:
     return {m for body in router_bodies(text) for m in re.findall(r"\b(\w+)::", body)}
 
 
-RE_PUB_USE = re.compile(r"^\s*pub\s+use\s+([\w:{} ,*]+)\s*;", re.M)
+# rustfmt wraps a long `pub use detail::{router, DetailDto};` across lines; allow
+# any whitespace inside the brace group so the wrapped form stays wiring evidence.
+RE_PUB_USE = re.compile(r"^\s*pub\s+use\s+([\w:{} ,*\t\r\n]+)\s*;", re.M)
 # 只有重导出路由入口（`router` / `Router`）才是接线证据；DTO、handler 等普通类型
 # 的 `pub use` 只说明可被外部引用，不代表子路由已 merge 进 router()。
 WIRING_REEXPORTS = {"router", "Router"}
@@ -268,9 +270,7 @@ def check_cases() -> list[str]:
     # 更深的 case 双跑永远不会执行，单独报出来，不计入 case 数。
     deep = sorted(set(CASES.rglob("*.json")) - set(files))
     for p in deep:
-        warns.append(
-            f"case 嵌套超过一层，双跑不会执行: {p.relative_to(CASES).as_posix()}"
-        )
+        warns.append(f"case 嵌套超过一层，双跑不会执行: {p.relative_to(CASES).as_posix()}")
     seen: dict[str, str] = {}
     names = set()
     for f in files:
@@ -280,7 +280,7 @@ def check_cases() -> list[str]:
             warns.append(f"case JSON 解析失败: {f.name}: {exc}")
             continue
         name = c.get("name") or f.stem
-        if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or ".." in name:
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", name) or ".." in name:
             warns.append(
                 f"{f.name}: case 名称非法（{name!r}）——它会直接拼成输出文件名，"
                 "只允许字母、数字、点、下划线与连字符，且不能包含 .."
@@ -332,9 +332,13 @@ def main() -> int:
         for p in ROUTES.rglob("*.rs")
     )
     goldens = len(list((crate_root() / "tests/golden").glob("*.json")))
-    print(f"信息：route 层 pub async fn {handlers} 处 / parity case {len(case_files())} 个"
-          f" / golden {goldens} 个")
-    print(f"\n合计 {total} 个 WARN" + ("（--strict 生效，返回 1）" if total and args.strict else ""))
+    print(
+        f"信息：route 层 pub async fn {handlers} 处 / parity case {len(case_files())} 个"
+        f" / golden {goldens} 个"
+    )
+    print(
+        f"\n合计 {total} 个 WARN" + ("（--strict 生效，返回 1）" if total and args.strict else "")
+    )
     return 1 if total and args.strict else 0
 
 

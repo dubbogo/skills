@@ -6,6 +6,7 @@
       FSC_CRATE（crate 相对路径，默认 crates/app）、
       FSC_RECORDED_DIR（冻结基线目录，默认 <FSC_RS_ROOT>/output/parity/recordings）
 """
+
 from __future__ import annotations
 
 import json
@@ -64,7 +65,7 @@ CASE_NAME_RE = re.compile(r"[A-Za-z0-9._-]+")
 
 def check_case_name(name: str, source) -> str:
     """校验 case name；不合法直接报错退出，不静默改名。"""
-    if not name or not CASE_NAME_RE.fullmatch(name) or ".." in name:
+    if not isinstance(name, str) or not name or not CASE_NAME_RE.fullmatch(name) or ".." in name:
         raise SystemExit(
             f"ERROR: case 名称非法: {name!r}（来源 {source}）；"
             "只允许字母、数字、点、下划线与连字符，且不能包含 '..'"
@@ -96,6 +97,7 @@ def load_cases() -> dict[str, dict]:
         out[case["_name"]] = case
     return out
 
+
 def parse_env_file(path) -> dict:
     """统一的 .env 解析：支持 `export KEY=v`、成对引号、行内注释。
 
@@ -111,7 +113,7 @@ def parse_env_file(path) -> dict:
         key, value = line.split("=", 1)
         key = key.strip()
         if key.startswith("export "):
-            key = key[len("export "):].strip()
+            key = key[len("export ") :].strip()
         cfg[key] = _env_value(value.strip())
     return cfg
 
@@ -120,7 +122,7 @@ def _env_value(value: str) -> str:
     if value[:1] in ("'", '"'):
         end = value.find(value[0], 1)
         if end != -1:
-            rest = value[end + 1:].strip()
+            rest = value[end + 1 :].strip()
             if not rest or rest.startswith("#"):
                 return value[1:end]
         return value
@@ -162,4 +164,3 @@ def asyncpg_engine_uri(sqlalchemy_uri: str) -> str:
         for key, value in parse_qsl(query, keep_blank_values=True)
     ]
     return f"{scheme}://{head}?{urlencode(params)}"
-
