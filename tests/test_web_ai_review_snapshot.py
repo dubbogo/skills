@@ -42,11 +42,11 @@ def load_snapshot_module():
 class FakeGitHub:
     """Stand in for ``gh api`` and record the calls the script makes."""
 
-    def __init__(self, module, pull_request=None, after=None, files=None):
+    def __init__(self, module, pull_request=None, after=None, pages=None):
         self.module = module
         self.pull_request = pull_request or PULL_REQUEST
         self.after = after
-        self.files = FILES if files is None else files
+        self.pages = pages or {1: FILES}
         self.calls = []
 
     def __call__(self, args, accept=None):
@@ -56,10 +56,11 @@ class FakeGitHub:
             reads = len([call for call in self.calls if call[0][0].endswith("/pulls/14")])
             payload = self.after if (self.after is not None and reads > 1) else self.pull_request
             return json.dumps(payload)
+        if "/files?" in path:
+            page = int(path.rsplit("page=", 1)[1])
+            return json.dumps(self.pages.get(page, []))
         if "/compare/" in path:
-            if accept == self.module.DIFF_MEDIA_TYPE:
-                return DIFF
-            return json.dumps({"files": self.files})
+            return DIFF
         raise AssertionError(f"unexpected call: {args}")
 
     def compare_calls(self):
@@ -90,22 +91,6 @@ class ListOpenPullRequestsTest(unittest.TestCase):
         pulls = self.module.list_open_pull_requests("dubbogo/nature", 50, runner=runner)
         self.assertEqual(1, len(pulls))
         self.assertEqual("repos/dubbogo/nature/pulls?state=open&per_page=50", calls[0][0])
-
-
-class PaginatedGitHub(FakeGitHub):
-    """Serve a different file page per request."""
-
-    def __init__(self, module, pages):
-        super().__init__(module)
-        self.pages = pages
-
-    def __call__(self, args, accept=None):
-        self.calls.append((args, accept))
-        path = args[0]
-        if "/compare/" in path and accept != self.module.DIFF_MEDIA_TYPE:
-            page = int(path.rsplit("page=", 1)[1])
-            return json.dumps({"files": self.pages.get(page, [])})
-        return FakeGitHub.__call__(self, args, accept)
 
 
 class SnapshotTest(unittest.TestCase):
@@ -161,6 +146,21 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("pr-dubbogo-nature-14-" + "a" * 7, Path(report["diffPath"]).name)
         self.assertEqual(DIFF, Path(report["diffPath"]).read_text(encoding="utf-8"))
 
+    def test_pagination_collects_every_page(self):
+        full = [{"filename": f"src/{index}.rs", "status": "modified"} for index in range(100)]
+        pages = {1: full, 2: [{"filename": "src/last.rs", "status": "modified"}]}
+        report = self.snapshot(FakeGitHub(self.module, pages=pages))
+        self.assertEqual(101, report["fileCount"])
+        self.assertFalse(report["fileCountCapped"])
+        self.assertFalse(report["diffMayBeTruncated"])
+
+    def test_a_large_pull_request_reports_a_possibly_truncated_diff(self):
+        full = [{"filename": f"src/{index}.rs", "status": "modified"} for index in range(100)]
+        pages = {1: full, 2: full, 3: full, 4: [{"filename": "src/last.rs", "status": "modified"}]}
+        report = self.snapshot(FakeGitHub(self.module, pages=pages))
+        self.assertEqual(301, report["fileCount"])
+        self.assertTrue(report["diffMayBeTruncated"])
+
     @unittest.skipIf(os.name == "nt", "POSIX permission bits")
     def test_diff_file_is_not_world_readable(self):
         fake = FakeGitHub(self.module)
@@ -168,24 +168,18 @@ class SnapshotTest(unittest.TestCase):
         mode = stat.S_IMODE(Path(report["diffPath"]).stat().st_mode)
         self.assertEqual(0o600, mode)
 
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits")
+    def test_an_existing_world_readable_file_is_tightened_before_the_write(self):
+        stale = self.out_dir / f"pr-dubbogo-nature-14-{'a' * 7}.diff"
+        stale.write_text("old", encoding="utf-8")
+        os.chmod(stale, 0o644)
+        report = self.snapshot(FakeGitHub(self.module))
+        mode = stat.S_IMODE(Path(report["diffPath"]).stat().st_mode)
+        self.assertEqual(0o600, mode)
+
     def test_invalid_repository_is_rejected(self):
         with self.assertRaises(SystemExit):
             self.module.snapshot("not-a-repo", 14, self.out_dir, runner=FakeGitHub(self.module))
-
-    def test_pagination_collects_every_page(self):
-        pages = {
-            1: [{"filename": f"src/{index}.rs", "status": "modified"} for index in range(100)],
-            2: [{"filename": "src/last.rs", "status": "modified"}],
-        }
-        report = self.snapshot(PaginatedGitHub(self.module, pages))
-        self.assertEqual(101, report["fileCount"])
-        self.assertFalse(report["fileCountCapped"])
-
-    def test_cap_is_reported_when_the_page_limit_is_reached(self):
-        full = [{"filename": f"src/{index}.rs", "status": "modified"} for index in range(100)]
-        pages = {1: full, 2: full, 3: full}
-        report = self.snapshot(PaginatedGitHub(self.module, pages))
-        self.assertTrue(report["fileCountCapped"])
 
 
 if __name__ == "__main__":

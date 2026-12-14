@@ -8,7 +8,10 @@ SHA pair, and the head is read again afterwards. A head that moved in between
 is reported instead of being silently paired with a newer diff.
 
 The file list comes from the API's structured payload, so paths with spaces,
-quoted paths and renames keep their real names.
+quoted paths and renames keep their real names. The pull request file list is
+paginated and complete up to the API limit; the comparison diff is served for
+at most 300 files, and a pull request above that limit is reported rather
+than silently truncated.
 
 Requires the GitHub CLI (``gh``) on PATH and an authenticated session. The
 script stops on a pull request that is not open, because such a pull request
@@ -28,7 +31,8 @@ from pathlib import Path
 
 DIFF_MEDIA_TYPE = "application/vnd.github.diff"
 FILES_PER_PAGE = 100
-FILE_PAGE_LIMIT = 3
+FILE_PAGE_LIMIT = 30
+DIFF_FILE_LIMIT = 300
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
@@ -71,18 +75,15 @@ def pull_request(repo: str, number: int, runner=run_gh) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
-def compare_files(repo: str, base: str, head: str, runner=run_gh) -> tuple[list[dict], bool]:
-    """Return the changed files of one base/head comparison and whether the cap was hit."""
+def pull_files(repo: str, number: int, runner=run_gh) -> tuple[list[dict], bool]:
+    """Return the changed files of one pull request and whether the page limit was hit."""
     files: list[dict] = []
     for page in range(1, FILE_PAGE_LIMIT + 1):
         payload = gh_json(
-            [
-                f"repos/{repo}/compare/{base}...{head}"
-                f"?per_page={FILES_PER_PAGE}&page={page}",
-            ],
+            [f"repos/{repo}/pulls/{number}/files?per_page={FILES_PER_PAGE}&page={page}"],
             runner,
         )
-        page_files = payload.get("files", []) if isinstance(payload, dict) else []
+        page_files = payload if isinstance(payload, list) else []
         files.extend(entry for entry in page_files if isinstance(entry, dict))
         if len(page_files) < FILES_PER_PAGE:
             return files, False
@@ -92,17 +93,22 @@ def compare_files(repo: str, base: str, head: str, runner=run_gh) -> tuple[list[
 def write_private(path: Path, text: str) -> None:
     """Write a file that other local users cannot read.
 
-    The permissions are set when the file is created, not afterwards, so the
-    content is never briefly world-readable.
+    The permissions are tightened before the content is written, so the diff is
+    never briefly readable by other local users. ``os.open`` applies the mode
+    only when it creates the file, so an existing file from an earlier run is
+    tightened explicitly.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(descriptor, 0o600)
+    except (AttributeError, OSError):
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
     with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
         handle.write(text)
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
 
 
 def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
@@ -121,7 +127,7 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
         raise SystemExit(f"PR #{number} has no head/base SHA; cannot pin the snapshot.")
 
     diff = runner([f"repos/{repo}/compare/{base}...{head}"], accept=DIFF_MEDIA_TYPE)
-    files, truncated = compare_files(repo, base, head, runner)
+    files, truncated = pull_files(repo, number, runner)
 
     after = pull_request(repo, number, runner)
     moved = str(after.get("head", {}).get("sha", ""))
@@ -156,6 +162,7 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
         "files": [entry.get("filename", "") for entry in files],
         "renamed": renamed,
         "fileCountCapped": truncated,
+        "diffMayBeTruncated": len(files) > DIFF_FILE_LIMIT,
         "diffPath": str(diff_path),
     }
 
@@ -206,6 +213,12 @@ def main() -> int:
 
     out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="pr-snapshot-"))
     report = snapshot(args.repo, args.number, out_dir)
+    if report["diffMayBeTruncated"]:
+        print(
+            f"warning: PR #{report['number']} changes {report['fileCount']} files; "
+ f"the comparison diff carries at most {DIFF_FILE_LIMIT} of them.",
+            file=sys.stderr,
+        )
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
 
