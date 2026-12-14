@@ -8,6 +8,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 SCRIPT = REPOSITORY / "web-ai-review" / "scripts" / "pr_snapshot.py"
@@ -196,6 +197,30 @@ class SnapshotTest(unittest.TestCase):
         self.assertNotEqual(before, after.st_ino)
         self.assertEqual(DIFF, Path(report["diffPath"]).read_text(encoding="utf-8"))
         self.assertEqual(0o600, stat.S_IMODE(after.st_mode))
+
+    @unittest.skipIf(os.name == "nt", "POSIX file descriptor semantics")
+    def test_a_reader_that_already_holds_the_file_keeps_reading_the_old_content(self):
+        stale = self.out_dir / f"pr-dubbogo-nature-14-{'a' * 7}.diff"
+        stale.write_text("old", encoding="utf-8")
+        os.chmod(stale, 0o644)
+        with stale.open("r", encoding="utf-8") as reader:
+            report = self.snapshot(FakeGitHub(self.module))
+            self.assertEqual("old", reader.read())
+        self.assertEqual(DIFF, Path(report["diffPath"]).read_text(encoding="utf-8"))
+
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits")
+    def test_a_failed_permission_check_aborts_without_writing_the_diff(self):
+        class LooseStat:
+            st_mode = 0o644
+
+        def fake_fstat(descriptor):
+            return LooseStat()
+
+        with mock.patch.object(self.module.os, "fstat", fake_fstat):
+            with self.assertRaises(SystemExit) as caught:
+                self.snapshot(FakeGitHub(self.module))
+        self.assertIn("privately", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("*.diff")))
 
     def test_no_temporary_file_is_left_behind(self):
         report = self.snapshot(FakeGitHub(self.module))
