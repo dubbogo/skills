@@ -57,6 +57,21 @@ def recorded_dir() -> Path:
     return Path(v) if v else rs_root() / "output/parity/recordings"
 
 
+# case name 会直接拼成输出文件名（<name>.py.txt / <name>.body / recordings/<name>），
+# 也用于请求标识：只允许普通文件名字符，避免 ../ 或路径分隔符逃出输出目录。
+CASE_NAME_RE = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def check_case_name(name: str, source) -> str:
+    """校验 case name；不合法直接报错退出，不静默改名。"""
+    if not name or not CASE_NAME_RE.fullmatch(name) or ".." in name:
+        raise SystemExit(
+            f"ERROR: case 名称非法: {name!r}（来源 {source}）；"
+            "只允许字母、数字、点、下划线与连字符，且不能包含 '..'"
+        )
+    return name
+
+
 def load_cases() -> dict[str, dict]:
     """读取顶层 `cases/*.json` 与嵌套 `cases/*/*.json`，按 case name 索引。
 
@@ -77,7 +92,7 @@ def load_cases() -> dict[str, dict]:
             raise SystemExit(f"ERROR: case 文件无法解析: {p}（{exc}）")
         if not isinstance(case, dict):
             raise SystemExit(f"ERROR: case 文件必须是 JSON 对象: {p}")
-        case["_name"] = case.get("name") or p.stem
+        case["_name"] = check_case_name(case.get("name") or p.stem, p)
         out[case["_name"]] = case
     return out
 
