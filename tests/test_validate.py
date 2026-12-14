@@ -60,6 +60,15 @@ class PackageValidationTests(unittest.TestCase):
         )
         self.assertTrue(any("legacy file name" in e for e in validate(self.root)))
 
+    def test_legacy_name_in_an_uppercase_markdown_file_is_rejected(self):
+        # rglob("*.md") is case-sensitive on Linux; the gate must use the same
+        # Markdown test as the rest of the validator so .MD is not a loophole.
+        (self.skill / "references/details.md").unlink()
+        (self.skill / "references/extra.MD").write_text(
+            "Search `review-experience.md` before planning.\n", encoding="utf-8"
+        )
+        self.assertTrue(any("legacy file name" in e for e in validate(self.root)))
+
     def test_review_topic_file_is_not_a_legacy_name(self):
         (self.skill / "references/details.md").write_text(
             "See `review-contracts.md` and `review-prs/`.\n", encoding="utf-8"

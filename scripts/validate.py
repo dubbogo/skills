@@ -505,7 +505,9 @@ def legacy_review_file_names(package, scanned):
     `task-issue` reference the same protocol, so they are scanned too.
     """
     errors = []
-    for path in sorted(package.rglob("*.md")):
+    for path in sorted(package.rglob("*")):
+        if not is_markdown(path):
+            continue
         relative = path.relative_to(package).as_posix()
         if package.name == "review-prs" and relative == LEGACY_REVIEW_EXEMPT:
             continue
