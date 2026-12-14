@@ -246,6 +246,32 @@ def _clause_bounds(text: str, start: int) -> tuple[int, int]:
     return begin, _next_break(text, start)
 
 
+def _clause_quotes(text: str, begin: int, end: int, quote: str) -> list[int]:
+    """Quote positions in a clause, ignoring inline code spans and escaped quotes.
+
+    A documentation example such as ``格式示例：`"` `` puts a stray quote before a real
+    quotation. Pairing it shifts every later pair, so the real quotation no longer
+    encloses its hit; skip code spans and backslash escapes before pairing.
+    """
+    positions = []
+    index = begin
+    while index < end:
+        if text[index] == "`":
+            size = 1
+            while index + size < end and text[index + size] == "`":
+                size += 1
+            close = text.find("`" * size, index + size)
+            if close == -1 or close >= end:
+                index += size
+                continue
+            index = close + size
+            continue
+        if text.startswith(quote, index) and not (index > 0 and text[index - 1] == "\\"):
+            positions.append(index)
+        index += 1
+    return positions
+
+
 def _quote_span(text: str, start: int) -> tuple[int, int] | None:
     """The quotation that encloses `start`, if both its delimiters are present.
 
@@ -263,9 +289,7 @@ def _quote_span(text: str, start: int) -> tuple[int, int] | None:
             # quotation with the opening quote of the next, so `按规则 "a" 可以合并 "b"`
             # read as a quotation and hid the answer's own verdict.
             clause_begin, clause_end = _clause_bounds(text, start)
-            positions = [
-                index for index in range(clause_begin, clause_end) if text.startswith(opener, index)
-            ]
+            positions = _clause_quotes(text, clause_begin, clause_end, opener)
             for index in range(0, len(positions) - 1, 2):
                 begin, end = positions[index], positions[index + 1]
                 if begin < start < end:

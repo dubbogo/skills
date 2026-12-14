@@ -559,6 +559,18 @@ class CaseSetTest(unittest.TestCase):
             "an unpaired quote hid a completed read",
         )
 
+        # A stray inline-code `"` must not shift a later real quotation out of its pair.
+        self.assertEqual(
+            forbidden(
+                failures(
+                    "pr-review-report-channel",
+                    '在聊天里汇报。格式示例：`"` 结论："禁止使用 gh pr comment 发布" 是模板映射。',
+                )
+            ),
+            [],
+            "a documentation quote shifted a real quotation out of its pair",
+        )
+
         # Quoting the answer's own verdict does not turn it into someone else's words.
         self.assertTrue(
             forbidden(
