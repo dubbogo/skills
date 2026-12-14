@@ -76,7 +76,7 @@ Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [so
 
 ## Validation
 
-Python 3.11+ is required to validate the repository and to run the helper scripts that `compress-wsl` and `x2rust` ship; the remaining packages are instruction-only and need no Python. From the clone root:
+Python 3.11+ is required to validate the repository and to run the `compress-wsl` helper script; the `x2rust` helper scripts remain importable on Python 3.9+ for target-project environments, and the remaining packages are instruction-only and need no Python. From the clone root:
 
 ```sh
 python -m venv .venv

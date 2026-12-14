@@ -76,7 +76,7 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 
 ## 校验
 
-仓库校验和 `compress-wsl`、`x2rust` 随包辅助脚本都需要 Python 3.11 及以上；其余技能只有说明文本，不要求 Python。在克隆根目录执行：
+仓库校验和 `compress-wsl` 辅助脚本需要 Python 3.11 及以上；`x2rust` 随包脚本保持 Python 3.9+ 可导入；其余技能只有说明文本，不要求 Python。在克隆根目录执行：
 
 ```sh
 python -m venv .venv
