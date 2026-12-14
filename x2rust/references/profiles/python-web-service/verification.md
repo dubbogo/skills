@@ -16,16 +16,18 @@ docker run --rm \
   -w /project --add-host=host.docker.internal:host-gateway \
   -e CARGO_TARGET_DIR=/root/target -e CARGO_INCREMENTAL=1 \
   "$IMAGE" sh -c '
-    sed "s/localhost/host.docker.internal/g; s/127.0.0.1/host.docker.internal/g" \
-      /tmp/app.env > /tmp/run.env
-    set -a; . /tmp/run.env; set +a
+    sed -e "s/@localhost:/@host.docker.internal:/g" -e "s/@127.0.0.1:/@host.docker.internal:/g" \
+      -e "s|//localhost:|//host.docker.internal:|g" -e "s|//127.0.0.1:|//host.docker.internal:|g" \
+      /tmp/app.env > /tmp/test.env
+    export FSC_ENV_FILE=/tmp/test.env
     . "${CARGO_HOME:-/usr/local/cargo}/env" 2>/dev/null || true
     cargo test --target <triple> -p <crate>'
 ```
 
 要点：
 
-- `.env` 只读挂载，容器内生成把 `localhost` 换成 `host.docker.internal` 的临时副本，不改原文件、不打印凭据。
+- `.env` 只读挂载，容器内生成把 `localhost` 换成 `host.docker.internal` 的临时副本，不改原文件、不打印凭据。重写按锚点进行：主机名后跟 `: / ?`、空白或行尾才算，行首的 `*_HOST=` 赋值也算——无端口的 URL（`postgres://u:p@localhost/db`）和裸 `DB_HOST=localhost` 在容器里指向容器自己的回环，不重写会以 connection refused 收场。默认入口是 [`verify-docker.sh`](../../../scripts/web-service/verify-docker.sh)，它做同一套锚点重写并导出 `FSC_ENV_FILE`。
+- **`.env` 是 dotenv 数据，不是 shell 脚本**：只按 `@localhost:` / `//localhost:` 这类锚点重写地址，其余内容原样保留，并且**不要 `source` 它**。`set -a; . file` 会把含 `$`、`&`、空格的值展开或当成命令执行（`DATABASE_URI=postgresql://u:pa$word&x@localhost:5432/db` 会被截断，`SECRET_KEY=a b` 会被拆成两条命令），连接串最后变成空值。把重写后副本的路径给 `FSC_ENV_FILE`，由读取 dotenv 的一方取值。
 - 缓存卷只挂 `CARGO_HOME` 下的 `registry` 与 `git`（官方 `rust` 镜像的 `CARGO_HOME` 是 `/usr/local/cargo`，换镜像时用 `FSC_CARGO_HOME_IN` 覆盖）。工具链始终来自镜像：命名卷只在首次为空时从镜像填充，挂在整个 `CARGO_HOME` / `RUSTUP_HOME` 上会让换过的镜像继续用卷里的旧工具链，构建身份与配置不符。需要缓存 rustup 时显式设置 `FSC_RUSTUP_VOLUME`，换镜像版本时同步换卷。
 - target 卷里默认开增量（`CARGO_INCREMENTAL=1`，`verify-docker.sh` 用 `FSC_INCREMENTAL` 覆盖）；冷全量与大改后重链按本文 §7 关增量。
 - 用**独立 target 目录**（命名卷）避开 IDE 语言服务器的并发检查，同时让增量产物跨容器复用：冷编译几分钟，挂卷后稳态几秒。
@@ -40,7 +42,8 @@ docker run --rm \
 
 - 直接改某测试文件 → 只跑该套；
 - 改公共测试工具 → 只跑引用方；
-- 改 parity case → 不触发 cargo test，改跑双跑回放；golden 由 Rust 测试断言，改动后退回全量；
+- 改 parity case → 不触发 cargo test，改跑双跑回放；只改了双跑资产 / 文档时选测返回「无需 cargo test」，**不会**被当成「无可判定改动」而跑全量；golden 由 Rust 测试断言，改动后退回全量；
+- 改 `src/` → 除了映射到的集成测试套，还带上 crate 的单元测试目标（`--lib` / `--bins`）：`src/` 里的 `#[cfg(test)]` 模块不在集成测试目标下编译，漏掉它们会「改了 service 却报绿」；
 - 改 crate 内 `src/`、`tests/` 以外的文件（migrations、模板、`.sqlx` 等，文档除外）→ 退回全量；
 - 改公共层（路由汇总、状态、锁文件、配置）或无法判定的域 → **保守退回全量**；
 - 新增域时同步维护映射表（映射缺失会默默退回全量，看起来「慢」但不会漏测）。
@@ -61,9 +64,11 @@ docker run --rm \
 1. **零差异才晋升**。新录的基线必须与旧基线逐 case 一致（状态、有契约意义的响应头、正文都算；`ignore_headers` 显式剔除的除外；Python 侧确实改了契约时才允许出现预期内的差异，并逐条说明）。有意外差异说明录制环境变了（装配的 router 少了、依赖覆盖错了、库被并行会话写过），直接晋升会把错误固化成契约。
 2. **核对装配数**。进程内录制要先确认「装配进来的 router 条数」与上次一致；脚本把该数写进 manifest，下次录制不一致时拒绝 `--promote`。某些模块在特定平台下 import 失败会让装配数悄悄变少，表现是**一批 401 case 被录成 404**（依赖没挂上 → 走了别的分支）。这类错误看起来「基线更新成功」，实际是假基线。
 
-**限制**：进程内录制会真实执行 GET 详情接口并使浏览量 +1，可能污染其它批次 golden。默认基线仍用真实服务产物；易变字段必须登记 `ignore_fields`。
+**限制**：进程内录制会真实执行 GET 详情接口并使浏览量 +1，可能污染其它批次 golden。默认基线仍用真实服务产物；易变字段必须登记 `ignore_fields`。进程内录制与 HTTP 双跑用同一套比较器（键顺序默认属于契约，case 可用 `ignore_key_order` 跳过）；非 GET case 需要显式设置 `FSC_ALLOW_WRITES=1`，与 `parity.sh` 同口径，否则整批拒绝执行。
 
-**集合语义的数组**：两侧 `array_agg` 都无 `ORDER BY` 时，顺序由执行计划决定，没有契约意义。只有 case 用 `unordered_arrays` **显式登记的 payload 路径**才会递归排序后比较（元素完整性仍逐个校验）；新增这类数组要同步登记，否则会周期性冒假 A 类差异。反过来，如果 Python 侧后来加了 `ORDER BY`，那是契约变更，要移除对应归一化。
+**集合语义的数组**：两侧 `array_agg` 都无 `ORDER BY` 时，顺序由执行计划决定，没有契约意义。只有 case 用 `unordered_arrays` **显式登记的 payload 路径**才会递归排序后比较（元素完整性仍逐个校验）；行级无序用 `unordered_rows`（按行内 `id` 排序，整数 id 与字符串 / UUID id 都支持）。两类路径都支持 `*` 通配（`data.items.*.tags`），行内数组不必逐行写数字下标。新增这类数组要同步登记，否则会周期性冒假 A 类差异。反过来，如果 Python 侧后来加了 `ORDER BY`，那是契约变更，要移除对应归一化。
+
+**非 JSON 响应体**：响应头与响应体按第一个空行切分，CRLF 归一化只作用于响应头，body 保持原始字节。因此 Python `csv` 默认的 `\r\n` 行尾与 Rust 的 `\n` 行尾会被如实报成差异，而不是被归一化抹平。
 
 **基线目录**：脚本只覆盖同名文件、不删除旧文件，回放只消费 manifest 列出的条目，目录里残留的历史文件不会进入对比。离线回放与 `check` 只需要 Rust 项目与基线目录，`FSC_PY_REF` 只在 `testclient` 录制时使用。
 
@@ -72,11 +77,11 @@ docker run --rm \
 | 工具 | 检查 |
 |---|---|
 | `preflight.py --strict` | 路由接线（两种注册写法）、CTE 含 WITH 但缺主体 SELECT、case 重名 / 路径格式 / `ignore_fields` 前缀 / 与基线集合一致 |
-| `schema_lint.py check` | 列类型快照 vs repo 层 `try_get::<T>` / `let x: T = row.try_get(...)` / `query_scalar`；`Option<T>` 剥包装、去掉模块路径（`chrono::`、`sqlx::types::` 等）后核对，chrono 与 time 两套类型都认，`Json<T>` 对应 json / jsonb；仅当 `query_scalar` 的 SQL 最外层 SELECT 表达式就是 `COUNT(*)` 时才要求 `i64` |
-| `export_contract.py diff` | Python Pydantic 模型字段声明序 vs Rust 同名 struct；只作信息性报告，两侧命名与裁剪本就允许不同 |
+| `schema_lint.py check` | 列类型快照 vs repo 层 `try_get::<T>` / `let x: T = row.try_get(...)` / `query_scalar`；`Option<T>` 剥包装、去掉模块路径（`chrono::`、`sqlx::types::` 等）后核对，chrono 与 time 两套类型都认，`Json<T>` 对应 json / jsonb；仅当 `query_scalar` 的 SQL 最外层 SELECT 表达式就是 `COUNT(*)` 时才要求 `i64`（CTE 体内的 `COUNT(*)` 不算，主体是 `SELECT` 才看最外层那条）；列名大小写敏感，`"orderNum"` 这类 camelCase 列同样参与核对 |
+| `export_contract.py diff` | Python Pydantic 模型字段声明序 vs Rust 同名 struct（`r#ident` 按去掉 `r#` 的名字、`#[serde(rename = "...")]` 按序列化名比对；同名 struct 分布在多个文件时按歧义跳过并报出）；只作信息性报告，两侧命名与裁剪本就允许不同 |
 | `lint_structure.sh` | R6（`mod.rs` 无逻辑）/ R7（单文件行数）/ R9（文件头三行）判定 + R1/R2/R3/R4/R5 计数 |
 
-`schema_lint` 里「无法判定」是正常的（SQL 别名、表达式列、子查询里的 `COUNT(*)`、非字面量 SQL 参数），只在**确定不匹配**时返回非零。
+`schema_lint` 里「无法判定」是正常的（SQL 别名、表达式列、子查询里的 `COUNT(*)`、非字面量 SQL 参数、快照里没有的列），只在**确定不匹配**时返回非零；快照 0 列说明 `FSC_DB_SCHEMA` 与目标库不一致，此时直接报错而不是「全部无法判定」后放过。
 
 **响应字段覆盖门禁**：`export_contract.py diff` 是信息性报告，golden 是子集比对——两者都可能放过「上游加字段、Rust 漏字段」。迁移收尾必须逐字段核对 Pydantic schema 与 Rust `Serialize` DTO 的字段名集合；只覆盖错误分支（404/400）的接口视为基线不完整，需造夹具补 200 并逐字段断言。
 
@@ -98,6 +103,7 @@ docker run --rm \
 - 静态结构检查通过（`lint_structure.sh`），R1/R4/R5 计数为 0 或只减不增。
 - SSOT 三份文件已更新且互相一致。
 - 提交信息含验证证据与遗留差异。
+- 本批的规格状态、差异裁决与三类证据已登记到证据账本，`check_verification_ledger.py` 返回 PASS；未 PASS 时结论写 `INCOMPLETE` / `BLOCKED` 并写明原因，不按「parity 绿」直接判完成。
 
 ## 7. 磁盘水位与构建静默挂起
 
@@ -117,14 +123,14 @@ docker run --rm \
 
 | 产物 | 判据 | 工具 |
 |---|---|---|
-| xlsx | 两侧用同一 reader 回读，逐格比；浮点容差 + ULP 统计 | `verify_artifacts.py xlsx` |
+| xlsx | 两侧用同一 reader 回读，逐格比；默认**精确相等**（浮点差 1 ULP 即 FAIL），容差只在显式登记 `--rel-tol` 时启用 | `verify_artifacts.py xlsx` |
 | zip | 条目名逐条比 + 每个条目内容比 | `verify_artifacts.py zip` |
 | HTML / 文本 | 归一化（如需要）后逐字节比 | `verify_artifacts.py bytes` |
 
 - 每个赛项 / 每种报表 / 每种文件名形态都要有 case；覆盖空结果、单行、多行、中文与特殊字符。
 - 唯一 ID 每次不同 → 比形态（长度 / 字符集 / 前缀）或用确定性 seed，不比值。
 - 无 `ORDER BY` 的列用集合比对并登记，不许用它掩盖漏行。
-- 产物证据写到 roadmap 时带上「逐格 diff = 0 / 条目逐条 diff = 0 / ULP 统计」等数字，别写「看起来一致」。
+- 产物证据写到 roadmap 时带上「逐格 diff = 0 / 条目逐条 diff = 0」等数字，别写「看起来一致」；用了 `--rel-tol` 的格子要单独列出容差值与放行理由——容差内通过不等价于与 Python 参考值一致。
 
 ## 9. 外部副作用的验证
 

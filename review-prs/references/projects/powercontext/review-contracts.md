@@ -1064,7 +1064,7 @@ mock 单测（`_Connection`/`_Result` 返回固定行）只能证明路由分支
 - 判据：`grep -n "evaluation/" Makefile` 看 `evaluation-unit-test` 的枚举，再 `grep -n testpaths pyproject.toml`；
   收尾报告里"用例已通过"只能写成手工执行，不能写成 CI 覆盖。
 - 配套陷阱：这类套件常把夹具摘要写进生成的报告，再断言"重放逐字节相等"。CRLF 工作树上摘要必然不同 ⇒ 必须在
-  `git -c core.autocrlf=false archive` 的 LF 副本里重跑才能判 PR 缺陷（见 `review-experience.md` 的行尾条目）。
+  `git -c core.autocrlf=false archive` 的 LF 副本里重跑才能判 PR 缺陷（见[Windows 上 `git archive` 会按 `core.autocrlf` 导出 CRLF](../../experience/environment.md#exp-116)）。
 
 关键词：`validated_at: 2026-11-09`、`validated_ref: #2529 head 5411017c28d8c323bdd7664adcc11107e4bb81e7`、
 `applies_to: `evaluation/memory/**/tests/` 下的新套件与其 Makefile/CI 接线`、
@@ -1185,7 +1185,7 @@ hand-merge 之后的「生成物是否真的重生成」不要靠肉眼比 diff�
 1. `PYTHONPATH=<mirror>/source/head/src python scripts/generate_api.py --check`（Python 模型/operations）与
    `python scripts/generate_js_operations.py --check`（各宿主 `operations.generated.ts`）。两者都不需要 `uv`，
    退出码 0 即与 `openapi/powercontext.yaml` 自洽。注意 `cmd | tail` 打印的是 `tail` 的退出码，必须先
-   `> log 2>&1` 再读 `$?`（同 `review-experience.md` 的 merge-tree 条目）。
+   `> log 2>&1` 再读 `$?`（同[`merge-tree` 的退出码必须单独捕获](../../experience/ci-build.md#exp-052)）。
 2. `tests/test_desktop_contract.py` 只比对 `operations.json` / TS 常量 / `compatibility.json` 三者**之间**的
    `contractSha256`，不会回到 openapi 复算；它通过不等于「摘要等于当前 openapi 归一化值」（见 R-PC110）。
 3. `ty check` 在归档镜像里会因 `pyproject.toml` 的 venv/`python-version` 配置失败

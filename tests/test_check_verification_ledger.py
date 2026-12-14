@@ -32,13 +32,18 @@ def template_ledger():
     return json.loads(TEMPLATE.read_text(encoding="utf-8"))
 
 
-def concrete(value):
+def concrete(value, path="v"):
+    """Replace the template placeholders with a value that is unique per field.
+
+    A single shared replacement would make `execution.performed_by` and
+    `specifications.intended.approved_by` equal, which the checker rejects.
+    """
     if isinstance(value, str):
-        return re.sub(r"<[^>]+>", "concrete", value)
+        return re.sub(r"<[^>]+>", f"concrete-{path}", value)
     if isinstance(value, list):
-        return [concrete(item) for item in value]
+        return [concrete(item, f"{path}[{index}]") for index, item in enumerate(value)]
     if isinstance(value, dict):
-        return {key: concrete(item) for key, item in value.items()}
+        return {key: concrete(item, f"{path}.{key}") for key, item in value.items()}
     return value
 
 
@@ -392,6 +397,14 @@ class VerificationLedgerTest(unittest.TestCase):
             with self.subTest(placeholder=placeholder):
                 self.assertTrue(any("placeholder" in error for error in self.errors(ledger)))
 
+    def test_bare_addresses_and_value_prefixes_are_still_placeholders(self):
+        # 只有「显示名 <地址>」才是 git 身份；裸地址和 `前缀::<值>` 仍是占位符。
+        for text in ("<reviewer@example.com>", "sha256::<digest>"):
+            ledger = complete_ledger()
+            ledger["execution"]["performed_by"] = text
+            with self.subTest(text=text):
+                self.assertTrue(any("placeholder" in error for error in self.errors(ledger)))
+
     def test_placeholder_detection_allows_normal_identifiers(self):
         ledger = complete_ledger()
         ledger["snapshot"]["reference"] = "git:python-ref@deadbeef"
@@ -399,6 +412,75 @@ class VerificationLedgerTest(unittest.TestCase):
         ledger["checks"][0]["command"] = "cargo test --package x2rust"
         ledger["checks"][0]["evidence"] = "logs/behavior-tests-01.txt"
         self.assertEqual([], self.errors(ledger))
+
+    def test_ordinary_values_are_not_placeholders(self):
+        # Rust 泛型与 git 风格身份不是未替换的占位符。
+        ledger = complete_ledger()
+        ledger["unit"] = "parser::parse_frame::<Vec<u8>>"
+        ledger["execution"]["performed_by"] = "Alice <alice@example.com>"
+        ledger["specifications"]["discrepancies"] = [
+            {
+                "id": "D1",
+                "summary": "Option<String> null vs missing",
+                "status": "OPEN",
+            }
+        ]
+        errors = self.errors(ledger)
+        self.assertFalse([error for error in errors if "placeholder" in error], errors)
+
+    def test_incomplete_ledger_can_record_a_failed_control(self):
+        # 正控失败与负控里的种子 bug 存活都要能如实写进账本。
+        ledger = template_ledger()
+        ledger["controls"]["positive"][0]["result"] = "FAIL"
+        ledger["controls"]["negative"][0]["result"] = "UNEXPECTED_PASS"
+        self.assertEqual([], self.errors(ledger))
+
+    def test_complete_still_requires_the_expected_control_result(self):
+        for name, result in (("positive", "FAIL"), ("negative", "UNEXPECTED_PASS")):
+            ledger = complete_ledger()
+            ledger["controls"][name][0]["result"] = result
+            errors = self.errors(ledger)
+            self.assertTrue(any("COMPLETE requires" in error for error in errors), (name, errors))
+
+    def test_unknown_control_result_is_rejected(self):
+        ledger = template_ledger()
+        ledger["controls"]["negative"][0]["result"] = "FAIL"
+        self.assertTrue(any("must be one of" in error for error in self.errors(ledger)))
+
+    def test_invariant_source_must_differ_from_the_oracle(self):
+        ledger = complete_ledger()
+        ledger["specifications"]["intended"] = {
+            "status": "NOT_AVAILABLE",
+            "reason": "no intended specification was written",
+        }
+        ledger["specifications"]["invariants"][0]["source"] = ledger["specifications"][
+            "behavioral_oracle"
+        ]["source"]
+        errors = self.errors(ledger)
+        self.assertTrue(any("must differ" in error for error in errors), errors)
+
+    def test_independent_needs_a_source_other_than_the_oracle(self):
+        ledger = complete_ledger()
+        oracle = ledger["specifications"]["behavioral_oracle"]["source"]
+        ledger["specifications"]["intended"]["source"] = oracle
+        ledger["specifications"]["invariants"][0]["source"] = oracle
+        errors = self.errors(ledger)
+        self.assertTrue(
+            any("at least one source that differs" in error for error in errors), errors
+        )
+
+    def test_intended_approver_must_differ_from_the_executor(self):
+        ledger = complete_ledger()
+        ledger["execution"]["performed_by"] = "migration-agent"
+        ledger["specifications"]["intended"]["approved_by"] = " migration-agent "
+        errors = self.errors(ledger)
+        self.assertTrue(
+            any(
+                "intended.approved_by: must differ from migration executor" in error
+                for error in errors
+            ),
+            errors,
+        )
 
     def test_unknown_fields_are_rejected(self):
         ledger = complete_ledger()

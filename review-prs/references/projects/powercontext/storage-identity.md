@@ -180,7 +180,7 @@
 - **并发风险（未实证，写 Finding 前需先复现）**：`读列 → 缺则 ALTER` 不是原子的，多进程同时启动会在 MySQL/OceanBase 上撞
   `Duplicate column name`。单进程 personal server 不触发；要下结论必须先构造两个并发 `prepare_schema`。
 - **`search()` 契约**：`_resolve_query_embedding` 返回 5 元组、`search()` 解包 4 元是本 PR merge 解析引入的致命错（见
-  `review-experience.md` 的 merge-commit 条目），同一提交里 `:675` 还把 `embedding_fallback=` 传给 `_rerank` 而赋值已被删。
+  [PR head 是 merge commit 时，`gh pr diff` 展示的是「冲突解析结果」](../../experience/review-contracts.md#exp-078)），同一提交里 `:675` 还把 `embedding_fallback=` 传给 `_rerank` 而赋值已被删。
 
 关键词：`validated_at: 2026-10-24`、`validated_ref: PR #2192 head 7cb90431f3ba7b03c8e1e06f05a073c85fb24256`（
 `src/powercontext/builtin/persistence/atomic_memory_index.py:575-585`、`atomic_memory_index_schema.py:49`、

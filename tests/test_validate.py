@@ -66,6 +66,24 @@ class PackageValidationTests(unittest.TestCase):
         )
         self.assertTrue(any("splits a quoted value" in e for e in validate(self.root)))
 
+    def test_legacy_review_file_names_are_rejected_in_any_package(self):
+        (self.skill / "references/details.md").write_text(
+            "Search `review-experience.md` before planning.\n", encoding="utf-8"
+        )
+        self.assertTrue(any("legacy file name" in e for e in validate(self.root)))
+
+    def test_concrete_legacy_review_file_name_is_rejected(self):
+        (self.skill / "references/details.md").write_text(
+            "See `review-oceanbase-powercontext.md`.\n", encoding="utf-8"
+        )
+        self.assertTrue(any("legacy file name" in e for e in validate(self.root)))
+
+    def test_review_topic_file_is_not_a_legacy_name(self):
+        (self.skill / "references/details.md").write_text(
+            "See `review-contracts.md` and `review-prs/`.\n", encoding="utf-8"
+        )
+        self.assertEqual([], validate(self.root))
+
     def test_missing_reference_is_reported(self):
         (self.skill / "references/details.md").unlink()
         self.assertTrue(any("details.md" in error for error in validate(self.root)))

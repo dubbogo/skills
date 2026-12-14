@@ -16,7 +16,7 @@
 
 ## GitHub 行内评论写入
 
-- `gh api` 创建行内评论若在响应阶段返回 `EOF`、超时或连接中断，服务端是否已落库是不确定的。重试前必须重新获取当前 Head、Diff 和已有 review comments，并按评论正文/路径/行号去重；确认未落库且目标行仍属于当前 hunk 后，才按同一 Head 最多重试一次，避免重复评论。
+- `gh api` 创建行内评论若在响应阶段返回 `EOF`、超时或连接中断，服务端是否已落库是不确定的。重试前必须重新获取当前 Head、Diff 和已有 review comments，按 `R12` 的传输中断处理拉全量评论（`--paginate --slurp` 并展平每一页），再按 `path`、`line` + `side`、`body` 三项匹配去重；确认未落库且目标行仍属于当前 hunk 后，才在同一 Head 上最多重试一次，避免重复评论。
 - Windows 上的评论抓取脚本若用 Python `subprocess` 的 `text=True` 读取 `gh` 输出，会继承本地 GBK 等默认编码；Copilot 评论中的智能引号或 emoji 可能触发 `UnicodeDecodeError`。应仅为该进程设置 `$env:PYTHONUTF8='1'` 后重跑，并用 REST review comments 与 GraphQL review threads 交叉核对；首次失败归类为工具环境问题，不能据此判断评论缺失。
 - PowerShell 循环中的 hashtable 属性传给 `gh api -F` 时必须使用子表达式，例如 `-F number=$($item.pr)`、`-F in_reply_to=$($item.id)`；直接写 `$item.pr` 可能被序列化成 `System.Collections.Hashtable.pr` 并返回 422。422 明确未创建评论时，仍应重新核对 Head/comments 后按协议重试一次，不能只修参数后盲重放。
 - 向已 resolved 的 review thread 追加 reply 不会自动把线程恢复为 unresolved。用原线程去重残留根因后，最终必须重新读取 GraphQL `isResolved/isOutdated` 并在报告中明确状态；不得把成功回复冒充为线程已重新阻断，也不得未经授权主动 Unresolve。
@@ -101,6 +101,7 @@
 ## Agent 工具的工作目录漂移与镜像污染
 
 - `validated_at: 2026-10-10`、`applies_to: WorkBuddy/CodeBuddy 桌面端 Bash 工具 + 独立镜像审查`。该环境的 Bash 工具在每轮调用之间会把 cwd 重置回用户工作区，且调用方极易在后续命令里漏掉 `cd` 前缀。后果是 grep/sed/pytest 以相对路径静默落到用户工作区或错误镜像，制造"旧测试 + 新源码"的混合证据（PR #1918/#1914 审查中实际发生：一轮 pytest 报 10 处失败全部为目录污染假象）。对策：镜像内所有读取与测试一律用绝对路径；每个命令链开头断言 `pwd`；对镜像内关键文件先 `git hash-object` 与 `files` API 的 blob SHA 对账再使用；发现混合证据后必须整批重跑，不得只重跑失败项。
+- `gh api <list> --paginate --slurp` 的输出是**页数组**（`[[{...}],[{...}]]`），展平必须遍历每一页：`[item for page in pages for item in page]`（等价于 `jq 'add'`）。只按 `len(obj)==1` 解包一层在多页时会把页本身当元素，文件计数变成页数而不是文件数。
 
 <a id="exp-027"></a>
 
@@ -379,7 +380,7 @@
 
 ## 枚举 merge commit 的"人工冲突解决改动"：把自动合并树复算出来逐文件比对
 
-head 是 merge commit 时，`R` 提到的「diff 里的删除往往是合并丢代码」需要一种可枚举的做法，而不是靠读 diff 猜。
+head 是 merge commit 时，`exp-078` 提到的「diff 里的删除往往是合并丢代码」需要一种可枚举的做法，而不是靠读 diff 猜。
 做法（无需 checkout，全部在裸克隆里完成）：
 
 1. 取两个父：`git rev-list --parents -n 1 <head>`；不是两个父就跳过。
@@ -479,8 +480,7 @@ GitHub 的 `mergeable` 只把 PR 与其 **base** 比较，看不到另一个并�
 ## `git merge-tree --write-tree` 的自动合并树里带着冲突标记，不能直接拿来判「删测试」
 
 `git merge-tree --write-tree A B` 在两侧改动同一区域时，**仍然返回 tree OID**，只是冲突文件的内容里保留了
-`<<<<<<< A` / `>>>>>>> B` 标记行。把它与人工解析后的 merge commit 树 diff，会看到成批的「删除」——那些
-被删的行其实是冲突标记和另一侧的旧断言，不是作者删掉 master 的测试。
+`被删的行其实是冲突标记和另一侧的旧断言，不是作者删掉 master 的测试。
 
 实测 `oceanbase/powercontext` #2004 的 merge commit `5da4f757`（父 `08a4386b` + master `90355b8e`）：
 自动树 `1818f664` vs 实际树 `00088044` 统计出 `23 files, +94 −291`，其中 `tests/test_migration_revision_names.py`
@@ -565,8 +565,12 @@ GitHub 的 `mergeable` 只把 PR 与其 **base** 比较，看不到另一个并�
 
 处理：
 
-- 写操作不要"失败即放弃"，也不要"失败即重复提交"——失败后先 `GET` 同名资源确认是否已落库
-  （例如 `pulls/N/comments?per_page=100` 数量），确认未落库再重试；重试上限 4 次、间隔 5–6 s 足够。
+- 写操作不要"失败即放弃"，也不要"失败即重复提交"——失败后先按 `R12` 的传输中断处理拉全量评论
+  （`--paginate --slurp` 并展平每一页），按 `path`、`line` + `side`、`body` 匹配确认是否已落库，确认未落库再重试。
+  **不要用 `pulls/N/comments?per_page=100` 的首页计数判断是否落库**：评论数超过一页时，落在第二页的新评论不改变首页计数，
+  会把已落库的评论重复发布一次。
+- 本例连续 3 次 `EOF`、第 4 次成功，是历史实测事实；按 `R12` 的现行规则，同一 Head 最多重试一次，
+  仍失败就把本条记为发布缺口并按环境阻塞写入 `§10`，不做多轮间隔重放。
 - 一旦重试成功，用返回的 `id` / `html_url` 记录，不要再用列表接口的"最后一条"推断（并发会话会插队）。
 - `gh` 的报错文本与 HTTP 状态不同：`EOF` / `unexpected EOF` 属传输层，不代表 422 行号失败，按 `R12`
   的行号失败处理流程会走错分支。
@@ -900,7 +904,7 @@ import 抄；生成器里 `del`/`next(iter(...))` 打到不存在的键会把 `S
   （license 头、banner、生成器版本号）写进产物，任何"用宿主默认换行改写脚本"的补丁都会让产物变形，
   `--check` 报 drift 且 diff 只落在产物头部。判据：drift 的区域若正好是脚本自引用的那段文本，
   先比对补丁后脚本的 `\r\n` 计数（Windows 上 `Path.write_text()` 默认 CRLF），再谈被测产物。
-- 仓库专属执行细节（命令、版本、覆盖范围）见 [oceanbase-powercontext](../projects/oceanbase-powercontext.md) 的 `R-PC114`。
+- 仓库专属执行细节（命令、版本、覆盖范围）见 [PowerContext 规则索引](../projects/oceanbase-powercontext.md) 的 `R-PC114`。
 
 <a id="exp-127"></a>
 

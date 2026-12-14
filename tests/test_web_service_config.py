@@ -2,6 +2,8 @@
 """Parse `.env` files and database URLs the way the web-service scripts read them."""
 
 import importlib.util
+import json
+import os
 import sys
 import tempfile
 import unittest
@@ -69,6 +71,48 @@ class PostgresUriTest(unittest.TestCase):
         ):
             with self.subTest(given=given):
                 self.assertEqual(expected, postgres_uri(given))
+
+
+class CaseNameTest(unittest.TestCase):
+    """case name 会直接拼成输出文件名，必须是普通文件名。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cases = Path(self.tmp.name) / "cases"
+        self.cases.mkdir()
+
+    def load_cases(self):
+        module = load_config()
+        previous = os.environ.get("FSC_CASES_DIR")
+        os.environ["FSC_CASES_DIR"] = str(self.cases)
+        try:
+            return module.load_cases()
+        finally:
+            if previous is None:
+                os.environ.pop("FSC_CASES_DIR", None)
+            else:
+                os.environ["FSC_CASES_DIR"] = previous
+
+    def write_case(self, file_name, payload):
+        (self.cases / f"{file_name}.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    def test_plain_names_are_accepted(self):
+        self.write_case("c1", {"name": "c1", "path": "/x"})
+        self.write_case("c2", {"name": "c-2_1.0", "path": "/x"})
+        self.assertEqual(sorted(self.load_cases()), ["c-2_1.0", "c1"])
+
+    def test_name_with_path_traversal_is_rejected(self):
+        self.write_case("evil", {"name": "../../../escaped", "path": "/x"})
+        with self.assertRaises(SystemExit) as ctx:
+            self.load_cases()
+        self.assertIn("case 名称非法", str(ctx.exception))
+
+    def test_name_with_a_path_separator_is_rejected(self):
+        self.write_case("evil", {"name": "sub/escaped", "path": "/x"})
+        with self.assertRaises(SystemExit) as ctx:
+            self.load_cases()
+        self.assertIn("case 名称非法", str(ctx.exception))
 
 
 if __name__ == "__main__":
