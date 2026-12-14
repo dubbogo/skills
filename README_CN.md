@@ -4,7 +4,7 @@
 
 中文 | [English](README.md)
 
-面向需求分析、任务交接、Python 项目 Rust 优化、工程化 PR 审查、WSL2 磁盘瘦身、多观点结构化辩论与源码实证文档撰写的 agent 技能。技能提供简短入口，按角色、阶段和风险加载参考资料。
+面向需求分析、任务交接、Python 到 Rust 迁移（Python 可执行迁移，TypeScript、Go、Java 仅做范围与风险分析）、工程化 PR 审查、WSL2 磁盘瘦身、多观点结构化辩论与源码实证文档撰写的 agent 技能。技能提供简短入口，按角色、阶段和风险加载参考资料。
 
 这是 Dubbogo GitHub 组织下的社区仓库，不宣称属于 ASF 项目或获得 ASF 背书。Apache-2.0 表示许可证，不表示项目归属。
 
@@ -13,7 +13,7 @@
 | 技能 | 使用场景 | 交付物 |
 |---|---|---|
 | [task-issue](task-issue/SKILL.md) | 核实需求、拆 Task Issue、执行已批准契约 | 可审阅的契约与带证据的编码交接 |
-| [x2rust](x2rust/SKILL.md) | 分析或实施 Python、TypeScript、Go、Java → Rust 迁移 | 通用迁移框架、语言适配器、验证与证据、可选 Python Web 服务专档 |
+| [x2rust](x2rust/SKILL.md) | 实施 Python → Rust 迁移，或评估 TypeScript、Go、Java 迁移（仅分析） | 通用迁移框架、语言适配器、验证与证据、可选 Python Web 服务专档 |
 | [review-prs](review-prs/SKILL.md) | PR 初审、更新复审、合并条件判断 | 当前快照的问题及获授权的行内评论 |
 | [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附已校验的导出 tar 与默认用户检查 |
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询 | 标明来源的观点与基于证据的综合结论 |
@@ -49,9 +49,9 @@ fi
 cp -R "./$skill_name" "$skill_root/$skill_name"
 ```
 
-**从 `py2rust` 迁移：** 该版本把技能目录从 `py2rust` 重命名为 `x2rust`。安装 `x2rust` 不会删除已安装的 `py2rust`：两个包会同时被主机发现，旧副本继续生效，`$py2rust` 调用也不会迁移。请从技能根目录删除旧的 `py2rust`，并把现有调用改为 `$x2rust`。
+**从 `py2rust` 迁移（v0.6.0）：** v0.6.0 把技能目录从 `py2rust` 重命名为 `x2rust`。安装 `x2rust` 不会删除已安装的 `py2rust`：两个包会同时被主机发现，旧副本继续生效，`$py2rust` 调用也不会迁移。请从技能根目录删除旧的 `py2rust`，并把现有调用改为 `$x2rust`。
 
-**从 `pr-review` 迁移：** 该版本把技能目录从 `pr-review` 重命名为 `review-prs`。安装 `review-prs` 不会删除已安装的 `pr-review`：两个包会同时被主机发现，旧副本继续生效，`$pr-review` 调用也不会迁移。请从技能根目录删除旧的 `pr-review`，并把现有调用改为 `$review-prs`。
+**从 `pr-review` 迁移（v0.5.0）：** v0.5.0 把技能目录从 `pr-review` 重命名为 `review-prs`。安装 `review-prs` 不会删除已安装的 `pr-review`：两个包会同时被主机发现，旧副本继续生效，`$pr-review` 调用也不会迁移。请从技能根目录删除旧的 `pr-review`，并把现有调用改为 `$review-prs`。
 
 **历史说明（v0.1.1）：** 该版本把技能目录从 `task-issue-harness` 重命名为 `task-issue`。v0.1.1 之后的安装不受影响；更旧的布局需先从技能根目录删除旧的 `task-issue-harness` 再安装 `task-issue`，否则两个包会同时被主机发现，旧副本继续生效，`$task-issue-harness` 调用也不会迁移。现有调用需改为 `$task-issue`。
 
@@ -70,13 +70,13 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 
 ## 结构与维护
 
-每个技能包含 `SKILL.md`、`agents/openai.yaml` 和参考资料；Task Issue 模板放在 `assets/`。仓库另含 `scripts/validate.py`、校验器回归测试、`.github/` 协作模板与 CI，以及 `docs/` 转换依据。
+每个技能包含 `SKILL.md`、`agents/openai.yaml` 和参考资料；Task Issue 模板放在 `assets/`。`x2rust` 的辅助脚本在 `x2rust/scripts/`，报告模板在 `x2rust/templates/`，Web 服务专档的 MIT 许可证文本在 `x2rust/licenses/`；`compress-wsl` 的维护脚本在 `compress-wsl/assets/`。仓库另含 `scripts/validate.py`、校验器回归测试、`.github/` 协作模板与 CI，以及 `docs/` 转换依据。
 
 详见[架构](docs/architecture.md)、[来源](docs/provenance.md)、[导入清单](docs/source-manifest.json)及[行为验证](docs/validation.md)。本仓库是这些技能包的维护源，运行时不加载上游资料，也不自动同步上游。导入清单记录每份来源的工作区字节摘要，以及是否与导入输入不同，导入日期不代替历史验证日期。社区文档中英文对照，技能正文与参考资料当前以中文提供。
 
 ## 校验
 
-仓库校验需要 Python 3.11 及以上，使用技能本身不要求 Python。在克隆根目录执行：
+仓库校验和 `compress-wsl` 辅助脚本需要 Python 3.11 及以上；`x2rust` 随包脚本保持 Python 3.9+ 可导入；其余技能只有说明文本，不要求 Python。在克隆根目录执行：
 
 ```sh
 python -m venv .venv

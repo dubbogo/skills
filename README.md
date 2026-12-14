@@ -4,7 +4,7 @@
 
 [中文](README_CN.md) | English
 
-Agent skills for requirement analysis, task handoff, Python-to-Rust optimization, pull request review, WSL2 disk compaction, structured multi-perspective debate and source-backed documentation writing. The skills provide focused entrypoints with references loaded by role, stage and risk.
+Agent skills for requirement analysis, task handoff, Python-to-Rust migration (executable for Python; scope and risk analysis only for TypeScript, Go and Java), pull request review, WSL2 disk compaction, structured multi-perspective debate and source-backed documentation writing. The skills provide focused entrypoints with references loaded by role, stage and risk.
 
 This is a community repository under the Dubbogo GitHub organization. It does not claim ASF project status or endorsement. Apache-2.0 is the license, not a project-status designation.
 
@@ -13,7 +13,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | Skill | Use when | Deliverable |
 |---|---|---|
 | [task-issue](task-issue/SKILL.md) | Clarifying requirements, preparing Task Issues, or implementing approved contracts | Reviewable contracts and evidence-bound handoffs |
-| [x2rust](x2rust/SKILL.md) | Migrating Python, TypeScript, Go or Java code to Rust, or profiling a migration unit | Shared migration framework, language adapters, verification/evidence and optional Python web-service profile |
+| [x2rust](x2rust/SKILL.md) | Migrating Python code to Rust, or assessing a TypeScript, Go or Java migration (analysis only) | Shared migration framework, language adapters, verification/evidence and optional Python web-service profile |
 | [review-prs](review-prs/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with a verified export tar and a default-user check |
 | [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate | Attributed viewpoints and evidence-based synthesis |
@@ -49,9 +49,9 @@ fi
 cp -R "./$skill_name" "$skill_root/$skill_name"
 ```
 
-**Migration from `py2rust`:** this release renamed the skill directory from `py2rust` to `x2rust`. Installing `x2rust` does not remove an installed `py2rust`: both packages would be discovered, the stale copy would keep resolving, and `$py2rust` invocations would not migrate. Remove the old `py2rust` directory from your skill root and update existing invocations to `$x2rust`.
+**Migration from `py2rust` (v0.6.0):** v0.6.0 renamed the skill directory from `py2rust` to `x2rust`. Installing `x2rust` does not remove an installed `py2rust`: both packages would be discovered, the stale copy would keep resolving, and `$py2rust` invocations would not migrate. Remove the old `py2rust` directory from your skill root and update existing invocations to `$x2rust`.
 
-**Migration from `pr-review`:** this release renamed the skill directory from `pr-review` to `review-prs`. Installing `review-prs` does not remove an installed `pr-review`: both packages would be discovered, the stale copy would keep resolving, and `$pr-review` invocations would not migrate. Remove the old `pr-review` directory from your skill root and update existing invocations to `$review-prs`.
+**Migration from `pr-review` (v0.5.0):** v0.5.0 renamed the skill directory from `pr-review` to `review-prs`. Installing `review-prs` does not remove an installed `pr-review`: both packages would be discovered, the stale copy would keep resolving, and `$pr-review` invocations would not migrate. Remove the old `pr-review` directory from your skill root and update existing invocations to `$review-prs`.
 
 **Historical note (v0.1.1):** that release renamed the skill directory from `task-issue-harness` to `task-issue`. Installations made after v0.1.1 are unaffected; for an older layout, remove the old `task-issue-harness` directory from your skill root before installing `task-issue`, otherwise both packages are discovered, the stale copy keeps resolving, and `$task-issue-harness` invocations do not migrate. Update existing invocations to `$task-issue`.
 
@@ -70,13 +70,13 @@ Automatic discovery does not grant permission to publish, push, merge or deploy.
 
 ## Structure and maintenance
 
-Each skill has `SKILL.md`, `agents/openai.yaml`, and references. Task Issue output templates live in `assets/`. The repository also includes `scripts/validate.py`, validator regression tests, `.github/` collaboration templates and CI, and `docs/` conversion evidence.
+Each skill has `SKILL.md`, `agents/openai.yaml`, and references. Task Issue output templates live in `assets/`. `x2rust` ships helper scripts under `x2rust/scripts/`, report templates under `x2rust/templates/` and the web-service profile's MIT license text under `x2rust/licenses/`; `compress-wsl` ships its maintenance script under `compress-wsl/assets/`. The repository also includes `scripts/validate.py`, validator regression tests, `.github/` collaboration templates and CI, and `docs/` conversion evidence.
 
 Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
 
 ## Validation
 
-Python 3.11+ is required only to validate the repository, not to use the skills. From the clone root:
+Python 3.11+ is required to validate the repository and to run the `compress-wsl` helper script; the `x2rust` helper scripts remain importable on Python 3.9+ for target-project environments, and the remaining packages are instruction-only and need no Python. From the clone root:
 
 ```sh
 python -m venv .venv
