@@ -4,7 +4,7 @@
 
 # 工具链说明
 
-这些脚本服务 [Web 服务迁移专档](../../references/profiles/python-web-service/index.md)，只在 FastAPI / SQLAlchemy → axum / sqlx 的逐接口迁移中选用。它们按目标项目根下的 `scripts/` 布局编写：`parity.sh` 按 `FSC_RS_ROOT` 定位 case 与冻结基线（未设时取自身上一级目录），把原始响应写到自身上一级目录的 `output/parity/`，并调用同目录的 `_config.py`、`record_parity_py.py`、`parity_diff.py`。请把本目录内容复制到目标项目的 `scripts/`，并从目标项目根执行下列命令；在本技能目录内直接运行会把技能目录误当成项目根。
+这些脚本服务 [Web 服务迁移专档](../../references/profiles/python-web-service/index.md)，只在 FastAPI / SQLAlchemy → axum / sqlx 的逐接口迁移中选用。它们按目标项目根下的 `scripts/` 布局编写：`parity.sh` 按 `FSC_RS_ROOT` 定位 case 与冻结基线（未设时取自身上一级目录），把原始响应写到**同一个项目根**的 `output/parity/`（`record_parity_py.py` 与 `testclient` 读写的也是这个目录），并调用同目录的 `_config.py`、`record_parity_py.py`、`parity_diff.py`。请把本目录内容复制到目标项目的 `scripts/`，并从目标项目根执行下列命令；在本技能目录内直接运行会把技能目录误当成项目根。
 
 许可：本目录脚本与 `assets/web-service/` 的模板按 `Apache-2.0 AND MIT` 分发，每个文件自带 `SPDX-License-Identifier: Apache-2.0 AND MIT` 头；把文件复制进目标项目时保留该头。MIT 文本见 [`../../licenses/MIT-py2rs-migration-expert.txt`](../../licenses/MIT-py2rs-migration-expert.txt)，来源与改编说明见 `../../references/profiles/python-web-service/provenance.md`。
 
@@ -69,6 +69,9 @@
 
 - `parity_diff.py` 的 `ignore_fields` 路径是 **payload 相对路径**（顶层即 `code/message/data`），不带 `body.` 前缀；`*` 通配数组元素。命中后写入固定哨兵：**只抹值、不删键**，所以 Rust 侧漏掉该字段仍会报「只在一侧存在」。语义无序的数组用 case 的 `unordered_arrays` 声明；行级无序用 `unordered_rows`（按行内 `id` 排序后比较，`id` 支持整数与字符串/UUID，不删元素）；两类路径都支持 `*` 通配（如 `data.items.*.tags`）。键顺序差异的登记方式 `ignore_key_order` 见 [contracts.md §3](../../references/profiles/python-web-service/contracts.md)。
 - 响应体按第一个空行与响应头切分，CRLF 归一化只作用于响应头：非 JSON body（如 Python `csv` 默认的 `\r\n` 行尾）保持原始字节，行尾不同照样报差异。
+- `parity.sh` 拒绝两类会越界的 case 定义：`name` 必须是普通文件名（`[A-Za-z0-9._-]+`，不含 `..`；它会直接拼成输出文件名），`path` 必须以 `/` 开头（它会拼到 base URL 后面，否则 `@host` 形式会被 curl 当成 userinfo，请求发到别处）。两处校验各做一次：`_config.load_cases()` 与 `parity.sh` 的 case 提取。
+- `parity.sh` 按 `parity_multipart.py` 的退出码分流：0 = multipart，3 = 回落 JSON body，其它退出码 = case 定义有问题，脚本立即失败并打印该脚本的 stderr——生成失败不会被当成「不是 multipart」而静默发出空 body。
+- 请求头里的 `${VAR}` / `env:VAR` 指向未设置或为空串的环境变量时，`parity.sh` 与 `record_parity_py.py` 都会打印 WARN：该值按空串展开，整个头为空则该头被省略（不发送），带前缀（如 `Bearer ${VAR}`）则以空凭据发出；鉴权 / 租户类头会退化成默认路径，两侧都可能返回 200 而测的是默认路径。
 - 响应头逐行比较。Python 侧（或基线）的重复头被录制方式拼成一行（httpx `headers.items()` 用 `, ` 拼接）、而 Rust 侧逐行记录同样的值时，`parity_diff.py` 与 `record_parity_py.py check` 视为一致；Rust 侧把多条头拼成一行仍是差异。
 - `preflight.py` 没有 `--root`；用 `FSC_RS_ROOT=/path/to/project python scripts/preflight.py --strict` 指定项目。`--strict` 时有 WARN 返回非零，适合 CI。
 - `schema_lint.py refresh` 只读 `information_schema`；`check` 不连库。SQL 别名 / 表达式列会归为「无法判定」，属正常。

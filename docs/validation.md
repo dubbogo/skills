@@ -177,6 +177,25 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## Web 服务双跑脚本的目录、multipart 与 case 校验（2026-12-14）
+
+动机：`parity.sh` 把产物写到脚本父目录，而 `record_parity_py.py` 与 `testclient` 读写的是 `<FSC_RS_ROOT>/output/parity`；两者不是同一个目录时，一次成功的实时双跑之后 `record` 仍然找不到产物。multipart 生成器的失败被 `|| true` 吞掉，坏掉的 case 会静默变成空 body 的 POST。case 的 `name` 与 `path` 未经校验：`name` 直接拼成输出文件名，`path` 直接拼到 base URL 后面，`@host` 形式会被 curl 当成 userinfo 把请求发到别处。
+
+实现：
+
+- `parity.sh` 的产物目录改到 `$RS_ROOT/output/parity/`（未设 `FSC_RS_ROOT` 时仍是脚本父目录），与 `record_parity_py.py` / `testclient` 同址；README 的目录说明同步。
+- `parity.sh` 按 `parity_multipart.py` 的退出码分流：0 = multipart，3 = 回落 JSON body，其它退出码 = 失败，立即打印该脚本的 stderr 并中止；`parity_multipart.py` 对 `multipart` 不是对象、文件部分缺 `filename` 的情况给出明确错误并返回 2。
+- case 名必须是普通文件名（`[A-Za-z0-9._-]+`，不含 `..`）：`_config.load_cases()`、`parity.sh` 的 case 提取与 `preflight.py` 三处都拒绝；`path` 必须以 `/` 开头，`parity.sh` 直接拒绝。
+- 请求头引用未设置或为空串的环境变量时，`parity.sh` 与 `record_parity_py.py` 打印 WARN：该值按空串展开，整个头为空则该头被省略（不发送），带前缀则以空凭据发出，鉴权 / 租户类头会退化成默认路径；已设置成空串同样提示。
+
+验证：
+
+- `python3 -m unittest discover -s tests`（WSL Ubuntu / bash 5.2）：运行 326 项，全部通过（含 16 项 shell 脚本用例，其中 8 项为本轮新增：`--replay`、写门禁、multipart 正常路径、multipart 定义非法、产物落点、case 名逃逸、`path` 缺少前导 `/`、未设置的环境变量）。
+- 同一批用例在改动前的脚本上跑：新增的 8 项中 5 项失败（产物落点、multipart 定义非法、case 名逃逸、`path` 缺少前导 `/`、未设置的环境变量），另有 2 项 `_config` 用例失败，确认用例确实覆盖所报缺陷。
+- 本机 Windows 上 `python -m unittest discover -s tests`：运行 326 项，1 项错误为 `tests/test_workflow.py` 的既有临时目录清理 flake（`PermissionError [WinError 32]`），在 `main` 上同样复现，与本次改动无关；shell 脚本用例在 Windows 上按既有约定跳过。
+- `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
+
+边界：未在真实目标项目上执行双跑或写库用例；`record_parity_py.py pick_source` 在没有任何 run 时的目录缺失处理、以及 `testclient` 的比较口径，不在本轮改动范围内。
 ## Web 服务专档与通用判据对齐（2026-12-14）
 
 动机：Python Web Service Profile 把「Python 侧真实响应 = 契约」写成唯一事实源，没有接入 x2rust 核心的规格独立判据（Oracle 只证明兼容、`compatibility_only`、Discrepancy Report 与证据账本）；批次清单也没有强制项覆盖构建身份、负控与账本检查，验证文档与脚本工具说明还有多处与实现不一致。
