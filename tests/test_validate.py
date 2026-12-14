@@ -48,6 +48,24 @@ class PackageValidationTests(unittest.TestCase):
     def test_self_contained_package_is_valid(self):
         self.assertEqual([], validate(self.root))
 
+    def test_apostrophe_wrap_in_a_code_span_is_not_escape_corruption(self):
+        (self.skill / "references/details.md").write_text(
+            "Run `don't reuse the cache\nacross runs` before editing.\n", encoding="utf-8"
+        )
+        self.assertEqual([], validate(self.root))
+
+    def test_escaped_quotes_do_not_open_a_literal(self):
+        (self.skill / "references/details.md").write_text(
+            'Print `echo \\"a\nb\\"` from the shell.\n', encoding="utf-8"
+        )
+        self.assertEqual([], validate(self.root))
+
+    def test_a_code_span_split_inside_a_quoted_value_is_still_rejected(self):
+        (self.skill / "references/details.md").write_text(
+            'Write `newline="a\nb"` into the file.\n', encoding="utf-8"
+        )
+        self.assertTrue(any("splits a quoted value" in e for e in validate(self.root)))
+
     def test_missing_reference_is_reported(self):
         (self.skill / "references/details.md").unlink()
         self.assertTrue(any("details.md" in error for error in validate(self.root)))

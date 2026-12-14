@@ -193,8 +193,8 @@
 验证：
 
 - `python scripts/validate.py`：`PASS: 6 skill packages`。新检查在修复前对 8 个损坏点报出 8 条 `inline code span broken across lines`（`experience/ci-build.md` 3 条、`experience/environment.md` 1 条、`experience/review-contracts.md` 2 条、`projects/powercontext/ci-build.md` 1 条、`projects/powercontext/storage-identity.md` 1 条），修复后归零；对全仓 Markdown 扫描确认没有误报作者主动折行的长值。
-- `python -m unittest discover -s tests`（本机 Windows）：运行 317 项，1 项失败、13 项跳过。失败项为 `test_workflow.ReproducibilityJobTests::test_summary_step_checks_archives_against_their_manifest`，报错是 Windows 临时目录清理时的 `PermissionError: [WinError 32]`；同一基线 `4b7ea85` 上复跑失败项与计数相同，属既有的本机环境问题。
-- `wsl.exe -e bash -lc "cd /mnt/d/test/github/skills && python3 -m unittest discover -s tests"`：运行 317 项，全部通过、13 项跳过，确认该失败仅为 Windows 临时目录清理锁。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 320 项，全部通过、13 项跳过；该套件在本机偶发 `test_workflow.ReproducibilityJobTests::test_summary_step_checks_archives_against_their_manifest` 的 Windows 临时目录清理 `PermissionError: [WinError 32]`，同一基线 `4b7ea85` 也能复现，属既有环境问题。
+- `wsl.exe -e bash -lc "cd /mnt/d/test/github/skills && python3 -m unittest discover -s tests"`：运行 320 项，全部通过（无跳过），确认上述失败仅为 Windows 临时目录清理锁。
 - `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`（24 个文件）、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：全部通过；`python -m scripts.evals`：9/9 用例通过，0 problems；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
 - `.pth` 顺序用本机 CPython 实测：`site.addsitedir()` 加载只含普通路径行的 `.pth` 时，该路径在 `sys.path` 索引 9、`PYTHONPATH` 项在索引 1（普通路径行排在 `PYTHONPATH` 之后）；把 `.pth` 换成 `import sys; sys.path.insert(0, …)` 后该路径落到索引 0（`import` 行才能插到索引 0）。
 

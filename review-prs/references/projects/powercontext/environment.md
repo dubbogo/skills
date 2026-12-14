@@ -192,7 +192,7 @@
   新单测名，例如 `capture_coverage::tests::shared_capture_coverage_contract ... ok`，可作为"该用例真的执行"的证据）。
 - `tests/e2e/` 的 Python 用例可用 `--collect-only`（约 16 s）证明用例在 CI 的 `make e2e-test` 选择集内；
   **实跑挂死时**（例如 `tests/e2e/test_capture_coverage.py` 4 项 900 s 零输出被 timeout，exit 124）
-  不要声称"本地复跑通过"，改用 exact head 的 `tests (3.x, e2e)` 汇总数（如 1477 passed）作为执行证据。
+  不要声称"本地复跑通过"，改用 exact head 的 `tests (3.x, e2e)` 汇总数（如 1477 passed）作为执行证据，并附上目标用例在该 job 日志中实际 passed（非 skipped）的记录；汇总数本身不能证明目标用例运行。
 - 非 e2e 的集成用例（`tests/integrations/*`、`tests/integration_conformance/*`）通常可跑（同一镜像
   `uv sync --frozen --no-install-project` + `PYTHONPATH=<mirror>/src`），适合承担本轮行为证据。
 

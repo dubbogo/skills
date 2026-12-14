@@ -161,12 +161,24 @@ def inline_code_spans(raw):
 
 
 def open_quote(text):
-    """Tell whether a quoted literal is still open at the end of the text."""
+    """Tell whether a quoted literal is still open at the end of the text.
+
+    A `'` after a word character is an apostrophe when nothing word-like follows it
+    (`don't`, `users' cache`); a quote preceded by a backslash is escaped. Neither
+    opens or closes a literal. A prefix such as `b'{...}'` still opens one.
+    """
     quote = None
-    for character in text:
+    for index, character in enumerate(text):
+        if character not in "'\"":
+            continue
+        if index > 0 and text[index - 1] == "\\":
+            continue
         if quote is None:
-            if character in "'\"":
-                quote = character
+            if character == "'" and index > 0 and text[index - 1].isalnum():
+                following = text[index + 1] if index + 1 < len(text) else ""
+                if following == "" or following.isalnum() or following.isspace():
+                    continue
+            quote = character
         elif character == quote:
             quote = None
     return quote is not None

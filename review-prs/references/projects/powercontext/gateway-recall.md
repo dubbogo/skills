@@ -58,7 +58,8 @@
   `contains(["success","skipped"], needs.tests.result)`，而 `needs.tests.result` 不含 failure），复验时不要只看
   `tests (*, e2e)` 一条，要看同一 head 的 suite job 是否真的跑过。
 - 归因：本地跑该单用例即可（42s 量级）。`head` 1 failed / `merge-base` 1 passed 就是 PR 引入；不要因为"只是 trace
-  形状"判 P3，它拦的是强制 e2e 门禁。复现要带 `PYTHONPATH=<head>/src` 与 `psutil`
+  形状"判 P3，它拦的是强制 e2e 门禁。复现 head 时带 `PYTHONPATH=<head>/src`，复现 merge-base 时带
+  `PYTHONPATH=<merge-base>/src`（两次用各自的源码树，否则 merge-base 那次会 import 到 head 代码）；两次都要带 `psutil`
   （`server/process_metrics.py` 直接 import）。
 
 关键词：`validated_at: 2026-11-10`、`validated_ref: #2567 head 3562556f`、`toolchain: WSL + 共享 venv（3.13.11）`、

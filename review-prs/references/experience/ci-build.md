@@ -280,8 +280,9 @@ gh api "repos/<OWNER>/<REPO>/actions/runs?branch=<head.ref>&per_page=10" \
 `timeout` 到点被 kill（exit 124）；`WindowsProactorEventLoopPolicy` 与 `WindowsSelectorEventLoopPolicy` 表现相同；
 不涉及网络、不涉及任何项目代码。同一台机器的另一侧（WSL 的 3.13 venv）上这条立即返回。
 
-- **先跑这条最小用例再归因**：`python -c "import asyncio;print(asyncio.run(asyncio.sleep(0,result=42)))"`。
-  它挂住 ⇒ 是解释器 / 事件循环环境问题，不是被测代码；它正常返回 ⇒ 探针无输出另有原因，继续查代码。
+- **先跑这条最小用例再归因，并且必须带外部超时**：`timeout 20 python -c "import asyncio;print(asyncio.run(asyncio.sleep(0,result=42)))"`。
+  退出码 124 ⇒ 这条用例在机器上根本没有完成，属于解释器 / 事件循环环境问题，不是被测代码，也不能把「超时」当成「探针通过」继续归因；
+  正常打印 `42` ⇒ 探针无输出另有原因，继续查代码。
   **这是单机现象，不要当成通用规则**：换一台机器、换一个 venv 或换一个 Python 版本，都要重跑这条用例确认。
 - 影响面：在这样的环境下，任何 `asyncio.run` / `pytest` 异步用例 / ASGI 探针都会「无输出且不退出」。
   确认是环境问题后，把取证换到能跑通的解释器侧（Windows 侧改走 WSL，路径写成 `/mnt/d/...`）。
