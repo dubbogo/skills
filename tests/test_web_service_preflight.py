@@ -267,6 +267,16 @@ class PreflightTest(unittest.TestCase):
         self.assertNotIn(stale, self.run_preflight())
         self.assertIn(stale, self.run_preflight(FSC_RECORDED_DIR=str(recorded)))
 
+    def test_illegal_case_name_is_reported(self):
+        self.write(
+            "router.rs", "pub fn router() -> Router {\n    Router::new().merge(user::router())\n}\n"
+        )
+        (self.cases / "a.json").write_text(
+            json.dumps({"name": "../../../escaped", "path": "/x"}), "utf-8"
+        )
+        out = self.run_preflight()
+        self.assertIn("case 名称非法", out)
+
 
 if __name__ == "__main__":
     unittest.main()

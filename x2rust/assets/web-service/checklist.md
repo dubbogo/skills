@@ -62,9 +62,15 @@
 - [ ] 容器定向测试（`test <套名>`）+ `fmt --check` + `clippy` 全绿；收尾跑一次全量
 - [ ] 聚合式差异断言生效（一次列全，不是首错即停）
 - [ ] `parity.sh --replay` 开发期已过；收尾实时双跑 A=0；A=0 前逐个人工复核并处理所有「需人工分类」case（含列表行顺序、HTTP 状态差异）
+- [ ] 本批 Rust **构建身份**已核对：真实入口加载的是本次构建的二进制 / 镜像标识，不是旧产物、别的 worktree 或 Python 回退
+- [ ] 比较器**负控**已跑：故意错误的实现必须让差分比较器失败（正控通过、负控失败才算比较器有效）
+- [ ] 真实入口**负控**已跑：错误构建身份或关掉 Rust 后端时必须失败，不能靠 Python 回退把门禁刷绿
+- [ ] 业务语义接口的**规格状态**已登记：独立规格 / `NOT_AVAILABLE`（含原因）/ `compatibility_only`（含范围）
+- [ ] 与业务规格冲突的差异已生成 Discrepancy Report 并裁决；裁决人 ≠ `execution.performed_by`；未裁决差异没有计入通过
+- [ ] `check_verification_ledger.py` 对本批账本返回 PASS；未 PASS 时结论记为 `INCOMPLETE` / `BLOCKED` 并写明原因
 - [ ] 重录（若有）与旧基线零差异，差异项逐条有说明
 - [ ] 所有 B/C 类差异已登记，没有「看起来通过」的假阳性
-- [ ] 非 JSON 产物（xlsx/zip/HTML）已用 `verify_artifacts.py` 逐格/逐条/逐字节对照
+- [ ] 非 JSON 产物（xlsx/zip/HTML）已用 `verify_artifacts.py` 逐格/逐条/逐字节对照（xlsx 只比单元格值，显示格式属契约时另有人工确认）
 - [ ] 外部副作用已打桩断言；写族批次残留行数/消息数为 0；worker 默认 off
 - [ ] 500 预修批次：重录 golden 份数与非 500 语义条数已记入证据
 - [ ] 验证入口使用项目声明的运行时；未因示例命令擅自启动或重建其他容器环境
