@@ -141,6 +141,7 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
 
     head = str(meta.get("head", {}).get("sha", ""))
     base = str(meta.get("base", {}).get("sha", ""))
+    updated_at = str(meta.get("updated_at", ""))
     if not head or not base:
         raise SystemExit(f"PR #{number} has no head/base SHA; cannot pin the snapshot.")
 
@@ -148,12 +149,24 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
     files, truncated = pull_files(repo, number, runner)
 
     after = pull_request(repo, number, runner)
+    after_state = str(after.get("state", ""))
     moved = str(after.get("head", {}).get("sha", ""))
     moved_base = str(after.get("base", {}).get("sha", ""))
+    after_updated_at = str(after.get("updated_at", ""))
+    if after_state != "open":
+        raise SystemExit(
+            f"PR #{number} is {after_state} after the snapshot; do not review it."
+        )
     if moved != head or moved_base != base:
         raise SystemExit(
             f"PR #{number} head or base moved during the snapshot "
             f"(head {head[:7]} -> {moved[:7]}, base {base[:7]} -> {moved_base[:7]}); "
+            f"re-run to snapshot the current pull request."
+        )
+    if after_updated_at != updated_at:
+        raise SystemExit(
+            f"PR #{number} metadata changed during the snapshot "
+            f"(updated_at {updated_at} -> {after_updated_at}); "
             f"re-run to snapshot the current pull request."
         )
 
@@ -197,14 +210,13 @@ def list_open_pull_requests(repo: str, limit: int, runner=run_gh) -> list[dict]:
     pulls: list[dict] = []
     page = 1
     while len(pulls) < limit:
-        per_page = min(FILES_PER_PAGE, limit - len(pulls))
-        query = f"repos/{repo}/pulls?state=open&per_page={per_page}"
+        query = f"repos/{repo}/pulls?state=open&per_page={FILES_PER_PAGE}"
         if page > 1:
             query += f"&page={page}"
         payload = gh_json([query], runner)
         batch = payload if isinstance(payload, list) else []
         pulls.extend(entry for entry in batch if isinstance(entry, dict))
-        if len(batch) < per_page:
+        if len(batch) < FILES_PER_PAGE:
             break
         page += 1
     return pulls[:limit]

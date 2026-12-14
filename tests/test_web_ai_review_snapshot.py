@@ -91,7 +91,7 @@ class ListOpenPullRequestsTest(unittest.TestCase):
 
         pulls = self.module.list_open_pull_requests("dubbogo/nature", 50, runner=runner)
         self.assertEqual(1, len(pulls))
-        self.assertEqual("repos/dubbogo/nature/pulls?state=open&per_page=50", calls[0][0])
+        self.assertEqual("repos/dubbogo/nature/pulls?state=open&per_page=100", calls[0][0])
 
     def test_limit_above_the_api_cap_is_collected_across_pages(self):
         import re
@@ -103,17 +103,18 @@ class ListOpenPullRequestsTest(unittest.TestCase):
             calls.append(query)
             per_page = int(re.search(r"per_page=(\d+)", query).group(1))
             page = int(re.search(r"[?&]page=(\d+)", query).group(1)) if "&page=" in query else 1
-            start = (page - 1) * 100
+            start = (page - 1) * per_page
             return json.dumps(
                 [{"number": n, "head": {"sha": str(n)}} for n in range(start, start + per_page)]
             )
 
         pulls = self.module.list_open_pull_requests("dubbogo/nature", 150, runner=runner)
         self.assertEqual(150, len(pulls))
+        self.assertEqual(150, len({pull["number"] for pull in pulls}))
         self.assertEqual([0, 99, 100, 149], [pulls[i]["number"] for i in (0, 99, 100, 149)])
         self.assertIn("repos/dubbogo/nature/pulls?state=open&per_page=100", calls[0])
         self.assertIn("&page=2", calls[1])
-        self.assertIn("per_page=50", calls[1])
+        self.assertIn("per_page=100", calls[1])
 
 
 class CheckRepoTest(unittest.TestCase):
@@ -157,6 +158,22 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             self.snapshot(fake)
         self.assertIn("head or base moved", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("*.diff")))
+
+    def test_closing_during_the_snapshot_is_reported_and_writes_nothing(self):
+        closed = dict(PULL_REQUEST, state="closed")
+        fake = FakeGitHub(self.module, after=closed)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("after the snapshot", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("*.diff")))
+
+    def test_metadata_change_during_the_snapshot_is_reported(self):
+        changed = dict(PULL_REQUEST, updated_at="2026-12-14T10:38:00Z")
+        fake = FakeGitHub(self.module, after=changed)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("metadata changed", str(caught.exception))
         self.assertEqual([], list(self.out_dir.glob("*.diff")))
 
     def test_base_moving_during_the_snapshot_is_reported(self):
