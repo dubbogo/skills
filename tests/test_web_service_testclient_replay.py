@@ -240,6 +240,9 @@ class TestclientReplayTest(unittest.TestCase):
         self.assertNotIn('cfg["DATABASE_URI"].split', source)
         self.assertNotIn("recorded_dir", source)
         self.assertIn("golden-snapshots", source)
+        # 快照目录必须在 output/parity 之外，否则 record 的 pick_source 会选中它。
+        self.assertIn('"output" / "golden-snapshots"', source)
+        self.assertNotIn('"parity" / "golden-snapshots"', source)
 
 
 if __name__ == "__main__":

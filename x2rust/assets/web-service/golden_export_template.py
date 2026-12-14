@@ -10,7 +10,7 @@
 
 冻结基线（recordings）不归本模板写：回放用的基线由 `parity.sh` +
 `record_parity_py.py record`（或 `testclient --promote`）写入并带 manifest.json。
-本模板只把原始响应快照写到 output/parity/golden-snapshots/ 供人工核对；
+本模板只把原始响应快照写到 output/golden-snapshots/ 供人工核对；
 直接写冻结基线目录会让 check 报「基线文件缺失或被改动」，回放也会拒绝使用它。
 """
 from __future__ import annotations
@@ -38,7 +38,10 @@ sys.path.insert(0, str(PY_REF))
 GOLDEN = RS_ROOT / "crates/<crate>/tests/golden"
 CASES = RS_ROOT / "crates/<crate>/tests/parity/cases/<batch>"
 # 原始响应快照的临时落点；不是冻结基线目录。
-SNAPSHOTS = RS_ROOT / "output" / "parity" / "golden-snapshots"
+# 必须落在 output/parity 之外：record_parity_py.pick_source 会把 output/parity 下
+# 覆盖全部 case 的最新目录当成来源，这里的 <batch>_<name>.py.txt 正好满足条件却没有
+# run.json，会让 record 选错目录后退出。
+SNAPSHOTS = RS_ROOT / "output" / "golden-snapshots"
 
 # (name, path, expected_status, purpose)
 GOLDEN_DEFS: list[tuple[str, str, int, str]] = [

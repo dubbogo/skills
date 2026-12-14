@@ -184,7 +184,7 @@
 
 - 模板改用 `_config.asyncpg_engine_uri()` 建引擎，保留 asyncpg 方言与 `sslmode` 等查询参数。
 - `raw_from_response` 改为接收 `r.content` 并返回字节，模板新增 `write_bytes`，快照按原始字节落盘。
-- 模板不再写冻结基线：快照落到 `output/parity/golden-snapshots/` 供人工核对，文件头写明回放基线来自 `parity.sh` + `record_parity_py.py record`（或 `testclient --promote`）。
+- 模板不再写冻结基线：快照落到 `output/golden-snapshots/`（在 `output/parity/` 之外，避免 `record_parity_py.py` 把它当成来源目录）供人工核对，文件头写明回放基线来自 `parity.sh` + `record_parity_py.py record`（或 `testclient --promote`）。
 
 验证：
 
