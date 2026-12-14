@@ -195,6 +195,46 @@
 - `python scripts/validate.py`：`PASS: 6 skill packages`；`python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过；`python -m scripts.evals`：9/9 通过。
 
 边界：未在真实目标项目上执行双跑或写库用例；`record_parity_py.py pick_source` 在没有任何 run 时的目录缺失处理、以及 `testclient` 的比较口径，不在本轮改动范围内。
+## Web 服务专档与通用判据对齐（2026-12-14）
+
+动机：Python Web Service Profile 把「Python 侧真实响应 = 契约」写成唯一事实源，没有接入 x2rust 核心的规格独立判据（Oracle 只证明兼容、`compatibility_only`、Discrepancy Report 与证据账本）；批次清单也没有强制项覆盖构建身份、负控与账本检查，验证文档与脚本工具说明还有多处与实现不一致。
+
+实现：
+
+- `methodology.md` §1 改写为「契约来源：Python 响应是行为 Oracle，不是业务真理」：区分 Behavioral Oracle / Intended Specification / Independent Invariants，要求业务语义单元给出独立规格或 `NOT_AVAILABLE`，纯重构声明 `compatibility_only`，与业务规格冲突时生成 Discrepancy Report 并由 `execution.performed_by` 以外的人裁决；§9 的「双方同步修复」改为裁决结论为「修正源程序」之后才启动。
+- `index.md` 的硬约束与最短路径、`verification.md` 收尾检查、`assets/web-service/checklist.md` 的验证段补上规格状态、差异裁决、构建身份、比较器与入口负控、`check_verification_ledger.py` 六项。
+- `verification.md` §8 的 xlsx 判据改为默认精确相等（容差只在显式登记 `--rel-tol` 时启用），与 `artifacts.md`、`pitfalls.md` 和脚本默认 `rel_tol=0.0` 对齐。
+- `artifacts.md` 与 `scripts/web-service/README.md` 更正 `verify_artifacts.py` 的描述：xlsx 逐个 sheet 比较并打印差异定位（普通值最多 20 条，公式/类型/浮点差异逐条全部打印），bytes 报告第一个不同字节；并写明脚本只回读单元格值、不比较显示格式。
+- `verification.md` §1 的容器示例不再 `source` `.env`：改用 `verify-docker.sh` 同款的锚点重写（`@localhost:` / `//localhost:`）并导出 `FSC_ENV_FILE`。
+- `scripts/web-service/README.md` 补齐 `FSC_PY_BASE`、`FSC_RS_BASE`、`FSC_NO_CACHE`、`FSC_TARGET_VOLUME`、`FSC_INCREMENTAL`、`FSC_PRE_BUILD_HOOK` 六个环境变量，修正 MIT 文本与 `contracts.md §3` 的相对链接；`collaboration.md` 的「三类/四类」与 `artifacts.md` 的「三类/四类非 JSON 产物」计数对齐。
+
+验证：
+
+- `python -m unittest discover -s tests`：322 项，309 项通过、13 项跳过（与上一节同一基线，本次为纯文档改动）。
+- `python scripts/validate.py`：`PASS: 6 skill packages`（覆盖链接目标、围栏与未引用文件）。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems。
+
+边界：本节只改文档与清单，没有改脚本行为；未在真实目标项目上执行双跑、容器构建或账本落盘，验证限于结构校验、链接检查与既有回归测试。
+## Web 服务 parity diff 归一化口径修正（2026-12-14）
+
+动机：`x2rust/scripts/web-service/parity_diff.py` 的实现与 Web 服务专档写明的归一化口径不一致，会把真实差异判成 PASS。`ignore_fields` 删键而不是替换值，Rust 侧漏掉同一字段就被藏起来；响应体在切分之前整体做 CRLF 归一化，Python `csv` 模块默认的 `\r\n` 行尾被抹平；缺 case 定义的响应对在「有响应但缺少 case 定义」行计过一次之后，又走一遍逐 case 循环被计第二次 A。
+
+实现：
+
+- `ignore_fields` 命中后写入固定哨兵：只抹「值」，键仍在，字段在一侧缺失照报「只在一侧存在」；与 methodology.md「归一化的边界」、contracts.md §3 的写法一致。
+- 响应头与响应体按第一个空行切分（`\r\n\r\n` 或 `\n\n`，取先出现者），CRLF 归一化只作用于响应头，body 保持原始字节。
+- 逐 case 循环只处理「两侧都有响应且有 case 定义」的组合，缺定义的组合只报一行。
+- `unordered_arrays` / `unordered_rows` 支持 `*` 通配路径（如 `data.items.*.tags`）；`unordered_rows` 的 `id` 支持整数与字符串（UUID 等），同类型内按值升序，缺 `id` 或 `id` 重复时用整行 canonical JSON 兜底。
+
+验证：
+
+- `python -m unittest discover -s tests`：运行 322 项，309 项通过、13 项因本机缺少 POSIX bash 或文件系统能力跳过；新增 8 项覆盖哨兵归一化的字段存在性、CRLF body 差异、缺定义响应对只报一次、`*` 通配排序与字符串 id 行排序。
+- `python scripts/validate.py`：`PASS: 6 skill packages`。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`、`python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`：通过。
+- `python -m scripts.evals`：9/9 用例通过，0 problems；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS。
+
+边界：只改 `parity_diff.py` 与其文档；`record_parity_py.py` 的进程内录制比对与 `parity.sh` 的采集行为未在本轮改动范围内；未在真实目标项目上跑双跑录制，证据来自合成 run 目录的回归测试。
 
 ## 尚未覆盖
 
