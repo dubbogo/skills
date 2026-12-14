@@ -282,7 +282,6 @@ def load() -> dict:
 
 RE_STRUCT = re.compile(r"pub\s+struct\s+(\w+)\s*\{([^}]*)\}", re.S)
 RE_FIELD = re.compile(r"(?:(pub)(?:\s*\([^)]*\))?\s+)?(?:r#)?(\w+)\s*:")
-RE_SERDE = re.compile(r"#\s*\[\s*serde\s*\(")
 
 
 def _strip_rust_comments(text: str) -> str:
@@ -381,21 +380,51 @@ def _matching_paren(text: str, start: int) -> int:
     return -1
 
 
+def _attribute_spans(body: str) -> list[tuple[int, int, str]]:
+    """Return ``(start, end, inner)`` for every Rust ``#[...]`` attribute."""
+    spans = []
+    i, n = 0, len(body)
+    while True:
+        start = body.find("#[", i)
+        if start == -1:
+            break
+        depth, j = 0, start + 1
+        while j < n:
+            ch = body[j]
+            if ch == '"':
+                j += 1
+                while j < n:
+                    if body[j] == "\\":
+                        j += 2
+                        continue
+                    if body[j] == '"':
+                        j += 1
+                        break
+                    j += 1
+                continue
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        if j >= n:
+            break
+        spans.append((start, j + 1, body[start + 2:j]))
+        i = j + 1
+    return spans
+
+
 def _serde_renames(body: str) -> list[tuple[int, int, str]]:
     """Return ``(start, end, name)`` for each balanced serde rename attribute."""
     attrs = []
-    for match in RE_SERDE.finditer(body):
-        open_paren = match.end() - 1
-        close_paren = _matching_paren(body, open_paren)
-        if close_paren == -1:
-            break
-        close_bracket = body.find("]", close_paren + 1)
-        if close_bracket == -1:
-            break
-        inner = body[open_paren + 1:close_paren]
+    for start, end, inner in _attribute_spans(body):
+        if not inner.lstrip().startswith("serde"):
+            continue
         rename = re.search(r'\brename\s*=\s*"([^"]+)"', inner)
         if rename:
-            attrs.append((match.start(), close_bracket + 1, rename.group(1)))
+            attrs.append((start, end, rename.group(1)))
     return attrs
 
 
@@ -407,7 +436,10 @@ def struct_fields(body: str) -> list[str]:
     - `#[serde(rename = "...")]`：以序列化名为准，这是对外契约里的键名。
     """
     body = _strip_rust_comments(body)
-    fields = list(RE_FIELD.finditer(body))
+    masked = list(body)
+    for start, end, _ in _attribute_spans(body):
+        masked[start:end] = " " * (end - start)
+    fields = list(RE_FIELD.finditer("".join(masked)))
     attrs = _serde_renames(body)
     renames: dict[int, str] = {}
     for _, end, name in attrs:
