@@ -64,9 +64,17 @@ def gh_json(args: list[str], runner=run_gh) -> object:
 
 
 def check_repo(repo: str) -> str:
-    """Validate the ``owner/repo`` form and return it unchanged."""
-    if not REPO_PATTERN.match(repo):
+    """Validate the ``owner/repo`` form and return it unchanged.
+
+    A bare ``.`` or ``..`` is not a legal owner or repository name. Allowing
+    them would let a crafted value be normalized by the HTTP client into a
+    different API endpoint, so each side is checked after the general form.
+    """
+    if not REPO_PATTERN.fullmatch(repo):
         raise SystemExit(f"invalid repository {repo!r}; expected owner/repo")
+    owner, name = repo.split("/", 1)
+    if owner in {".", ".."} or name in {".", ".."}:
+        raise SystemExit(f"invalid repository {repo!r}; owner and repo cannot be '.' or '..'")
     return repo
 
 
@@ -180,12 +188,26 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
 
 
 def list_open_pull_requests(repo: str, limit: int, runner=run_gh) -> list[dict]:
-    """Return the open pull requests of one repository with their exact head SHAs."""
-    payload = gh_json(
-        [f"repos/{repo}/pulls?state=open&per_page={limit}"],
-        runner,
-    )
-    return payload if isinstance(payload, list) else []
+    """Return up to ``limit`` open pull requests with their exact head SHAs.
+
+    GitHub caps ``per_page`` at 100. A larger limit is collected page by page
+    instead of being silently truncated to the first page, so the reviewer
+    cannot miss pull requests the enumeration was supposed to cover.
+    """
+    pulls: list[dict] = []
+    page = 1
+    while len(pulls) < limit:
+        per_page = min(FILES_PER_PAGE, limit - len(pulls))
+        query = f"repos/{repo}/pulls?state=open&per_page={per_page}"
+        if page > 1:
+            query += f"&page={page}"
+        payload = gh_json([query], runner)
+        batch = payload if isinstance(payload, list) else []
+        pulls.extend(entry for entry in batch if isinstance(entry, dict))
+        if len(batch) < per_page:
+            break
+        page += 1
+    return pulls[:limit]
 
 
 def main() -> int:
@@ -228,7 +250,7 @@ def main() -> int:
     if report["diffMayBeTruncated"]:
         print(
             f"warning: PR #{report['number']} changes {report['fileCount']} files; "
- f"the comparison diff carries at most {DIFF_FILE_LIMIT} of them.",
+            f"the comparison diff carries at most {DIFF_FILE_LIMIT} of them.",
             file=sys.stderr,
         )
     print(json.dumps(report, indent=2, ensure_ascii=False))

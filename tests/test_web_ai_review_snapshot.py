@@ -93,6 +93,43 @@ class ListOpenPullRequestsTest(unittest.TestCase):
         self.assertEqual(1, len(pulls))
         self.assertEqual("repos/dubbogo/nature/pulls?state=open&per_page=50", calls[0][0])
 
+    def test_limit_above_the_api_cap_is_collected_across_pages(self):
+        import re
+
+        calls = []
+
+        def runner(args, accept=None):
+            query = args[0]
+            calls.append(query)
+            per_page = int(re.search(r"per_page=(\d+)", query).group(1))
+            page = int(re.search(r"[?&]page=(\d+)", query).group(1)) if "&page=" in query else 1
+            start = (page - 1) * 100
+            return json.dumps(
+                [{"number": n, "head": {"sha": str(n)}} for n in range(start, start + per_page)]
+            )
+
+        pulls = self.module.list_open_pull_requests("dubbogo/nature", 150, runner=runner)
+        self.assertEqual(150, len(pulls))
+        self.assertEqual([0, 99, 100, 149], [pulls[i]["number"] for i in (0, 99, 100, 149)])
+        self.assertIn("repos/dubbogo/nature/pulls?state=open&per_page=100", calls[0])
+        self.assertIn("&page=2", calls[1])
+        self.assertIn("per_page=50", calls[1])
+
+
+class CheckRepoTest(unittest.TestCase):
+    """A crafted dot segment must not be normalized into a different endpoint."""
+
+    def setUp(self):
+        self.module = load_snapshot_module()
+
+    def test_dot_segments_are_rejected(self):
+        for bad in ("../..", "foo/..", "..", "./foo", "foo/."):
+            with self.subTest(repo=bad), self.assertRaises(SystemExit):
+                self.module.check_repo(bad)
+
+    def test_a_normal_repository_is_accepted(self):
+        self.assertEqual("dubbogo/skills", self.module.check_repo("dubbogo/skills"))
+
 
 class SnapshotTest(unittest.TestCase):
     """The snapshot must stay pinned to one head and keep private files."""
