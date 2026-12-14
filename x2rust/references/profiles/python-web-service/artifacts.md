@@ -97,4 +97,4 @@ python scripts/verify_artifacts.py zip   <python.zip>  <rust.zip>  [--unordered]
 python scripts/verify_artifacts.py bytes <python.file> <rust.file>
 ```
 
-退出码 0 表示一致；非 0 表示发现差异。`xlsx` 子命令**逐个 sheet 比较**并打印最多 20 条差异定位（不是遇到第一个就停），容差放行项单独列出；`bytes` 子命令按字节比较，报告第一个不同的字节偏移。多 sheet 已内置支持，需要扩展（指定列容差、更多差异输出）时复制脚本改造即可，别把它塞进通用包。
+退出码 0 表示一致；非 0 表示发现差异。`xlsx` 子命令**逐个 sheet 比较**并打印差异定位（不是遇到第一个就停）；普通值差异最多打印 20 条，公式、布尔/数值类型和浮点差异逐条全部打印；容差放行项单独列出。`bytes` 子命令按字节比较，报告第一个不同的字节偏移。多 sheet 已内置支持，需要扩展（指定列容差、更多差异输出）时复制脚本改造即可，别把它塞进通用包。

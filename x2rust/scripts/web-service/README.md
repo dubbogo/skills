@@ -80,5 +80,5 @@
 - 推荐本地反馈顺序：快速 `check` → 按改动跑定向测试 → 共享层/依赖/配置改动跑全量 → 批次收尾跑 fmt、clippy、全量测试与 parity。CI 复用项目入口，拆为 `check`、`test`、`package`、`deploy` 阶段；部署应复用已验证制品，并由受保护的手动 job 控制。
 - 生产 deploy、生产延迟审计是不同动作；发布后另核对 health/ready、真实运行版本和流量路由。pipeline 绿不等于线上已经生效，回滚按目标仓库 runbook 执行。
 - 构建前检查目标盘水位：低于 `FSC_MIN_FREE_GB` 直接失败（卷满会让 cargo 静默挂起，不是「编译慢」）。冷全量把 target 指到独立盘，卷内 target 只留给热增量。
-- `verify_artifacts.py` 的 xlsx 子命令需要 `openpyxl`（可选依赖，缺失时脚本会明确报错）；zip / bytes 只用标准库。xlsx 浮点默认精确相等，`--rel-tol` 只在显式登记容差时使用。退出码 0 表示一致；非 0 表示发现差异——xlsx 逐个 sheet 比较并打印最多 20 条差异定位，bytes 按字节比较并报告第一个不同的字节偏移。
+- `verify_artifacts.py` 的 xlsx 子命令需要 `openpyxl`（可选依赖，缺失时脚本会明确报错）；zip / bytes 只用标准库。xlsx 浮点默认精确相等，`--rel-tol` 只在显式登记容差时使用。退出码 0 表示一致；非 0 表示发现差异——xlsx 逐个 sheet 比较并打印差异定位（普通值最多 20 条，公式/类型/浮点差异逐条全部打印），bytes 按字节比较并报告第一个不同的字节偏移。
 - 脚本默认只读，不写业务表；`parity.sh` 的非 GET case 只在显式设置 `FSC_ALLOW_WRITES=1` 时发送，且只对隔离库执行。删除文件只在必要时由使用者显式操作。

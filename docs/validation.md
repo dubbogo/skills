@@ -185,7 +185,7 @@
 - `methodology.md` §1 改写为「契约来源：Python 响应是行为 Oracle，不是业务真理」：区分 Behavioral Oracle / Intended Specification / Independent Invariants，要求业务语义单元给出独立规格或 `NOT_AVAILABLE`，纯重构声明 `compatibility_only`，与业务规格冲突时生成 Discrepancy Report 并由 `execution.performed_by` 以外的人裁决；§9 的「双方同步修复」改为裁决结论为「修正源程序」之后才启动。
 - `index.md` 的硬约束与最短路径、`verification.md` 收尾检查、`assets/web-service/checklist.md` 的验证段补上规格状态、差异裁决、构建身份、比较器与入口负控、`check_verification_ledger.py` 六项。
 - `verification.md` §8 的 xlsx 判据改为默认精确相等（容差只在显式登记 `--rel-tol` 时启用），与 `artifacts.md`、`pitfalls.md` 和脚本默认 `rel_tol=0.0` 对齐。
-- `artifacts.md` 与 `scripts/web-service/README.md` 更正 `verify_artifacts.py` 的描述：xlsx 逐个 sheet 比较、最多打印 20 条差异，bytes 报告第一个不同字节；并写明脚本只回读单元格值、不比较显示格式。
+- `artifacts.md` 与 `scripts/web-service/README.md` 更正 `verify_artifacts.py` 的描述：xlsx 逐个 sheet 比较并打印差异定位（普通值最多 20 条，公式/类型/浮点差异逐条全部打印），bytes 报告第一个不同字节；并写明脚本只回读单元格值、不比较显示格式。
 - `verification.md` §1 的容器示例不再 `source` `.env`：改用 `verify-docker.sh` 同款的锚点重写（`@localhost:` / `//localhost:`）并导出 `FSC_ENV_FILE`。
 - `scripts/web-service/README.md` 补齐 `FSC_PY_BASE`、`FSC_RS_BASE`、`FSC_NO_CACHE`、`FSC_TARGET_VOLUME`、`FSC_INCREMENTAL`、`FSC_PRE_BUILD_HOOK` 六个环境变量，修正 MIT 文本与 `contracts.md §3` 的相对链接；`collaboration.md` 的「三类/四类」与 `artifacts.md` 的「三类/四类非 JSON 产物」计数对齐。
 
