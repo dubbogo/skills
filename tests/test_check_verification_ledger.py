@@ -397,6 +397,14 @@ class VerificationLedgerTest(unittest.TestCase):
             with self.subTest(placeholder=placeholder):
                 self.assertTrue(any("placeholder" in error for error in self.errors(ledger)))
 
+    def test_bare_addresses_and_value_prefixes_are_still_placeholders(self):
+        # 只有「显示名 <地址>」才是 git 身份；裸地址和 `前缀::<值>` 仍是占位符。
+        for text in ("<reviewer@example.com>", "sha256::<digest>"):
+            ledger = complete_ledger()
+            ledger["execution"]["performed_by"] = text
+            with self.subTest(text=text):
+                self.assertTrue(any("placeholder" in error for error in self.errors(ledger)))
+
     def test_placeholder_detection_allows_normal_identifiers(self):
         ledger = complete_ledger()
         ledger["snapshot"]["reference"] = "git:python-ref@deadbeef"

@@ -35,15 +35,51 @@ CONCLUSIONS = {"COMPLETE", "INCOMPLETE", "BLOCKED"}
 DISCREPANCY_STATUSES = {"OPEN", "ADJUDICATED", "WAIVED"}
 FINDING_STATUSES = {"OPEN", "ACCEPTED", "FIXED", "WAIVED", "REJECTED"}
 SEVERITIES = {"P0", "P1", "P2", "P3"}
-# 占位符只认模板形态：尖括号内不含 `@`，且左邻不是标识符字符、也不是 `::`。
-# 否则 Rust 泛型（`Option<String>`、`parser::parse_frame::<Vec<u8>>`）和 git 风格
-# 身份（`Alice <alice@example.com>`）会被当成未替换的占位符，账本永远到不了
-# COMPLETE。模板自己的占位符（`<sha>`、`<command>`、`<migration-executor>`）
-# 左邻是 `@`、`:`、空格或引号，都不受这条限制影响。
-PLACEHOLDER = re.compile(
-    r"(?<!::)(?<![0-9A-Za-z_])<[^\s<>@][^<>@]*>|\b(?:TODO|TBD|FIXME)\b",
-    re.IGNORECASE,
-)
+# 占位符只认模板形态：尖括号内容不以空白开头。需要排除两类正常值：
+#   - Rust 泛型（`Option<String>`、`parser::parse_frame::<Vec<u8>>`）：`<` 左邻是
+#     标识符字符，或 `::` 后紧跟一个类型表达式；
+#   - git 风格身份（`Alice <alice@example.com>`）：`<` 前有显示名。
+# 裸地址 `<reviewer@example.com>` 与 `sha256::<digest>` 仍是未替换占位符。
+TODO_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b", re.IGNORECASE)
+ANGLE_SPAN = re.compile(r"<[^<>]*>")
+RUST_PRIMITIVES = {
+    "u8", "u16", "u32", "u64", "u128", "usize",
+    "i8", "i16", "i32", "i64", "i128", "isize",
+    "f32", "f64", "bool", "char", "str",
+}
+
+
+def _looks_like_rust_type(inner: str) -> bool:
+    inner = inner.strip()
+    if not inner:
+        return False
+    if inner in RUST_PRIMITIVES:
+        return True
+    if any(ch in inner for ch in "<>&',[]()"):
+        return True
+    return bool(re.search(r"[A-Z]", inner)) or "::" in inner
+
+
+def _is_placeholder_span(text: str, match: re.Match[str]) -> bool:
+    inner = match.group(0)[1:-1]
+    if not inner or inner[0].isspace():
+        return False
+    before = text[match.start() - 1] if match.start() > 0 else ""
+    if before and (before.isalnum() or before == "_"):
+        return False
+    if text[max(0, match.start() - 2):match.start()] == "::":
+        return not _looks_like_rust_type(inner)
+    if "@" in inner:
+        return re.search(r"\S+\s+$", text[:match.start()]) is None
+    return True
+
+
+def find_placeholder(text: str) -> str | None:
+    for match in ANGLE_SPAN.finditer(text):
+        if _is_placeholder_span(text, match):
+            return match.group(0)
+    todo = TODO_RE.search(text)
+    return todo.group(0) if todo else None
 
 LEDGER_FIELDS = {
     "schema_version",
@@ -379,9 +415,9 @@ def _check_findings(
 
 def _placeholder_error(value: Any, path: str = "ledger") -> str | None:
     if isinstance(value, str):
-        match = PLACEHOLDER.search(value)
-        if match:
-            return f"{path}: placeholder {match.group(0)!r} must be replaced before COMPLETE"
+        found = find_placeholder(value)
+        if found:
+            return f"{path}: placeholder {found!r} must be replaced before COMPLETE"
     elif isinstance(value, dict):
         for key, item in value.items():
             found = _placeholder_error(item, f"{path}.{key}")
