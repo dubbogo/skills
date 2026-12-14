@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -339,6 +340,29 @@ class VerifyDockerShellTest(unittest.TestCase):
         result = self.run_script(FSC_ENV_FILE="C:\\proj\\app.env")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.env_mount(), f"{env_file}:/tmp/app.env:ro")
+
+    def test_host_rewrite_matches_assignment_keys_only(self):
+        # 取脚本里的 sed 表达式原文来跑，保证测的是真实改写规则而不是副本。
+        script = (SCRIPTS / "verify-docker.sh").read_text(encoding="utf-8")
+        exprs = re.findall(r'-e "s/(.+)/g"', script)
+        self.assertTrue(exprs, "no sed rewrite expressions found")
+        cmd = ["sed", "-E"]
+        for expr in exprs:
+            # 脚本里是 bash 双引号字符串，bash 会把 `\$` 还原成行尾锚点。
+            cmd += ["-e", "s/" + expr.replace("\\$", "$") + "/g"]
+        text = (
+            "DB_HOST=localhost\n"
+            "  export REDIS_HOST=127.0.0.1\n"
+            "PASSWORD=DB_HOST=localhost\n"
+            "CALLBACK_URL=https://example.test/?DB_HOST=localhost\n"
+        )
+        out = subprocess.run(
+            cmd, input=text, capture_output=True, text=True, encoding="utf-8", check=True
+        ).stdout
+        self.assertIn("DB_HOST=host.docker.internal", out)
+        self.assertIn("  export REDIS_HOST=host.docker.internal", out)
+        self.assertIn("PASSWORD=DB_HOST=localhost", out)
+        self.assertIn("CALLBACK_URL=https://example.test/?DB_HOST=localhost", out)
 
     def test_missing_env_file_fails_before_docker(self):
         result = self.run_script(FSC_ENV_FILE=str(self.root / "missing.env"))

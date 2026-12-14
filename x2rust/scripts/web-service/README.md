@@ -25,7 +25,7 @@
 | `FSC_TESTCLIENT_HOOK` | `testclient` | 项目适配模块或 `.py` 文件，须提供 `build_app(session_factory, cfg)` |
 | `FSC_ALLOW_WRITES` | 否 | 设为 `1` 才允许 parity 发送非 GET case（仍须隔离库授权） |
 | `FSC_DOCKER_IMAGE` | 容器脚本 | 构建镜像 |
-| `FSC_RUST_TARGET` | 否 | 交叉编译目标，默认 `x86_64-unknown-linux-musl` |
+| `FSC_RUST_TARGET` | 否 | 交叉编译目标，默认 `x86_64-unknown-linux-gnu`（官方 `rust:*-slim` 镜像自带；musl 需要带交叉工具链的镜像） |
 | `FSC_PORT` | 否 | `serve` 监听端口，默认 18080（并行会话错开） |
 | `FSC_CARGO_HOME_IN` / `FSC_RUSTUP_HOME_IN` | 容器脚本 | 镜像内 `CARGO_HOME` / `RUSTUP_HOME`，默认 `/usr/local/cargo` / `/usr/local/rustup` |
 | `FSC_CARGO_REGISTRY_VOLUME` / `FSC_CARGO_GIT_VOLUME` | 否 | cargo 下载缓存卷，挂到 `CARGO_HOME` 下的 `registry` / `git`，默认 `rs-mig-cargo-registry` / `rs-mig-cargo-git` |
@@ -39,6 +39,7 @@
 | `FSC_MIN_FREE_GB` | 否 | 构建前磁盘水位守卫（默认 25GB，设 `0` 关闭） |
 | `FSC_DISK_ROOT` | 否 | 磁盘水位检查的挂载点，默认 `FSC_RS_ROOT`（`verify-docker.sh`） |
 | `FSC_SINCE` | 否 | `test-changed` 的 diff 基线 ref（`verify-docker.sh`） |
+| `FSC_NO_LOCKED` | 否 | 设为 `1` 时 cargo 命令不带 `--locked`；默认在存在 `Cargo.lock` 时按通用门禁带 `--locked` |
 | `FSC_SKIP_CHECK` | 否 | `parity.sh --replay` 设为 `1` 时跳过 `record_parity_py.py check` 预检 |
 | `FSC_RECORDED_DIR` | 否 | 冻结基线 recordings 目录，默认 `<FSC_RS_ROOT>/output/parity/recordings` |
 | `FSC_BIND` | 否 | `serve` 时容器内应用绑定的地址:端口，默认 `0.0.0.0:<FSC_PORT>`；端口须与 `FSC_PORT` 一致，宿主侧发布固定为 `127.0.0.1:<FSC_PORT>`，仅本机回环可达 |
@@ -78,6 +79,8 @@
 - `record_parity_py.py testclient` 通过 `FSC_TESTCLIENT_HOOK` 加载项目适配模块；会真实执行请求（非 GET case 需显式设置 `FSC_ALLOW_WRITES=1`，与 `parity.sh` 同口径），可能触发写副作用。它与 `parity_diff.py` 共用同一套比较器：键顺序默认属于契约，case 可用 `ignore_key_order` 跳过。默认基线请用 `record --from-run`，它要求来源 run 带 `run.json` 指纹且与当前 case 一致；`--promote` 在装配失败、契约差异（状态 / 响应头 / 正文）或装配数变化时保守拒绝。
 - `cases/*.json` 解析失败或不是 JSON 对象时，脚本报错退出并点名文件：静默跳过会让这条 case 从 `parity_diff`、`check`、`fingerprint` 与 `testclient` 的范围里消失，最后只剩一句「全部 case A=0」。
 - `verify-docker.sh test <套名>` 会自动补 `_test` 后缀，支持多套；无参数时跑全量。
+- `verify-docker.sh test-changed` 按 git diff 选测：`src/` 改动会带上 crate 的单元测试目标（`--lib` / `--bins`），只改双跑资产 / 文档时直接跳过 `cargo test`（选测脚本退出码 3）。
+- 容器内的 `.env` 重写按锚点进行：主机名后跟 `: / ?`、空白或行尾才算，`*_HOST=localhost` 也算；无端口的 URL 与裸 `*_HOST` 不会漏。
 - `verify-docker.sh fmt-apply` 在容器内写回源码可能因挂载视图滞后覆盖新编辑，**建议在宿主机直接跑 `cargo fmt`**。
 - `verify-docker.sh` 默认不做任何删除；需要额外清理时用 `FSC_PRE_BUILD_HOOK` 显式声明。
 - 验证运行时以目标仓库的当前操作文档为准。若仓库已指定 WSL 容器或其它入口脚本，优先使用该入口；不要把本包中的 Docker 示例理解成安装/启动 Docker 的要求。

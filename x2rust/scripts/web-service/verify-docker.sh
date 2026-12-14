@@ -31,12 +31,22 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && { pwd -W 2>/dev/null || pwd; })/$(basename "$ENV_FILE")"
 IMAGE=${FSC_DOCKER_IMAGE:?请设置 FSC_DOCKER_IMAGE，参见 assets/web-service/config.example.env}
-TARGET=${FSC_RUST_TARGET:-x86_64-unknown-linux-musl}
+# 默认用 gnu 目标：官方 rust:*-slim 镜像自带它，musl 需要带交叉工具链的镜像。
+TARGET=${FSC_RUST_TARGET:-x86_64-unknown-linux-gnu}
 PACKAGE=${FSC_PACKAGE:-app}
 PROJECT_ROOT=${FSC_RS_ROOT:?请设置 FSC_RS_ROOT 指向 Rust 项目根}
 PROJECT_WIN=$(cd "$PROJECT_ROOT" && { pwd -W 2>/dev/null || pwd; })
 CARGO_HOME_IN=${FSC_CARGO_HOME_IN:-/usr/local/cargo}
 RUSTUP_HOME_IN=${FSC_RUSTUP_HOME_IN:-/usr/local/rustup}
+# 锁文件存在时按通用门禁要求带 --locked；FSC_NO_LOCKED=1 可显式退出该要求。
+# 只看挂进容器的项目根：父级工作区的 Cargo.lock 没有被挂载，按它加 --locked 会让
+# cargo 在容器里无法创建子 crate 自己的锁文件。
+LOCKED=""
+if [ "${FSC_NO_LOCKED:-0}" != "1" ]; then
+  if [ -f "$PROJECT_ROOT/Cargo.lock" ]; then
+    LOCKED="--locked"
+  fi
+fi
 # 只缓存下载目录（registry / git），工具链始终来自镜像：命名卷只在首次为空时从镜像填充，
 # 挂在 CARGO_HOME / RUSTUP_HOME 上会让之后换的镜像继续用卷里的旧工具链。
 CACHE_VOL_ARGS=(
@@ -83,25 +93,35 @@ case "$ACTION" in
           *)      FILTERS+=("${f}_test") ;;
         esac
       done
-      INNER='cargo test --target '"$TARGET"' -p '"$PACKAGE"' --no-fail-fast'
+      INNER='cargo test --target '"$TARGET"' -p '"$PACKAGE"' --no-fail-fast '"$LOCKED"
       for f in "${FILTERS[@]}"; do
         INNER+=' --test '"$f"
       done
       echo "定向测试: ${FILTERS[*]}" >&2
     else
-      INNER='cargo test --target '"$TARGET"' -p '"$PACKAGE"' --no-fail-fast'
+      INNER='cargo test --target '"$TARGET"' -p '"$PACKAGE"' --no-fail-fast '"$LOCKED"
     fi
     ;;
   test-changed)
     SINCE_ARGS=()
     if [ -n "${FSC_SINCE:-}" ]; then SINCE_ARGS=(--since "$FSC_SINCE"); fi
-    TEST_ARGS=$("$PY" "$ROOT_POSIX/select_tests.py" --args ${SINCE_ARGS[@]+"${SINCE_ARGS[@]}"} 2>/dev/null || true)
-    echo "影响面选测: ${TEST_ARGS:-ALL (全量)}" >&2
-    INNER='cargo test --target '"$TARGET"' -p '"$PACKAGE"' '"$TEST_ARGS"
+    # 退出码 3 = 改动只涉及双跑资产 / 文档，不需要 cargo test（别把空参数当成全量）。
+    set +e
+    TEST_ARGS=$("$PY" "$ROOT_POSIX/select_tests.py" --args ${SINCE_ARGS[@]+"${SINCE_ARGS[@]}"} 2>/dev/null)
+    SEL_RC=$?
+    set -e
+    if [ "$SEL_RC" = "3" ]; then
+      echo "影响面选测: 无需 cargo test（改动只涉及双跑资产 / 文档）" >&2
+      INNER=':'
+    else
+      echo "影响面选测: ${TEST_ARGS:-ALL (全量)}" >&2
+      INNER='cargo test --target '"$TARGET"' -p '"$PACKAGE"
+      INNER+=" $LOCKED $TEST_ARGS"
+    fi
     ;;
   verify)
     # 一条链：只读格式检查 + clippy + 测试；可带定向套名（test 的同样写法）。
-    INNER='cargo fmt --all -- --check && cargo clippy --target '"$TARGET"' -p '"$PACKAGE"' --all-targets -- -D warnings && cargo test --target '"$TARGET"' -p '"$PACKAGE"' --no-fail-fast'
+    INNER='cargo fmt --all -- --check && cargo clippy --target '"$TARGET"' -p '"$PACKAGE"' --all-targets '"$LOCKED"' -- -D warnings && cargo test --target '"$TARGET"' -p '"$PACKAGE"' --no-fail-fast '"$LOCKED"
     if [ $# -ge 2 ]; then
       for f in "${@:2}"; do
         case "$f" in
@@ -111,14 +131,14 @@ case "$ACTION" in
       done
     fi
     ;;
-  check)  INNER='cargo check --target '"$TARGET"' -p '"$PACKAGE"' --all-targets' ;;
-  clippy) INNER='cargo clippy --target '"$TARGET"' -p '"$PACKAGE"' --all-targets -- -D warnings' ;;
+  check)  INNER='cargo check --target '"$TARGET"' -p '"$PACKAGE"' --all-targets '"$LOCKED" ;;
+  clippy) INNER='cargo clippy --target '"$TARGET"' -p '"$PACKAGE"' --all-targets '"$LOCKED"' -- -D warnings' ;;
   fmt)    INNER='cargo fmt --all -- --check' ;;
   fmt-apply) INNER='cargo fmt --all' ;;
   serve)
     PORT=${FSC_PORT:-18080}
     BIND=${FSC_BIND:-0.0.0.0:$PORT}
-    INNER="FSC_BIND=$(printf '%q' "$BIND")"' cargo run --target '"$TARGET"' -p '"$PACKAGE"' --bin '"$PACKAGE"
+    INNER="FSC_BIND=$(printf '%q' "$BIND")"' cargo run --target '"$TARGET"' -p '"$PACKAGE"' '"$LOCKED"' --bin '"$PACKAGE"
     PORT_ARGS=(-p "127.0.0.1:$PORT:$PORT")
     ;;
   *) echo "用法: bash scripts/verify-docker.sh [verify|test|test-changed|check|clippy|fmt|fmt-apply|serve]" >&2; exit 2 ;;
@@ -133,9 +153,20 @@ if [ "$CACHE" != "1" ]; then TARGET_VOL_ARGS=(-v "${FSC_TARGET_VOLUME:-rs-mig-ta
 INCREMENTAL=${FSC_INCREMENTAL:-1}
 
 # 容器内把 .env 的 localhost/127.0.0.1 换成 host.docker.internal（只写容器 /tmp，不改原文件）。
+# 锚定写法：主机名后面跟 : / ? 空白或行尾才算；另加 *_HOST= 形式。
+# 只认 "@host:" / "//host:" 会漏掉无端口的 URL（postgres://u:p@localhost/db）与裸 DB_HOST=localhost，
+# 它们在容器里指向容器自己的回环，测试会以 connection refused 收场。
 INNER_CMD='CARGO_ENV="${CARGO_HOME:-/root/.cargo}/env"; [ -f "$CARGO_ENV" ] && . "$CARGO_ENV"; '
-INNER_CMD+='rustup target add '"$TARGET"' >/dev/null 2>&1 || true; '
-INNER_CMD+='sed -e "s/@localhost:/@host.docker.internal:/g" -e "s/@127.0.0.1:/@host.docker.internal:/g" -e "s|//localhost:|//host.docker.internal:|g" -e "s|//127.0.0.1:|//host.docker.internal:|g" '
+INNER_CMD+='rustup target add '"$TARGET"' >/dev/null 2>&1 || echo "WARN: rustup target add '"$TARGET"' 失败；镜像可能不含该目标（改用自带目标的镜像或设 FSC_RUST_TARGET）" >&2; '
+INNER_CMD+='sed -E -e "s/@localhost([/:?]|[[:space:]]|\$)/@host.docker.internal\1/g" '
+INNER_CMD+='-e "s/@127\.0\.0\.1([/:?]|[[:space:]]|\$)/@host.docker.internal\1/g" '
+INNER_CMD+='-e "s#//localhost([/:?]|[[:space:]]|\$)#//host.docker.internal\1#g" '
+INNER_CMD+='-e "s#//127\.0\.0\.1([/:?]|[[:space:]]|\$)#//host.docker.internal\1#g" '
+# 只改行首的赋值（允许前导空白与 export）：PASSWORD=DB_HOST=localhost 和
+# CALLBACK_URL=...?DB_HOST=localhost 里的内嵌赋值要保持原样。
+# 主机名可以是带引号的 dotenv 值（DB_HOST="localhost" 或 DB_HOST='localhost'）：
+# 可选的同型引号前后成对，反向引用保留原引号。
+INNER_CMD+='-e "s/(^|[[:space:]])(export[[:space:]]+)?([A-Za-z0-9_]+_HOST=)([\x27\x22]?)(localhost|127\.0\.0\.1)\4([[:space:]]|\$)/\1\2\3\4host.docker.internal\4\6/g" '
 INNER_CMD+='/tmp/app.env > /tmp/test.env; '
 INNER_CMD+='export FSC_ENV_FILE=/tmp/test.env; '"$INNER"
 
