@@ -171,13 +171,25 @@ return Err(AppError::not_found("公告不存在"));
 SRC=${FSC_CRATE:-crates/app}/src
 
 grep -rn '"code": *200' "$SRC/routes/" "$SRC/services/" | wc -l            # R1 期望 0
-grep -rh "^pub async fn\|^pub fn" "$SRC/services/" | grep -c "Result<Value," # R2 只减不增
 grep -rn "Result<(), AppError>" "$SRC/services/" | wc -l                   # R3 只减不增
 grep -rnE "fn (parse_bool|parse_int|parse_id|parse_page)\(" "$SRC" \
   | grep -v "params.rs" | wc -l                                            # R4 期望 0
 grep -rn "AppError::Business {" "$SRC" | grep -v "error.rs" | wc -l        # R5 期望 0
 
 bash scripts/lint_structure.sh                                             # R6/R7/R9
+```
+
+R2 按整段签名计数（rustfmt 会把超长签名的返回类型折到下一行，只看 `pub fn` 所在行会漏数）：
+
+```bash
+find "$SRC/services" -name '*.rs' -print0 | while IFS= read -r -d '' f; do
+  awk '{ if (in_sig) { sig = sig " " $0 }
+         else if ($0 ~ /^pub (async )?fn /) { in_sig = 1; sig = $0 }
+         if (in_sig && index($0, "{") > 0) {
+           in_sig = 0
+           if (sig ~ /Result[ ]*<[ ]*Value[ ]*,/) n++ } }
+       END { print n + 0 }' "$f"
+done | awk '{ total += $1 } END { print total }'                            # R2 只减不增
 ```
 
 ## 迁移时的落地顺序
