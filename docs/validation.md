@@ -177,6 +177,26 @@
 
 边界：TypeScript、Go、Java 只有 `Planned` 分析与风险入口，没有可执行迁移；未验证真实目标项目、外部服务、live agent 或远端 CI。真实仓库根直接运行校验仍会被本机未跟踪的 `_fetch/anneal-*` 不完整快照中的缺失链接目标阻断，属于工作区输入，不是本次包改动。
 
+## review-prs 协议的文件名与包内布局一致（2026-12-14）
+
+动机：`review-prs` 包把经验放在 `references/experience/<topic>.md`（锚点 `exp-NNN`）与索引 `references/experience/index.md`，把仓库规则放在 `references/projects/<owner>-<repo>.md` 与索引 `references/projects/index.md`，但协议仍在 §0.1、§0.5、§12、R13、§13 里给出扁平的旧文件名 `review-experience.md` 与 `review-[owner]-[repo].md`。Agent 按 R13 收尾时检索的是不存在的文件，于是把实际存在的仓库规则文件报成「缺失」，新经验也不知道该写进哪个主题文件；§12 的迁移规则还会生成索引里没有的 `review-<owner>-<repo>.md`，把同一仓库的规则拆成两份。
+
+实现：
+
+- `protocol/00-scope.md`：§0.1 的文件分层表改为包内真实路径（协议 `references/protocol/`、经验 `references/experience/<topic>.md` + 索引、仓库规则 `references/projects/<owner>-<repo>.md` + 索引）；§0.4 冲突优先级与 §0.5 清单同步指向新路径。
+- `protocol/11-maintenance.md`：R13 的检索改为「从 `references/experience/index.md` 按关键词定位、按 `exp-NNN` 锚点读取主题文件；从 `references/projects/index.md` 按精确 `owner/repo` 命中仓库规则文件」；写入归属表同步改成主题文件 + 索引登记行、仓库规则文件 + 索引登记行。
+- `protocol/12-projects.md`：三文件布局块改为包内布局；迁移规则的目标改为 `references/projects/<owner>-<repo>.md` 并要求在索引登记一行，明确不并列另建 `review-<owner>-<repo>.md`。
+- `protocol/13-environment.md` 与 `protocol/index.md`：改指经验文件与仓库规则文件；§13.2 的「无 check 模式格式化器」章节改成指向 `experience/ci-build.md#exp-018` 的链接。
+- 语料里的旧名改为可解析链接：`experience/review-contracts.md` 指向 `projects/oceanbase-powercontext.md`；PowerContext 的 `hosts-lifecycle.md`、`review-contracts.md`、`storage-identity.md`、`ci-build.md` 指向对应的 `exp-043`/`exp-049`/`exp-066`/`exp-075`/`exp-052`/`exp-067`/`exp-078`/`exp-116` 锚点。
+- `scripts/validate.py` 新增检查：所有技能包内除 §12 迁移规则外不得再出现 `review-experience.md` / `review-[owner]-[repo].md` / `review-[repo].md` / `review-protocol-[repo].md`，以及具体旧名（如 `review-oceanbase-powercontext.md`）；`task-issue` 对经验文件的四处引用同步改为 `review-prs/references/experience/<topic>.md` 与索引 `review-prs/references/experience/index.md`。
+
+验证：
+
+- `python scripts/validate.py`：`PASS: 6 skill packages`；在 `task-issue/references/` 放入含旧名的临时文档后报 `ERROR: task-issue/references/zzz-temp-check.md: legacy file name 'review-experience.md'` 与 `... 'review-oceanbase-powercontext.md'`（确认检查已覆盖所有包与具体旧名），删除后重新 PASS。改用的链接全部命中真实文件与真实锚点（校验器会报缺失链接与缺失锚点，本次未出现）。
+- `python -m unittest discover -s tests`（本机 Windows）：运行 317 项，全部通过、13 项跳过。
+- `python -m ruff check scripts tests`、`python -m ruff format --check scripts tests`：通过；`python -m scripts.evals`：9/9 通过；`python -m scripts.package --output-dir <临时目录>`：6 个独立归档 PASS；`git diff --check`：无输出。
+
+边界：本轮只改协议与语料里的文件指向，没有改动任何规则的判据、优先级或条目正文；§12 的迁移规则仍保留旧文件名（那是它要迁移的来源）。语料里指向经验条目的旧引用按标题映射到锚点，映射依据是条目标题与被引用处的上下文，未逐条重放原始实测。
 ## 证据账本检查器的占位符、负控与独立性口径（2026-12-14）
 
 动机：账本检查器把任何尖括号内容当成未替换的占位符，Rust 泛型（`parser::parse_frame::<Vec<u8>>`、`Option<String>`）和 git 风格身份（`Alice <alice@example.com>`）因此永远到不了 `COMPLETE`；正负控只允许写期望结果或 `NOT_RUN`，控制失败与种子 bug 存活这类必须上报的缺口反而写不进去；`independence: independent` 只比对 `intended.source`，把 `intended` 置为 `NOT_AVAILABLE`、让唯一的 invariant 指向 Oracle 文件即可冒充独立规格；`intended.approved_by` 也允许等于执行者。
