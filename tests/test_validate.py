@@ -151,6 +151,40 @@ class PackageValidationTests(unittest.TestCase):
                 self.write_skill(body)
                 self.assertTrue(any("literal TAB" in error for error in validate(self.root)))
 
+    def test_code_span_split_by_a_line_break_is_reported(self):
+        # An imported entry can lose a literal `\n` escape: the escape becomes a real line
+        # break and the code span keeps the quotes around the value it should show.
+        for body in (
+            'Use `newline="\n"` to write LF.\n',
+            "Use `b'{\"ok\":1}\n'` as the payload.\n",
+            "Use `assert b'{\n  … }\n' == b'{\n  … }\n'` here.\n",
+            "Normalize `（\n→\n）` before hashing.\n",
+        ):
+            with self.subTest(body=body):
+                self.write_skill(body)
+                self.assertTrue(
+                    any(
+                        "inline code span broken across lines" in error
+                        for error in validate(self.root)
+                    )
+                )
+
+    def test_wrapped_code_span_is_allowed(self):
+        # A long value that an author wrapped across lines is not corruption: the break
+        # splits neither a quoted literal nor an arrow.
+        for body in (
+            "`recheck_when: the suite changes,\nor the selection set changes`\n",
+            "`needs.quality.result == 'success' && contains(fromJSON('[\"success\"]'), needs.tests.result)\n"
+            "&& fromJSON(needs.quality.outputs.suites || '{}').dify`\n",
+        ):
+            with self.subTest(body=body):
+                self.write_skill(body)
+                self.assertEqual([], validate(self.root))
+
+    def test_broken_code_span_inside_fenced_code_is_allowed(self):
+        self.write_skill("```python\nvalue = 'a\nb'\n```\n")
+        self.assertEqual([], validate(self.root))
+
     def test_wrong_rule_anchor_is_reported(self):
         self.write_skill("Read [rule](references/details.md#r-pc45-02).\n")
         self.assertTrue(any("missing explicit anchor" in error for error in validate(self.root)))

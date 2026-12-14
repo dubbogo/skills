@@ -651,8 +651,7 @@ upgrade_release_gate.py 的 MANAGED_INPUTS 变化`。
   或在 `.licenserc.yaml` 里显式登记该路径。注意 `.licenserc.yaml` 只 ignore `**/*.svg`，新增 `.py`/`.txt` 都会被判。
 - **`website/public/install.sh --gateway` 与发布流水线的三处契约**（改 install 脚本必须同时核这三处）：
   ① 资产名 `powercontext-gateway-$VERSION-$TARGET.tar.gz`，与 `.github/workflows/gateway-distribution.yml`
-  的 `archive=` 行一致；② `.sha256` 文件格式是 `"{hash}  {name}
-"`（`scripts/gateway_distribution.py` 的
+  的 `archive=` 行一致；② `.sha256` 文件格式是 `"{hash}  {name}\n"`（`scripts/gateway_distribution.py` 的
   `f"{sha256(archive)}  {archive.name}"`），install 用 `read -r expected name` 解析，两空格会被折叠；③ 身份串
   `pc-gateway {version} ({commit}; {target})` 来自 `gateway/crates/pc-gateway-app/src/main.rs` 的 `--version`，
   install 用 `"pc-gateway $VERSION ("*"; $GATEWAY_TARGET)"` 匹配，`target` 是矩阵里的

@@ -101,7 +101,6 @@
 ## Agent 工具的工作目录漂移与镜像污染
 
 - `validated_at: 2026-10-10`、`applies_to: WorkBuddy/CodeBuddy 桌面端 Bash 工具 + 独立镜像审查`。该环境的 Bash 工具在每轮调用之间会把 cwd 重置回用户工作区，且调用方极易在后续命令里漏掉 `cd` 前缀。后果是 grep/sed/pytest 以相对路径静默落到用户工作区或错误镜像，制造"旧测试 + 新源码"的混合证据（PR #1918/#1914 审查中实际发生：一轮 pytest 报 10 处失败全部为目录污染假象）。对策：镜像内所有读取与测试一律用绝对路径；每个命令链开头断言 `pwd`；对镜像内关键文件先 `git hash-object` 与 `files` API 的 blob SHA 对账再使用；发现混合证据后必须整批重跑，不得只重跑失败项。
-- `gh api <list> --paginate --slurp` 的输出把每一页再包一层外层数组（`[[{...}]]`），展平时需检测 `len(obj)==1 and isinstance(obj[0], list)` 后解包一层，否则会把元素当列表处理。
 
 <a id="exp-027"></a>
 
@@ -495,7 +494,7 @@ GitHub 的 `mergeable` 只把 PR 与其 **base** 比较，看不到另一个并�
 - 真正要报的是「解析结果是否吞掉某一侧」；解析成并集属正常，不要因为 diff 里有大片 `−` 就报 P1。
 
 关键词：`validated_at: 2026-10-30`、`validated_ref: #2004 5da4f757（auto 1818f664 / actual 00088044）`、
-`applies_to: head 为 merge commit、需要按 R-PC55 复算自动合并树的 PR`、
+`applies_to: head 为 merge commit、需要按 `exp-084` 复算自动合并树的 PR`、
 `recheck_when: git 版本的 merge-tree 实现变化（`--write-tree` 的冲突输出格式）`。
 
 <a id="exp-092"></a>
@@ -855,7 +854,7 @@ import 抄；生成器里 `del`/`next(iter(...))` 打到不存在的键会把 `S
 旧实现抛异常的分支要 `try/except` 记成"异常类型"而不是让探针崩掉。
 
 关键词：`validated_at: 2026-11-10`、`validated_ref: oceanbase/powercontext #2518 head 716ff071`、
-`toolchain: WSL + _shared/venv-wsl（3.13.11），PYTHONPATH=<mirror>/src`、
+`toolchain: WSL + 共享 venv（3.13.11），PYTHONPATH=<mirror>/src`、
 `applies_to: 校验器/兼容性判定/去重逻辑的重写与"纯性能优化"PR`、`recheck_when: 探针依赖的私有 helper 被改名或签名变更`。
 
 <a id="exp-123"></a>
@@ -901,7 +900,7 @@ import 抄；生成器里 `del`/`next(iter(...))` 打到不存在的键会把 `S
   （license 头、banner、生成器版本号）写进产物，任何"用宿主默认换行改写脚本"的补丁都会让产物变形，
   `--check` 报 drift 且 diff 只落在产物头部。判据：drift 的区域若正好是脚本自引用的那段文本，
   先比对补丁后脚本的 `\r\n` 计数（Windows 上 `Path.write_text()` 默认 CRLF），再谈被测产物。
-- 仓库专属执行细节（命令、版本、覆盖范围）见 `review-oceanbase-powercontext.md` 的 `R-PC114`。
+- 仓库专属执行细节（命令、版本、覆盖范围）见 [oceanbase-powercontext](../projects/oceanbase-powercontext.md) 的 `R-PC114`。
 
 <a id="exp-127"></a>
 
@@ -1122,9 +1121,7 @@ bundle（第 4 步）是两条独立失配面，且分别对应不同的 CI job�
    `5cadda41…`，与声明值不符；换成 head 的文件集后精确命中 `e5f3f2db…`。
 2. 拉 `git/trees/<head>?recursive=1`，按 `MANAGED_INPUTS` 前缀 + 扩展名过滤出目标集。
 3. 对每个路径取本地已有 base 提交的 blob sha（`git rev-parse <base>:<path>`）与目标 sha 比对：**相等即字节相同**，
-   直接用 `git cat-file blob` 的字节算 sha256（`
-`→`
-` 归一化照做）；只有不等/缺失的路径走
+   直接用 `git cat-file blob` 的字节算 sha256（`\r\n`→`\n` 归一化照做）；只有不等/缺失的路径走
    `gh api git/blobs/<sha>`。本轮 244 个文件里 225 个可复用、仅 19 次 API 调用。
 4. 结论要写出「复用 N / 下载 M」与命中值，否则无法判断是校验通过还是没有覆盖。
 
@@ -1239,7 +1236,8 @@ blob 是 LF，于是同一份源码在报告里记录的摘要与 `git hash-obje
 - 修复序固定为「先脱敏完整的原文，再变形」：脱敏只会缩短文本，缩短后再套长度/字节上界必然仍满足；
   若坚持让日志与发送内容逐字一致，就必须把被切掉的前缀补回来再判定，代价更高，通常不该选。
 - 验证方式：直接导入镜像里的两个纯函数（`bounded_recall_query` + `redact_secrets`）对拍 base 与 head 两种顺序，
-  不需要跑宿主运行时。
+  不需要跑宿主运行时。**前提是 `R04`**：导入 PR 模块会执行模块级代码，因此只能在已核实的隔离环境里做；
+  隔离不成立时改用源码判读加 exact head 的 CI 证据，不要为了「便宜」把未隔离的 PR 代码拉进宿主解释器。
 
 `validated_at: 2026-11-17`、`validated_ref: oceanbase/powercontext #2647 head 3dabdb17（base 195be9b7）`、
 `applies_to: 任何把用户输入写入日志/追踪/审计并同时施加长度上界的路径`、

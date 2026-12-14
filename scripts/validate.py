@@ -119,6 +119,94 @@ def explicit_anchors(text):
     return anchors
 
 
+def inline_code_spans(raw):
+    """Yield the raw content of every inline code span in one inline block.
+
+    A CommonMark reader turns a line break inside a code span into a space, so the
+    rendered span can no longer show that the source was cut in two. Scanning the raw
+    inline text keeps the break visible.
+    """
+    index = 0
+    length = len(raw)
+    while index < length:
+        character = raw[index]
+        if character == "\\" and index + 1 < length:
+            index += 2
+            continue
+        if character != "`":
+            index += 1
+            continue
+        run_end = index
+        while run_end < length and raw[run_end] == "`":
+            run_end += 1
+        size = run_end - index
+        cursor = run_end
+        close = -1
+        while cursor < length:
+            if raw[cursor] != "`":
+                cursor += 1
+                continue
+            close_run = cursor
+            while close_run < length and raw[close_run] == "`":
+                close_run += 1
+            if close_run - cursor == size:
+                close = cursor
+                break
+            cursor = close_run
+        if close < 0:
+            index = run_end
+            continue
+        yield raw[run_end:close]
+        index = close + size
+
+
+def open_quote(text):
+    """Tell whether a quoted literal is still open at the end of the text."""
+    quote = None
+    for character in text:
+        if quote is None:
+            if character in "'\"":
+                quote = character
+        elif character == quote:
+            quote = None
+    return quote is not None
+
+
+def split_code_span(content):
+    """Report a code span whose line break cut the value it documents in half.
+
+    An import can lose a literal `\n` / `\r\n` escape: the escape becomes a real line
+    break while the quotes around the value stay, so the span shows a value with a line
+    break inside it instead of the bytes the entry is about. A span that holds nothing
+    but the break is the same damage seen from the other side.
+    """
+    if "\n" not in content:
+        return None
+    if not content.strip():
+        return "the code span holds nothing but a line break"
+    for segment in content.split("\n"):
+        if segment.strip() in ("→", "->"):
+            # The span lost one half of an arrow that used to sit between two values.
+            return "the line break splits an arrow"
+    for index, character in enumerate(content):
+        if character == "\n" and open_quote(content[:index]):
+            return "the line break splits a quoted value"
+    return None
+
+
+def broken_code_spans(text):
+    """List the inline code spans of a document whose line break hides their content."""
+    broken = []
+    for token in MARKDOWN.parse(text):
+        if token.type != "inline":
+            continue
+        for content in inline_code_spans(token.content):
+            detail = split_code_span(content)
+            if detail is not None:
+                broken.append(detail)
+    return broken
+
+
 def disk_entry(directory, name):
     """Return (child, on-disk spelling) for name, matching case-insensitively.
 
@@ -737,6 +825,11 @@ def validate(root):
             # in a backslash path). Inline code spans stay checked because such paths are
             # usually written in them; fenced code keeps its TABs (gofmt, Makefiles).
             errors.append(f"{relative}: literal TAB character in Markdown body")
+        for detail in broken_code_spans(text):
+            # A line break inside a code span is read as a space, so an escaped `\n`
+            # that was imported as a real break leaves the span showing a value the
+            # entry never meant to show.
+            errors.append(f"{relative}: inline code span broken across lines: {detail}")
         for anchor, count in Counter(explicit_anchors(text)).items():
             if count > 1:
                 errors.append(f"{relative}: duplicate anchor: {anchor}")

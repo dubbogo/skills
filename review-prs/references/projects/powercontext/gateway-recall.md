@@ -47,13 +47,21 @@
 `tests/e2e/test_observability.py::test_memory_write_stage_spans_are_bounded_and_nested` 会在 `_only_child`
 处报 `assert 0 == 1`。该用例不在 PR 的 diff 里，是本仓库既有的可观测性契约。
 
+- 契约本身：`scope.lock` 由 `BuiltinRuntime._locked()` 用 `self._stage("scope.lock", ...)` 产生，父 span 就是
+  **进入该上下文时的当前 span**；`powercontext capture_content_source` 的直接子 span 必须恰好是
+  `scope.lock` 与 `memory.capture` 各一个。
+
 - 复核命令（WSL）：`PYTHONPATH=<mirror>/src:<pydeps> python -m pytest tests/e2e/test_observability.py -q`，
   单用例约 25s、整文件 18 passed 约 250s。
 - 变异反证：交换这两个上下文管理器的嵌套顺序即精确复现 `assert 0 == 1`，说明该断言真的守住了拓扑。
-- 该 PR 曾因这一处失败导致 31 个 suite job 级联 `skipped`（`needs.tests.result` 不含 failure），复验时不要只看
+- 该 PR 曾因这一处失败导致 31 个 suite job 级联 `skipped`（suite job 的 `if` 含
+  `contains(["success","skipped"], needs.tests.result)`，而 `needs.tests.result` 不含 failure），复验时不要只看
   `tests (*, e2e)` 一条，要看同一 head 的 suite job 是否真的跑过。
+- 归因：本地跑该单用例即可（42s 量级）。`head` 1 failed / `merge-base` 1 passed 就是 PR 引入；不要因为"只是 trace
+  形状"判 P3，它拦的是强制 e2e 门禁。复现要带 `PYTHONPATH=<head>/src` 与 `psutil`
+  （`server/process_metrics.py` 直接 import）。
 
-关键词：`validated_at: 2026-11-10`、`validated_ref: #2567 head 3562556f`、`toolchain: WSL + _shared/venv-wsl（3.13.11）`、
+关键词：`validated_at: 2026-11-10`、`validated_ref: #2567 head 3562556f`、`toolchain: WSL + 共享 venv（3.13.11）`、
 `applies_to: 任何把 Scope 锁/批次合并移进 `_stage` 或改写 capture 路径的 PR`、
 `recheck_when: `_MEMORY_CAPTURE_STAGE` 常量、`_stage`/`_locked` 实现或 test_observability.py 的 span 契约断言变更`。
 

@@ -48,7 +48,7 @@ gh api "repos/<OWNER>/<REPO>/pulls/[PR_NO]/files?per_page=100" --paginate --slur
 gh pr diff [PR_NO] -R <OWNER>/<REPO> > [mirror]/evidence/pr.diff
 ```
 
-GitHub REST `List pull requests files` 即使分页也最多返回 3000 个文件。获取后必须展平分页结果，将 `R02` 的 `changedFiles` 与唯一 `filename` 数量对账，并再次读取 `R02` 快照。快照变化按 `R02` 复核；影响 Diff 基准或内容时重新取证。`changedFiles > 3000`、数量不一致、API/Diff 失败或疑似截断，且远端重取仍无法建立完整证据时，必须在**独立的临时 bare repository** 中获取对象并核验快照 OID；不得为了 Diff fallback 改写 `source/` 主证据副本的固定 refs。
+GitHub REST `List pull requests files` 即使分页也最多返回 3000 个文件。`--paginate --slurp` 的输出是**页数组**（`[[...],[...]]`），展平要遍历每一页（`[item for page in pages for item in page]`，等价于 `jq 'add'`）；只解包一层在多页时会把页本身当元素，文件计数变成页数而不是文件数。展平后把唯一 `filename` 数量与 `R02` 的 `changedFiles` 对账，并再次读取 `R02` 快照。快照变化按 `R02` 复核；影响 Diff 基准或内容时重新取证。`changedFiles > 3000`、数量不一致、API/Diff 失败或疑似截断，且远端重取仍无法建立完整证据时，必须在**独立的临时 bare repository** 中获取对象并核验快照 OID；不得为了 Diff fallback 改写 `source/` 主证据副本的固定 refs。
 
 先核对 Base 仓库身份与 repository id，再建立临时取证仓库。GitHub 通常可从 Base 仓库的只读 PR ref 获取当前 PR Head。**按 `R04` 先隔离再 fetch**：以下每条 git 命令都沿用同一组隔离环境变量（不继承宿主 system/global 配置、hooks 指向空目录、关闭 submodule 递归与 credential helper）：
 
