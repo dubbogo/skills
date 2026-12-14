@@ -42,7 +42,7 @@ python scripts/check_verification_ledger.py <ledger.json>
 - `execution.performed_by` 必须声明执行迁移的身份；`ADJUDICATED` 差异必须同时记录 `decision`、`adjudicated_by` 和 `authorization`，且 `adjudicated_by` 不能等于 `execution.performed_by`；`WAIVED` 差异必须记录 `authorized_by`，且同样不能等于 `execution.performed_by`。
 - `WAIVED`/`REJECTED` Finding 必须记录 `evidence`、`authorization` 和 `authorized_by`，且 `authorized_by` 不能等于 `execution.performed_by`；`REJECTED` 的 `evidence` 是反证。
 - `independence: independent` 时，`specifications.intended.source` 与每条 `specifications.invariants[].source` 都不能等于 `behavioral_oracle.source`，且至少有一条来源与 Oracle 不同（否则整份规格就是 Oracle 自己）；`specifications.intended.approved_by` 不能等于 `execution.performed_by`，执行者不能批准自己写的预期规格。
-- 占位符只认模板形态：尖括号内不含 `@`、左邻不是标识符字符也不是 `::`。这样 Rust 泛型（`Option<String>`、`parser::parse_frame::<Vec<u8>>`）和 git 风格身份（`Alice <alice@example.com>`）不会被当成未替换的占位符；`<sha>`、`<command>`、`<migration-executor>` 这类模板占位符仍会被拦下。
+- 占位符按「未替换的模板形态」判定，仅豁免三类正常值：`<` 的左邻是标识符字符或 `_`（如 `Option<String>`）、`::` 后紧跟一个 Rust 类型表达式（`parser::parse_frame::<Vec<u8>>`，含大写字母或 `::`）、`<` 前有显示名的 git 身份（`Alice <alice@example.com>`）。裸地址 `<reviewer@example.com>` 与小写 `::<value>`（如 `sha256::<digest>`）仍算占位符；`<sha>`、`<command>`、`<migration-executor>` 这类模板占位符照旧会被拦下。
 - `checks`、`specifications.invariants`、`specifications.discrepancies`、`findings` 的 ID 分别在各自集合内唯一；`controls` 的 ID 在正负控之间全局唯一。
 - 枚举字段、集合字段或嵌套对象形状非法时返回校验错误，不能让检查器抛出未处理异常。
 - `schema_version` 必须是整数 `1`；布尔值、浮点数或字符串都不能冒充该版本。

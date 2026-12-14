@@ -182,7 +182,7 @@
 
 实现：
 
-- `check_verification_ledger.py` 的占位符正则收窄到模板形态：尖括号内不含 `@`，且左邻不是标识符字符、也不是 `::`。`<sha>`、`<command>`、`<migration-executor>` 仍会被拦下，Rust 泛型与邮件身份不再误报；`TODO`/`TBD`/`FIXME` 的判定不变。
+- `check_verification_ledger.py` 的占位符判定收窄到模板形态，仅豁免三类正常值：`<` 左邻是标识符字符或 `_` 的 Rust 泛型（`Option<String>`）、`::` 后紧跟 Rust 类型表达式（`parser::parse_frame::<Vec<u8>>`，含大写字母或 `::`）、以及 `<` 前有显示名的 git 身份（`Alice <alice@example.com>`）。裸地址 `<reviewer@example.com>` 与小写 `::<value>`（如 `sha256::<digest>`）仍是未替换占位符；`<sha>`、`<command>`、`<migration-executor>` 照旧拦下；`TODO`/`TBD`/`FIXME` 的判定不变。
 - 正控结果允许 `PASS` / `FAIL` / `NOT_RUN`，负控结果允许 `FAIL_AS_EXPECTED` / `UNEXPECTED_PASS` / `NOT_RUN`；非 `COMPLETE` 账本可以如实记录控制失败与种子 bug 存活，`COMPLETE` 仍要求正控 `PASS`、负控 `FAIL_AS_EXPECTED`。
 - `independence: independent` 现在逐条比对 `intended.source` 与每条 `invariants[].source` 是否等于 `behavioral_oracle.source`（`strip()` + `casefold()`），并要求至少有一条来源与 Oracle 不同；`intended.approved_by` 等于 `execution.performed_by` 时报错。
 - `references/common/evidence.md` 补上这三条口径；`tests/test_check_verification_ledger.py` 的 `concrete()` 改为按字段路径生成不同占位值——原先统一替换成 `concrete` 会让 `performed_by` 与 `approved_by` 相等，与新增的审批人规则冲突。
