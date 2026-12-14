@@ -126,7 +126,7 @@
 
 - **命中面**：改 `src/powercontext/cli/system.py` 的 `_run_codex_json` / `_run_codex_mcp_list` / `_probe_codex_mcp_status`，或改 `tests/test_system_cli.py` 里带 `@pytest.mark.skipif(sys.platform != "win32")` 的 shim 用例。
 - **CI 覆盖面（2026-10-23 实测）**：`Main / windows-unit-portability`（head `7b9ff4cb`，job `119823007299`）除既有的 `tests/builtin/runtime/test_artifact_processing.py` 等步骤外，另有专用 step `Verify Codex resolves and launches cmd shims on Windows`，按 node id 选跑 5 个用例（其中 1 个参数化 ⇒ `6 passed`）。这些用例在 ubuntu 的 `tests (x, unit)` 里恒 skip，所以「unit job 绿」不构成它们被执行过的证据；引用时必须写明该 job + step 名与计数。
-- **本地复跑的假红**：夹具会把 `PATH` 收窄成只含临时 shim 目录，此时 cmd.exe 仍执行 `HKCU\Software\Microsoft\Command Processor\AutoRun`；AutoRun 命令在窄 PATH 下报错会进入 shim 的 stderr，使「相邻子串」断言（如 `"failed: codex failure:"`）在本机必红、在 CI 全绿。判据与处理见 `review-experience.md` 的「cmd `AutoRun` 会污染 shim 的 stderr」。
+- **本地复跑的假红**：夹具会把 `PATH` 收窄成只含临时 shim 目录，此时 cmd.exe 仍执行 `HKCU\Software\Microsoft\Command Processor\AutoRun`；AutoRun 命令在窄 PATH 下报错会进入 shim 的 stderr，使「相邻子串」断言（如 `"failed: codex failure:"`）在本机必红、在 CI 全绿。判据与处理见[cmd `AutoRun` 会污染 shim 的 stderr](../../experience/environment.md#exp-067)。
 - **不要在仓库内直接执行**：这些用例只在 Windows 有意义；Linux 容器里得到的是全 skip，不是通过。
 
 关键词：`validated_at: 2026-10-23`、`validated_ref: 7b9ff4cba125adb344eac595fcaa4fda9b1b08c2`（PR #2197 Head，job `119823007299` step 8）、`toolchain: windows-2025 runner / Python 3.12.10 / 本机 Windows + 工作区 .venv`、`applies_to: src/powercontext/cli/system.py 及其 Windows 专用 shim 用例`、`recheck_when: master.yml 增删 windows portability 的 pytest 选择集、或 shim 用例改为跨平台`。
@@ -651,8 +651,7 @@ upgrade_release_gate.py 的 MANAGED_INPUTS 变化`。
   或在 `.licenserc.yaml` 里显式登记该路径。注意 `.licenserc.yaml` 只 ignore `**/*.svg`，新增 `.py`/`.txt` 都会被判。
 - **`website/public/install.sh --gateway` 与发布流水线的三处契约**（改 install 脚本必须同时核这三处）：
   ① 资产名 `powercontext-gateway-$VERSION-$TARGET.tar.gz`，与 `.github/workflows/gateway-distribution.yml`
-  的 `archive=` 行一致；② `.sha256` 文件格式是 `"{hash}  {name}
-"`（`scripts/gateway_distribution.py` 的
+  的 `archive=` 行一致；② `.sha256` 文件格式是 `"{hash}  {name}\n"`（`scripts/gateway_distribution.py` 的
   `f"{sha256(archive)}  {archive.name}"`），install 用 `read -r expected name` 解析，两空格会被折叠；③ 身份串
   `pc-gateway {version} ({commit}; {target})` 来自 `gateway/crates/pc-gateway-app/src/main.rs` 的 `--version`，
   install 用 `"pc-gateway $VERSION ("*"; $GATEWAY_TARGET)"` 匹配，`target` 是矩阵里的

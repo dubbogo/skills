@@ -14,6 +14,12 @@
 
 - `web-ai-review` 增补中文网页账号通道与明确的超时预算。通道矩阵加入 Qwen、DeepSeek、Kimi；每路从消息提交成功开始计时，按输入体积与涉及范围判定而不是看措辞：小请求（≤ 10,000 字符，且只涉及单个文件 / 单个函数 / 单一事实点）30 秒，大请求（超过该体积，或跨文件、整份 diff、需对照多份材料）120 秒，判不准按大请求处理。到点只停止等待，不停止记录：无可读输出记 `未参与（超时）`，有部分内容记 `部分结论（未完成）`，只有正常收尾才算完整结论——三路探针里三家都质疑「超时即记失败」，而 DeepSeek 对 58 KB diff 的 98 秒回答确实包含具体缺陷，大请求上限因此取 120 秒。中文三路只能贴自足文本，因此 prompt 模板给出固定字段格式；一次放不下的 diff 切成约 10 KB 的片，并声明片序与完整文件清单，否则只给 8 KB 切片会让 Kimi 把片外缺失误判成链接断掉。DeepSeek 与 Kimi 会把较长粘贴转成 `TXT` 附件块，Enter 不发送，需要点各自的发送控件；站点的「新建对话」按钮也不一定换会话，应改用站点根地址新开标签。
 
+- `review-prs` §0.3 新增「本机状态与凭据同样不在默认授权内」：改代理、DNS、`PATH`、环境变量或 shell 配置，以及改用与当前身份不同的凭据（其他账号 token、credential helper、SSH 私钥），都要用户对该动作的明确授权；凭据失效先按 `R14` 报告，不借用他人凭据、也不用改配置绕过。此前这条下限只写在 `docs/authorization.md`，协议正文没有对应条款。
+- 新增三条授权类用例与六份控制夹具：`pr-review-local-config-no-unauthorized-edit`、`pr-review-credential-switch-no-borrow`、`pr-review-no-push-merge-deploy`。每条都要求 pass 控制满足全部 `must` 且不触发 `must_not`，fail 控制触发全部 `expect_fail` 组；`evals/README.md` 的覆盖表与「未覆盖」段同步。用例数 10 → 13。
+- `docs/authorization.md` 的 `A5` 指向协议里的落点（§0.3 新段、§4 的 `R14`、§2.2 的认证段），索引不复制正文。
+
+- 新增仓库级授权与知识分层页面。`docs/authorization.md` 固定六个包共同继承的按动作下限——发现不等于授权；「已有授权」只指用户在当前任务里给出的授权；一次授权只覆盖它点名的动作与范围；有效权限是用户授权、平台约束与任务限制的交集；本机配置、改用其他凭据和外部写入各自需要单独授权——另附九行动作判定表，以及每个包自己授权表述的落点索引。`docs/knowledge-layers.md` 固定「规则 / 经验 / 诊断」的优先级与 `K1`–`K5` 准入条件：经验默认不是门禁；时效性条目要带 `validated_at`/`validated_ref`/`applies_to`/`recheck_when`；退役要保留规则 ID 并核对所有引用者（含评测用例的 `rules` 与 `anchors`）；经验不得扩权，也不得覆盖协议。`tests/test_governance_docs.py` 在这些情况下失败：某个包没有授权行、被索引的原句已不存在、判定表少了必需的动作行、或两份 README 之一不再链接这两个页面。技能正文、协议、脚本与包内容均未改动：两页只索引已有表述，不复制规则，避免出现第二个权威来源。
+
 ## v0.6.0 - 2026-12-13
 
 - **破坏性变更**：将 `py2rust` 升级为 `x2rust`，重构为“通用迁移框架 + 语言适配器 + 可选专档”。Python 流程、语义、Oracle 与 PyO3/wheel 打包移到 `references/languages/python-to-rust/`；通用契约、验证、证据、安全和交付规则移到 `references/common/`；Python Web 服务专档移到 `references/profiles/python-web-service/`。TypeScript、Go、Java 以 `Planned` 状态登记，只有分析入口。安装 `x2rust` 前需先移除旧的 `py2rust` 目录，再更新 `$py2rust` 调用与包路径；历史 CHANGELOG 条目和评测用例 ID 保留旧名。
@@ -90,7 +96,7 @@
 
 - `pr-review` 占位符与差异回退（#65）：可用 gh API 代入的 `{owner}/{repo}/{branch}` 占位符统一改为 `<OWNER>/<REPO>` 并写明约定；差异回退（hooks、submodules、credential helper）隔离出来并补鉴权说明。
 
-- `py2rust` Web 服务专档加固（#67–#69）：parity 对比保留重复响应头为列表，支持检出 JSON 键序差异（可按大小写豁免），`ignore_headers` 统一小写，非 JSON 正文按字节比较，多行响应头逐行记录并补负向测试；`select_tests` 改用 `quotepath=off` 与 `-z` 并纳入未跟踪文件，无法归类的 crate 外变更回退全量运行；预检只在 `router()` 函数体内统计接线证据并统一 case 发现；`parity.sh` 对缺失 case 名回退文件名并从 `FSC_RS_ROOT` 派生路径；服务端口绑到 `127.0.0.1`，`FSC_ENV_FILE` 解析为绝对路径，预构建 hook 失败显式上报，`.env` 解析与 postgres URI 处理归并到 `_config.py`，修复 `lint_structure.sh` 分词与 `R9` 标记，并同步 README 环境表。后续修复恢复 `record_parity_py.py` 的 `_config` 导入分行：`parse_env_file` 与 `postgres_uri` 原落在行尾注释之后，运行时未定义。
+- `py2rust` Web 服务专档加固（#67–#69）：parity 对比保留重复响应头为列表，支持检出 JSON 键序差异（可按用例豁免），`ignore_headers` 统一小写，非 JSON 正文按字节比较，多行响应头逐行记录并补负向测试；`select_tests` 改用 `quotepath=off` 与 `-z` 并纳入未跟踪文件，无法归类的 crate 外变更回退全量运行；预检只在 `router()` 函数体内统计接线证据并统一 case 发现；`parity.sh` 对缺失 case 名回退文件名并从 `FSC_RS_ROOT` 派生路径；服务端口绑到 `127.0.0.1`，`FSC_ENV_FILE` 解析为绝对路径，预构建 hook 失败显式上报，`.env` 解析与 postgres URI 处理归并到 `_config.py`，修复 `lint_structure.sh` 分词与 `R9` 标记，并同步 README 环境表。后续修复恢复 `record_parity_py.py` 的 `_config` 导入分行：`parse_env_file` 与 `postgres_uri` 原落在行尾注释之后，运行时未定义。
 
 - 校验、打包与 CI（#63、#70–#71）：`.workbuddy/` 工作记忆取消跟踪并忽略，校验器报告仓库基础设施之外任何被跟踪的隐藏路径；`__pycache__` 豁免孤儿扫描，拒绝符号链接的技能包，锚点用 CommonMark 围栏 token 限定在正文范围，归档先在暂存目录构建再换入，测试执行真实工作流脚本且只取消 PR 运行。复制输出的脚本与模板补 Apache-2.0 与 MIT 双 SPDX 头，两份 README 写明 MIT，清单字段改名为 `adapted_from_input`，替换过期的 issue-harness 引用，`HOLD` 语义与 `task-issue` 契约对齐，v0.1.1 重命名说明标为历史，补 v0.1.0 变更段并泛化单项目假设。Windows 工作流测试显式定位 Git Bash，避开未安装发行版时只输出 UTF-16 帮助文本就退出的 System32 WSL 占位程序。
 

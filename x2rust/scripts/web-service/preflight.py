@@ -96,6 +96,32 @@ def wired_modules(text: str) -> set[str]:
     return {m for body in router_bodies(text) for m in re.findall(r"\b(\w+)::", body)}
 
 
+# rustfmt wraps a long `pub use detail::{router, DetailDto};` across lines; allow
+# any whitespace inside the brace group so the wrapped form stays wiring evidence.
+RE_PUB_USE = re.compile(r"^\s*pub\s+use\s+([\w:{} ,*\t\r\n]+)\s*;", re.M)
+# 只有重导出路由入口（`router` / `Router`）才是接线证据；DTO、handler 等普通类型
+# 的 `pub use` 只说明可被外部引用，不代表子路由已 merge 进 router()。
+WIRING_REEXPORTS = {"router", "Router"}
+
+
+def reexported_modules(text: str) -> set[str]:
+    """`pub use 子模块::{router, ...}` 的子模块名：拆分布局下的接线证据。
+
+    layout §3 规定 `mod.rs` 只做声明与 `pub use` 重导出，router() 住在子模块里，
+    所以「子模块的路由入口被重导出」是它已注册的证据。普通 `use`（如
+    `use super::detail::Dto`）和 DTO 重导出都不是路由注册，不算证据。
+    """
+    out = set()
+    for m in RE_PUB_USE.finditer(text):
+        path = re.sub(r"^(?:self::)+", "", m.group(1))
+        head, _, tail = path.partition("::")
+        if not head or head in {"self", "super", "crate"}:
+            continue
+        if any(item in WIRING_REEXPORTS for item in re.findall(r"\w+", tail)):
+            out.add(head)
+    return out
+
+
 def check_wiring() -> list[str]:
     warns = []
     if not (ROUTES / "mod.rs").is_file() or not (SRC / "router.rs").is_file():
@@ -110,19 +136,25 @@ def check_wiring() -> list[str]:
         # 认不出路由函数时退回全文（去掉 use 语句），并提示人工确认。
         warns.append("router.rs 未找到名为 router 或返回 Router 的函数，按全文（不含 use）检查接线")
         wired = set(re.findall(r"\b(\w+)::", RE_USE.sub("", mask_non_code(router_rs))))
-    for mod in sorted(declared - wired):
+    for mod in sorted(declared - wired - HELPER_MODULES):
         warns.append(f"顶层域 `{mod}` 已 pub mod 但 router.rs 未 merge/引用")
     # 聚合域：每个 routes/<域>/mod.rs 的子模块必须出现在 router() 里。
     # handler 也常被同级子路由的 router() 引用，判定范围扩到该域目录下所有 .rs。
+    # 拆分布局（layout §3）下 router() 已移到子模块，mod.rs 只剩声明与 `pub use`，
+    # 所以接线证据要连同级文件一起看，否则整个域被跳过、漏报未注册的子模块。
     for mod_rs in sorted(ROUTES.glob("*/mod.rs")):
         text = mod_rs.read_text(encoding="utf-8")
         subs = declared_modules(text)
-        if not subs or not router_bodies(text):
+        if not subs:
+            continue
+        peers = [p for p in mod_rs.parent.rglob("*.rs") if p != mod_rs]
+        peer_texts = [p.read_text(encoding="utf-8") for p in peers]
+        if not router_bodies(text) and not any(router_bodies(t) for t in peer_texts):
             continue
         wired_subs = wired_modules(text)
-        for peer in mod_rs.parent.rglob("*.rs"):
-            if peer != mod_rs:
-                wired_subs |= wired_modules(peer.read_text(encoding="utf-8"))
+        for peer_text in peer_texts:
+            wired_subs |= wired_modules(peer_text)
+        wired_subs |= reexported_modules(text)
         for sub in sorted(subs - wired_subs - HELPER_MODULES):
             warns.append(f"{mod_rs.parent.name}/mod.rs：子域 `{sub}` 已声明但 router() 未接线")
     return warns
@@ -137,13 +169,88 @@ def sql_constants(path: Path) -> list[tuple[str, str]]:
     return out
 
 
+# `timestamp with time zone` / `with ordinality` 里的 with 不是 CTE 关键字，
+# 遮蔽后既不会误触发 CTE 判断，也不会被当成 CTE 列表的一部分。
+RE_WITH_TYPE = re.compile(r"\bwith\s+(?:time\s+zone|ordinality)\b", re.I)
+RE_SQL_TOKEN = re.compile(r"[A-Za-z_][A-Za-z_0-9]*|[(),]|\S")
+RE_SQL_LITERAL = re.compile(r"'(?:[^']|'')*'")
+CTE_MAIN_KEYWORDS = {"SELECT", "INSERT", "UPDATE", "DELETE", "MERGE"}
+
+
+def _skip_parens(tokens: list[str], index: int) -> int:
+    """跳过 tokens[index] 处的括号组，返回其后的下标；没有括号组时原样返回。"""
+    if index >= len(tokens) or tokens[index] != "(":
+        return index
+    depth = 0
+    while index < len(tokens):
+        if tokens[index] == "(":
+            depth += 1
+        elif tokens[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    return index
+
+
+def main_statement_after_cte(sql: str) -> str:
+    """CTE 列表之后的主语句关键字；没有 CTE 列表或没有主语句时返回空串。
+
+    主语句可以是 SELECT，也可以是可写 CTE 的 DML（`WITH moved AS (DELETE ...)
+    INSERT INTO ...`），所以只数 SELECT 会把合法 SQL 判成缺主体 SELECT。
+    """
+    text = RE_SQL_LITERAL.sub(" ", RE_WITH_TYPE.sub("with_type", sql))
+    tokens = RE_SQL_TOKEN.findall(text)
+    depth = 0
+    start = -1
+    for index, token in enumerate(tokens):
+        if token == "(":
+            depth += 1
+        elif token == ")":
+            depth -= 1
+        elif depth == 0 and token.upper() == "WITH":
+            start = index
+            break
+    if start < 0:
+        return ""
+    index = start + 1
+    while index < len(tokens):
+        token = tokens[index]
+        if token.upper() == "RECURSIVE":
+            index += 1
+            continue
+        if not re.match(r"[A-Za-z_]", token):
+            return ""
+        index += 1
+        index = _skip_parens(tokens, index)  # 可选列名
+        if index < len(tokens) and tokens[index].upper() == "AS":
+            index += 1
+            if index < len(tokens) and tokens[index].upper() == "NOT":
+                index += 1
+            if index < len(tokens) and tokens[index].upper() == "MATERIALIZED":
+                index += 1
+        index = _skip_parens(tokens, index)  # CTE 主体
+        if index < len(tokens) and tokens[index] == ",":
+            index += 1
+            continue
+        break
+    if index < len(tokens):
+        keyword = tokens[index].upper()
+        if keyword in CTE_MAIN_KEYWORDS:
+            return keyword
+    return ""
+
+
 def check_cte() -> list[str]:
     warns = []
     for p in sorted(REPO.rglob("*.rs")):
         for name, sql in sql_constants(p):
-            if not re.search(r"\bWITH\b", sql, re.I):
+            masked = RE_WITH_TYPE.sub("with_type", sql)
+            if not re.search(r"\bWITH\b", masked, re.I):
                 continue
-            selects = len(re.findall(r"\bSELECT\b", sql, re.I))
+            if main_statement_after_cte(sql):
+                continue
+            selects = len(re.findall(r"\bSELECT\b", masked, re.I))
             if selects < 2:
                 warns.append(
                     f"{p.relative_to(ROOT)}::{name} 含 WITH 但只有 {selects} 个 SELECT"
@@ -163,9 +270,7 @@ def check_cases() -> list[str]:
     # 更深的 case 双跑永远不会执行，单独报出来，不计入 case 数。
     deep = sorted(set(CASES.rglob("*.json")) - set(files))
     for p in deep:
-        warns.append(
-            f"case 嵌套超过一层，双跑不会执行: {p.relative_to(CASES).as_posix()}"
-        )
+        warns.append(f"case 嵌套超过一层，双跑不会执行: {p.relative_to(CASES).as_posix()}")
     seen: dict[str, str] = {}
     names = set()
     for f in files:
@@ -175,6 +280,11 @@ def check_cases() -> list[str]:
             warns.append(f"case JSON 解析失败: {f.name}: {exc}")
             continue
         name = c.get("name") or f.stem
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", name) or ".." in name:
+            warns.append(
+                f"{f.name}: case 名称非法（{name!r}）——它会直接拼成输出文件名，"
+                "只允许字母、数字、点、下划线与连字符，且不能包含 .."
+            )
         if name in seen:
             warns.append(f"case 重名 `{name}`（{seen[name]} 与 {f.name} 会互相覆盖响应文件）")
         seen[name] = f.name
@@ -222,9 +332,13 @@ def main() -> int:
         for p in ROUTES.rglob("*.rs")
     )
     goldens = len(list((crate_root() / "tests/golden").glob("*.json")))
-    print(f"信息：route 层 pub async fn {handlers} 处 / parity case {len(case_files())} 个"
-          f" / golden {goldens} 个")
-    print(f"\n合计 {total} 个 WARN" + ("（--strict 生效，返回 1）" if total and args.strict else ""))
+    print(
+        f"信息：route 层 pub async fn {handlers} 处 / parity case {len(case_files())} 个"
+        f" / golden {goldens} 个"
+    )
+    print(
+        f"\n合计 {total} 个 WARN" + ("（--strict 生效，返回 1）" if total and args.strict else "")
+    )
     return 1 if total and args.strict else 0
 
 

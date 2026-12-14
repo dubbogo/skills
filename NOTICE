@@ -10,6 +10,10 @@ The cross-debate and review-docs skills, and a worker handoff rule in
 task-issue, are adapted from maintainer-supplied Apache-2.0 workflow material.
 See docs/provenance.md.
 
+The compress-wsl skill is adapted from a maintainer-supplied WSL disk
+compaction script, imported on 2026-12-06 and rewritten in Python. See
+compress-wsl/NOTICE and compress-wsl/references/provenance.md.
+
 The optional x2rust Python web-service profile is adapted from the
 py2rs-migration-expert 1.5.0 package, whose plugin metadata declares MIT and
 names WorkBuddy Community as author. The source package did not include a

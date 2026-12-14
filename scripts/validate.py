@@ -119,6 +119,129 @@ def explicit_anchors(text):
     return anchors
 
 
+def inline_code_spans(raw):
+    """Yield the raw content of every inline code span in one inline block.
+
+    A CommonMark reader turns a line break inside a code span into a space, so the
+    rendered span can no longer show that the source was cut in two. Scanning the raw
+    inline text keeps the break visible.
+    """
+    index = 0
+    length = len(raw)
+    while index < length:
+        character = raw[index]
+        if character == "\\" and index + 1 < length:
+            index += 2
+            continue
+        if character != "`":
+            index += 1
+            continue
+        run_end = index
+        while run_end < length and raw[run_end] == "`":
+            run_end += 1
+        size = run_end - index
+        cursor = run_end
+        close = -1
+        while cursor < length:
+            if raw[cursor] != "`":
+                cursor += 1
+                continue
+            close_run = cursor
+            while close_run < length and raw[close_run] == "`":
+                close_run += 1
+            if close_run - cursor == size:
+                close = cursor
+                break
+            cursor = close_run
+        if close < 0:
+            index = run_end
+            continue
+        yield raw[run_end:close]
+        index = close + size
+
+
+STRING_PREFIX_LETTERS = frozenset("bBrRfFuU")
+
+
+def _starts_string_prefix(text, quote_index):
+    """Whether the quote at ``quote_index`` is opened by a Python string prefix.
+
+    Both single (``b``/``f``/``r``/``u``) and double (``br``/``rf``/...) prefixes
+    count. The prefix must begin at a word boundary, otherwise the letter is part
+    of a larger word and the quote is an apostrophe (``ab'cd``).
+    """
+    index = quote_index - 1
+    if index < 0 or text[index] not in STRING_PREFIX_LETTERS:
+        return False
+    if index > 0 and text[index - 1] in STRING_PREFIX_LETTERS:
+        index -= 1
+    return index == 0 or not (text[index - 1].isalnum() or text[index - 1] == "_")
+
+
+def open_quote(text):
+    """Tell whether a quoted literal is still open at the end of the text.
+
+    A `'` after a word character is an apostrophe when nothing word-like follows it
+    (`don't`, `users' cache`); a quote preceded by a backslash is escaped. Neither
+    opens or closes a literal. A prefix such as `b'{...}'` still opens one.
+    """
+    quote = None
+    for index, character in enumerate(text):
+        if character not in "'\"":
+            continue
+        if index > 0 and text[index - 1] == "\\":
+            continue
+        if quote is None:
+            if character == "'" and _starts_string_prefix(text, index):
+                # A string prefix opens the literal even when an alphanumeric
+                # character follows the quote (b'abc, not just b'{').
+                quote = character
+                continue
+            if character == "'" and index > 0 and text[index - 1].isalnum():
+                following = text[index + 1] if index + 1 < len(text) else ""
+                if following == "" or following.isalnum() or following.isspace():
+                    continue
+            quote = character
+        elif character == quote:
+            quote = None
+    return quote is not None
+
+
+def split_code_span(content):
+    """Report a code span whose line break cut the value it documents in half.
+
+    An import can lose a literal `\n` / `\r\n` escape: the escape becomes a real line
+    break while the quotes around the value stay, so the span shows a value with a line
+    break inside it instead of the bytes the entry is about. A span that holds nothing
+    but the break is the same damage seen from the other side.
+    """
+    if "\n" not in content:
+        return None
+    if not content.strip():
+        return "the code span holds nothing but a line break"
+    for segment in content.split("\n"):
+        if segment.strip() in ("→", "->"):
+            # The span lost one half of an arrow that used to sit between two values.
+            return "the line break splits an arrow"
+    for index, character in enumerate(content):
+        if character == "\n" and open_quote(content[:index]):
+            return "the line break splits a quoted value"
+    return None
+
+
+def broken_code_spans(text):
+    """List the inline code spans of a document whose line break hides their content."""
+    broken = []
+    for token in MARKDOWN.parse(text):
+        if token.type != "inline":
+            continue
+        for content in inline_code_spans(token.content):
+            detail = split_code_span(content)
+            if detail is not None:
+                broken.append(detail)
+    return broken
+
+
 def disk_entry(directory, name):
     """Return (child, on-disk spelling) for name, matching case-insensitively.
 
@@ -481,6 +604,47 @@ def reachable_files(entry, scanned):
     return reached
 
 
+LEGACY_REVIEW_FILE_NAMES = (
+    "review-experience.md",
+    "review-[owner]-[repo].md",
+    "review-[repo].md",
+    "review-protocol-[repo].md",
+)
+# 具体旧名（`review-oceanbase-powercontext.md` 一类）不是字面量模板，要单独匹配。
+# 只认 `review-` 后至少两段的名字：`review-prs` 是包名，`review-contracts.md`
+# 是 `references/experience/` 下的新主题文件，都不能命中。
+LEGACY_REVIEW_FILE_PATTERN = re.compile(r"(?<![\w-])review-(?!prs\b)[a-z0-9]+(?:-[a-z0-9]+)+\.md\b")
+# §12 keeps the legacy names to describe the migration; nowhere else may name them.
+LEGACY_REVIEW_EXEMPT = "references/protocol/12-projects.md"
+
+
+def legacy_review_file_names(package, scanned):
+    """Legacy flat file names still named by any skill package.
+
+    The package stores experience in `references/experience/<topic>.md` and the
+    repository rules in `references/projects/<owner>-<repo>.md`. An agent that
+    follows a protocol still naming the old flat files looks for files that do
+    not exist and reports the repository rules as missing. Other packages such as
+    `task-issue` reference the same protocol, so they are scanned too.
+    """
+    errors = []
+    for path in sorted(package.rglob("*")):
+        if not is_markdown(path):
+            continue
+        relative = path.relative_to(package).as_posix()
+        if package.name == "review-prs" and relative == LEGACY_REVIEW_EXEMPT:
+            continue
+        text, _, error = scanned.get(path, (None, (), None))
+        if text is None or error is not None:
+            continue  # The document loop reports the decoding error once.
+        for name in LEGACY_REVIEW_FILE_NAMES:
+            if name in text:
+                errors.append(f"{package.name}/{relative}: legacy file name {name!r}")
+        for match in LEGACY_REVIEW_FILE_PATTERN.finditer(text):
+            errors.append(f"{package.name}/{relative}: legacy file name {match.group(0)!r}")
+    return errors
+
+
 def announced_packages(readme, links, entries):
     """Package directories the README links, counting any file inside them.
 
@@ -691,6 +855,9 @@ def validate(root):
                 f"{name}: skill package is not announced in {readme_name}" for name in unannounced
             )
     for entry in entries:
+        package = entry.parent
+        errors.extend(legacy_review_file_names(package, scanned))
+    for entry in entries:
         reached = reachable_files(entry, scanned)
         if reached is None:
             continue
@@ -737,6 +904,11 @@ def validate(root):
             # in a backslash path). Inline code spans stay checked because such paths are
             # usually written in them; fenced code keeps its TABs (gofmt, Makefiles).
             errors.append(f"{relative}: literal TAB character in Markdown body")
+        for detail in broken_code_spans(text):
+            # A line break inside a code span is read as a space, so an escaped `\n`
+            # that was imported as a real break leaves the span showing a value the
+            # entry never meant to show.
+            errors.append(f"{relative}: inline code span broken across lines: {detail}")
         for anchor, count in Counter(explicit_anchors(text)).items():
             if count > 1:
                 errors.append(f"{relative}: duplicate anchor: {anchor}")

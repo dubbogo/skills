@@ -38,6 +38,9 @@ with TestClient(app, raise_server_exceptions=False) as client:
 - **NEVER 导入 `app.main`**（lifespan 可能触发消息队列消费者等写副作用）。
 - 鉴权依赖**不覆盖**时才能录到真实的 401；需要登录态的 case 才按最小范围覆盖。
 - 一个脚本同时写 golden、parity case 定义、HTTP 原始响应快照，三者同会话产生，避免版本错配。
+- **快照按原始字节录**：用 `r.content` 而不是 `r.text`，写文件用 `write_bytes`。`r.text` 会按字符集解码并把非法字节换成 U+FFFD，录下的就不是服务实际返回的内容（Rust 侧按字节录，两侧会假不一致）。
+- **原始响应快照不是冻结基线**：模板把快照写到 `output/golden-snapshots/`（在 `output/parity/` 之外，否则 `record_parity_py.py` 的 `pick_source` 会把它当成来源目录）供人工核对；回放用的基线由 `parity.sh` + `record_parity_py.py record`（或 `testclient --promote`）写入并带 `manifest.json`。直接写冻结基线目录会让 `check` 报「基线文件缺失或被改动」，回放也会拒绝这份基线。
+- **连接串走 `asyncpg_engine_uri`**：`.env` 里的 `postgresql+asyncpg://...?sslmode=require` 要保留方言与查询参数；`split("?")[0]` 会丢掉 `sslmode`（asyncpg 回落到 `prefer`，TLS 不再强制），裸 `postgres://` 还会让 SQLAlchemy 找不到方言插件。
 - `raise_server_exceptions=False`，让 500 也以真实响应形态落盘（Python 侧潜伏 bug 的契约要原样记录）。
 - **核对装配数**：脚本结束前打印「include 了几个 router / 生成了几条 case」，与上一次对比。某些模块在特定平台 import 失败会让装配数悄悄变少，表现为一批 401 case 被录成 404（鉴权依赖没挂上）。
 - 会写库的接口：同会话内立即测试，case 登记 `ignore_fields`；日志类接口锁历史区间防增长。
@@ -68,15 +71,16 @@ with TestClient(app, raise_server_exceptions=False) as client:
 
 约束：
 
-- `name` 全局唯一（重名会让响应文件互相覆盖）。
-- `path` 以 `/` 开头；`query` 里的非 ASCII 字符要 percent-encode。
-- `ignore_fields` 用 payload 相对路径，**不带 `body.` 前缀**；`*` 通配数组元素。
+- `name` 全局唯一（重名会让响应文件互相覆盖），且必须是普通文件名（`[A-Za-z0-9._-]+`，不含 `..`）：它会直接拼成 `<name>.py.txt` / `<name>.body` / 冻结基线里的文件名。`parity.sh` 与 `_config.load_cases()` 都会拒绝不合法的名字。
+- `path` 以 `/` 开头；`query` 里的非 ASCII 字符要 percent-encode。`path` 会被拼到 base URL 后面，不以 `/` 开头就可能被 curl 当成 userinfo（`@host`）而把请求发到别处，`parity.sh` 直接拒绝。
+- case 文件本身要能被解析：JSON 非法或不是对象的文件会让 `parity_diff` / `check` / `fingerprint` / `testclient` 直接报错并点名文件，不会被静默跳过——被跳过的 case 会从比对范围里消失，最后只剩一句「全部 case A=0」。
+- `ignore_fields` 用 payload 相对路径，**不带 `body.` 前缀**；`*` 通配数组元素。命中后脚本把该字段的**值**替换成固定哨兵，键仍然保留——字段在一侧缺失照样报「只在一侧存在」。新 DTO 最容易漏的就是这类被登记忽略的易变字段，删键式归一化会把漏字段藏起来。
 - 带 `body` 的 case 由 `parity.sh` 按 `content-type` 发送：JSON 直接发，multipart 由 `parity_multipart.py` 生成边界与二进制体（文件上传类接口的鉴权层对照常用它）。multipart case **不要**在 `headers` 里声明 `Content-Type`——两侧客户端都会忽略它并改用生成的 boundary，只打印 WARN。
-- `headers` 会原样透传给两侧；token 值写 `${ENV_NAME}` 或 `env:ENV_NAME`，由环境变量解析，不提交明文凭据。
+- `headers` 会原样透传给两侧；token 值写 `${ENV_NAME}` 或 `env:ENV_NAME`，由环境变量解析，不提交明文凭据。引用的环境变量未设置或为空串时，脚本会打印 WARN——该值按空串展开：整个头的值为空则该头被省略（不发送），带前缀（如 `Bearer ${ENV_NAME}`）则以空凭据发出；鉴权 / 租户类头会退化成默认路径，两侧都可能返回 200 而测的是默认路径。环境变量导出成空串同样会触发 WARN。
 - 覆盖 200 / 400 / 401 / 404 / 500 各分支，以及分页边界、空结果、非法枚举、无 token。
 - 只用幂等只读请求；写接口的鉴权层对照可用「无 token → 401」，不会真写库。
-- **语义无序的数组**（两侧 `array_agg` 都无 `ORDER BY`）要用 case 的 `unordered_arrays` 声明 payload 相对路径，脚本只对登记路径排序；否则会周期性冒假 A 类差异。元素完整性仍逐个校验，不删键。
-- `unordered_rows` 用于**行级无序**：SQL 里 `ORDER BY` 没有二级排序键，兄弟行顺序随执行计划漂移。声明后两侧按行内 `id` 升序排序再 diff（元素不删、不忽略）；`id` 重复时再按整行 canonical JSON 兜底，避免同 id 行保留各自响应顺序。声明 `unordered_rows` 的行集应保证 `id` 唯一，确实重复时排序列必须能覆盖整行差异。与 `ignore_fields`（整字段剔除）、`unordered_arrays`（按值排序的数组）用途不同，别混用。
+- **语义无序的数组**（两侧 `array_agg` 都无 `ORDER BY`）要用 case 的 `unordered_arrays` 声明 payload 相对路径，脚本只对登记路径排序；否则会周期性冒假 A 类差异。元素完整性仍逐个校验，不删键。路径支持 `*` 通配，嵌套在行内的数组写成 `data.items.*.tags`，不必为每行写一条数字下标路径。
+- `unordered_rows` 用于**行级无序**：SQL 里 `ORDER BY` 没有二级排序键，兄弟行顺序随执行计划漂移。声明后两侧按行内 `id` 升序排序再 diff（元素不删、不忽略）；`id` 支持整数与字符串（UUID、雪花 id 等按字符串出现），同类型内按值升序；`id` 重复或缺失时再按整行 canonical JSON 兜底，避免同 id 行保留各自响应顺序。声明 `unordered_rows` 的行集应保证 `id` 唯一，确实重复时排序列必须能覆盖整行差异。路径同样支持 `*` 通配（如 `data.items.*.children`）。与 `ignore_fields`（抹掉字段的值）、`unordered_arrays`（按值排序的数组）用途不同，别混用。
 - `ignore_key_order: true` 只跳过 JSON 对象的键顺序检查，键集合与值仍逐个比较。键顺序默认属于契约（见 methodology.md「字段声明序」）：出现「键顺序不一致」时先按 DTO 字段声明序修 Rust 侧，确认调用方不依赖键顺序后才登记。
 
 ## 4. 错误文案与枚举
@@ -88,7 +92,7 @@ with TestClient(app, raise_server_exceptions=False) as client:
 - 业务异常与 HTTP 异常调用里的字符串字面量：400 / 404 文案逐字复刻。
 - 枚举非法值：确认是 400 还是回落原值，用 case 实测而不是读代码猜。
 
-`export_contract.py diff` 把 Python 模型字段序与 Rust 同名 struct 比对；差异是**信息性提示**，需人工确认是刻意裁剪还是漏了字段，不要自动改码。
+`export_contract.py diff` 把 Python 模型字段序与 Rust 同名 struct 比对；差异是**信息性提示**，需人工确认是刻意裁剪还是漏了字段，不要自动改码。字段名口径：Rust 侧 `r#type` 按 `type` 比（Rust 关键字只能这么写），`#[serde(rename = "...")]` 按序列化名比（那才是对外契约里的键名）；同名 struct 分布在多个文件时脚本按歧义跳过并报出，不跨文件拼字段。
 
 ## 5. 响应形状核对清单
 

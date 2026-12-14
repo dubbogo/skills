@@ -59,7 +59,7 @@
 - 插件路径 `integrations/zcode/plugins/powercontext/`，**没有 `package.json`**（无 npm/pnpm 依赖，全部 `node:` 内置模块）⇒ 可直接 `node --test integrations/zcode/plugins/powercontext/tests/<file>.test.mjs`，无需安装（2026-10-19 实测 Node 22.22.2 / Windows）。
 - **时序预算以代码为准**：`shared/transport.mjs` 的 `REQUEST_TIMEOUT_MS = 1000`（逐请求 `AbortSignal.timeout`）与 `HOOK_BUDGET_MS = 4000`（整条 hook）。`hooks/user_prompt_submit.mjs` 在 prepare 失败时只写 stage、**仍继续 capture** ⇒ "把 prepare 响应挂住"并不能阻止该 hook 抢到 `/v1/sources/content` 的 `position`。
 - `tests/observations.test.mjs` 的 `latest-attempt order` 用例依赖的契约：先 spawn newer 的进程（stdin 先不给），再 spawn older 并等它的 prepare 到达（`slowReady`），随后才把 newer 的输入写入 stdin；older 的 prepare 响应由 newer 的 capture 释放（兜底 10s 定时器）。断言是「最新 attempt 的 `stages.capture.source_position == 1`」，因此这条断言直接等价于「谁先 POST `/v1/sources/content`」。
-- 失败签名固定为 `2 !== 1`（older 抢先）。等量变慢已被事件同步化解；**非对称**停顿超过 1s 仍会复现，机制与判据见 `review-experience.md` 的「用事件同步替换定时等待」章节。
+- 失败签名固定为 `2 !== 1`（older 抢先）。等量变慢已被事件同步化解；**非对称**停顿超过 1s 仍会复现，机制与判据见[用「事件同步」替换定时等待](../../experience/hosts-lifecycle.md#exp-043)。
 - **CI 归属不可混淆**：`zcode-acceptance.yml::controlled-cli` 跑在 **windows-latest**，命令 `node --test integrations/zcode/plugins/powercontext/tests/*.test.mjs`（含本用例）；`kimi-code-acceptance.yml::controlled-cli` 矩阵为 `[ubuntu-latest, windows-latest]`，跑 `plugin.test.mjs`，两者都不能代表对方的平台覆盖。
 - 探针：`oceanbase-powercontext-pr-2051/probes/slow-hook-start.mjs`（两个 hook 进程等量延迟，用于复现 base 抖动）与 `probes/slow-newer-hook.mjs`（只延迟先启动者，用于暴露残留窗口）。
 
@@ -106,7 +106,7 @@
 - **命中面**：`tests/e2e/test_database_bootstrap.py`（`-k seekdb`，由 `master.yml::code-seekdb (3.11, 3.14)` 的 step `Test database bootstrap with embedded seekdb without skips` 执行），以及任何在该 job 内新增/加重用例的 PR。
 - **步骤预算**：该 step 的 `timeout-minutes` 是 5。超时后同 job 的 `Test unified migrations with embedded seekdb` 会变成 `skipped`，即该 head 上迁移验收**未执行**。
 - **实测基线（2026-10-19）**：上一 head `2fef5fab` 的 3.14 同 step 41 s success；head `b0e379f6` 的 3.11 88 s success、3.14 312 s 超时 failure（job 118152425141）；master `e4efb39b` 同 job success。落在该 step 的 diff 只有新增的 `test_seekdb_legacy_migration_cli_preserves_json_with_sql_echo`。
-- **判据（为什么归因这条用例）**：同一 head 另一版本绿 + 上一 head/base 同 step 绿 + 该 step 的 diff 面只有本用例，三条同时成立才可归因；只写「job 超时」没有证据价值。取 step 时间的方法见 `review-experience.md` 的「job 级 conclusion 会掩盖 step 级超时」。
+- **判据（为什么归因这条用例）**：同一 head 另一版本绿 + 上一 head/base 同 step 绿 + 该 step 的 diff 面只有本用例，三条同时成立才可归因；只写「job 超时」没有证据价值。取 step 时间的方法见[job 级 conclusion 会掩盖 step 级超时](../../experience/hosts-lifecycle.md#exp-049)。
 - **机制**：本文件既有注释已写明并发覆盖只到 "one embedded owner process, not multiple engine-owner processes"。新增用例把同一 seekdb 目录交给 4 个独立子进程（每个 action 一次 `subprocess.run(..., timeout=45)`）再外加一次 `open_existing`，而 `asyncio.run(seed())` 与末尾 `verify_preserved()` 的 `SeekDBProfile.open_existing` **没有 timeout**：一旦子进程被 45 s 上限 kill 而引擎目录/锁未释放，这两个无界等待会吃掉整段预算。
 - **审查要求**：新增 seekdb e2e 时，要求「跨进程开库次数」显式且最小（进程内复用同一 owner，仅保留一次跨进程以覆盖「CLI 是独立进程」这一事实），并给所有 `asyncio.run(<open>)` 加 `asyncio.timeout`。
 - **2026-10-22 追加（同一 job，新失败形态：单用例自身预算）**：`code-seekdb (3.11)` 的 job `119624150671` 在
@@ -207,7 +207,7 @@
 - **文件名由 role 决定**：`configure_server_logging(config, role=…)` 只接受 `{server, all, api, background, worker}`，文件名 `f"{role}.log"`；worker 角色在 `config.file` 为真且没有 channel 时**直接 ValueError**（`File logging workers require a Server-owned log receiver`），因此 Worker 必须由 `worker_logging(...)` 的 `prepare()` 提供 socketpair，不能只传 `WorkerLogging(config)`。
 - **单写者锁**：`FileLock(str(filename) + ".lock", thread_local=False)` + `acquire(timeout=0)` ⇒ 同目录同 role 的第二个**进程**在启动阶段即抛 `filelock.Timeout`，且该异常不在 `launcher.main()` 的 `(ProtectedEnvironmentFileError, ServerConfigurationError)` 捕获范围内 ⇒ 服务以 traceback 退出。同进程内重复调用不受影响（filelock 按实例计数）。文档已声明"second Server with the same directory and role is rejected"，据此判"重复实例"而不是"日志丢失"。
 - **失败计数只有一处出口**：`_FailureIsolatedHandler.handleError` → `_LOG_FAILURES += 1` 且首次写 `{"event":"observability.log_failed","outcome":"failure"}`；`log_record_failures()` 被 `server/operational_metrics.py` 投影成 `telemetry_log_records_dropped`。任何"正常路径也走 `_on_failure()`"的写法都会污染这个指标。
-- **Windows 上对端关闭不是 EOF**：`LogReceiver._read` 里 `recv()` 在 Worker 被 `terminate()` 后抛 `ConnectionResetError [WinError 10054]`（Linux 返回 `b""`），落到 `except Exception` 就计一次投递失败。PR #2196 的 `tests/e2e/test_worker_logging.py::test_terminated_worker_does_not_interrupt_shared_log_output` 因此在 Windows 上失败（28 passed / 1 failed），而该文件只由 `master.yml::tests (x, e2e)`（ubuntu）执行、`windows-unit-portability` 不跑它 ⇒ CI 不会提示。判据与探针写法见 `review-experience.md` 的「对端进程被终止时 socket 读可能抛 ConnectionResetError」。
+- **Windows 上对端关闭不是 EOF**：`LogReceiver._read` 里 `recv()` 在 Worker 被 `terminate()` 后抛 `ConnectionResetError [WinError 10054]`（Linux 返回 `b""`），落到 `except Exception` 就计一次投递失败。PR #2196 的 `tests/e2e/test_worker_logging.py::test_terminated_worker_does_not_interrupt_shared_log_output` 因此在 Windows 上失败（28 passed / 1 failed），而该文件只由 `master.yml::tests (x, e2e)`（ubuntu）执行、`windows-unit-portability` 不跑它 ⇒ CI 不会提示。判据与探针写法见[对端进程被终止时 socket 读可能抛 `ConnectionResetError`](../../experience/hosts-lifecycle.md#exp-066)。
 
 关键词：`validated_at: 2026-10-22`、`validated_ref: 717c8e5cfdab31c6b8b9efc81390f8aac421bd36`（PR #2196 Head）、`6934d30ce69089470543a9bb25d57f7400ca24e8`（PR #2197 Head，同批 `which()` 解析）、`toolchain: Windows / Python 3.14.3 / 工作区 .venv + ubuntu CI`、`applies_to: master 上 server/logging.py、server/_log_transport.py 与 service/launcher.py 的日志接线`、`recheck_when: ServerLoggingConfig 字段或默认值变更、_service_logging 的判定条件变更、日志改为多进程独立写同一文件、或 e2e 日志用例进入 Windows job`。
 
@@ -269,7 +269,7 @@
 - **判据**：`ls desktop/tests/*.py`（当前 8 个）与四条命令的文件集合求差。`real_cli.py` / `real_server.py` 由同文件第 113/116 行作为脚本执行；`installed_boundaries.py` 被 `installed_workflow.py:25` 导入、经 `installed_ui.py` 的 `exercise_memory` 在安装包验收里真实执行，却从未进入该清单 ⇒ 差集非空即为可评论的 P2（只影响静态检查覆盖，不影响产品行为）。PR 若在改这个清单时只补自己动过的文件，剩下的缺口仍成立。
 - **安装包验收的覆盖面（可直接引用为证据）**：`Desktop validation / windows` job 的 step `Smoke test installed package`（`desktop/scripts/windows-smoke.ps1` → `desktop/tests/installed_ui.py`）。`installed_ui.py` 在 `report["stage"]` 序列里**无条件**执行 `exercise_single_instance` → `exercise_memory` → `exercise_forced_exit`，并以 `report["result"] = "passed"` 收尾 ⇒ 该 step success 即代表这些 harness 路径在真实安装包 + WebView2 上跑过，不要把「UI 改动只有 mock/合成 IPC 证据」写进结论。
 - **应用内对话框取代 `window.confirm` 后，harness 改用 WebDriver 点按钮**：`installed_workflow.py::confirm(message, accept=)` 先 `element()`（20 s 轮询，等到出现且 enabled）取 `//div[@role='alertdialog' and @aria-modal='true']`，再用 `aria-describedby` 元素 `textContent` 与期望文案**精确比对**，不匹配即 `HarnessFailure`，然后点 `确认`/`取消`，最后等该提示消失。因此文案（`connectionMessages.zh.discard` / `.removeConfirm` / `memoryMessages.zh.retry`）与 harness 常量是硬契约，改文案必须同批改 harness。
-- **Rust 导航白名单的结构**：`desktop/src-tauri/src/ipc.rs::allowed_navigation` 把 scheme/host 判定放在 `if cfg!(any(windows, android))` 分支内，`url.port().is_none()` 写在 if-else 之后。`if c {a} else {b} && x` 的 `&&` 作用于整个 if-else（见 `review-experience.md` 的同日条目）⇒ 行为等价于「分支命中且无端口」，**不是**功能回归；但负向对照组只写了 `tauri://localhost:8000`，Windows/Android 上真正依赖端口检查的 `http://tauri.localhost:8000` 没有断言。
+- **Rust 导航白名单的结构**：`desktop/src-tauri/src/ipc.rs::allowed_navigation` 把 scheme/host 判定放在 `if cfg!(any(windows, android))` 分支内，`url.port().is_none()` 写在 if-else 之后。`if c {a} else {b} && x` 的 `&&` 作用于整个 if-else（见[同日条目：if/else 优先级](../../experience/review-contracts.md#exp-075)）⇒ 行为等价于「分支命中且无端口」，**不是**功能回归；但负向对照组只写了 `tauri://localhost:8000`，Windows/Android 上真正依赖端口检查的 `http://tauri.localhost:8000` 没有断言。
 
 关键词：`validated_at: 2026-10-23`、`validated_ref: b5a90f89bf5d27a083e70b381d3e9f7d36d32074`（PR #2188 Head，job 119733944707）、
 `toolchain: Desktop validation windows-2025 / Node（CI 用 mise 22.19.0）/ pnpm 11.13.1 / rustc 1.96.0`、
@@ -575,14 +575,13 @@ Windows 上两个产物的行尾行为不同：**dsh `lib/index.js` 与提交值
 
 ## R-PC107. `capture()` 的 `scope.lock` span 拓扑是 e2e 契约：把取锁移进 `memory.capture` 之内会静默打红（2026-11-10 实测 #2567）
 
-- `tests/e2e/test_observability.py::test_memory_write_stage_spans_are_bounded_and_nested` 断言
-  `powercontext capture_content_source` 的直接子 span 恰好是 `scope.lock` 与 `memory.capture` 各一个（`_only_child`）。
-  `scope.lock` 由 `BuiltinRuntime._locked()` 用 `self._stage("scope.lock", ...)` 产生，父 span 就是**进入该上下文时的当前 span**。
-- 因此凡是把 `_locked(...)` 从"stage 之外"挪到"stage 之内"的重构（本次是 `SourceCaptureCoalescer` 在 `_MEMORY_CAPTURE_STAGE`
-  内部才 `async with lock`），`scope.lock` 会变成 `memory.capture` 的子 span，用例 `assert 0 == 1` 红，且 e2e 红会经
-  `contains(["success","skipped"], needs.tests.result)` 让 31 个 suite job 全部 skip（本次同 head 的 OceanBase 验收因此零证据）。
-- 归因手法：本地跑该单用例即可，42s 量级。`head` 1 failed / `merge-base` 1 passed 就是 PR 引入；不要因为"只是 trace 形状"
-  判 P3，它拦的是强制 e2e 门禁。复现要带 `PYTHONPATH=<head>/src` 与 `psutil`（`server/process_metrics.py` 直接 import）。
+本条与 [R-PC112](gateway-recall.md#r-pc112) 记录的是同一条 2026-11-10 #2567 的 `scope.lock` span 契约。
+判据、复现命令与复核口径统一以 R-PC112 为准，本条不再重复正文。
+
+宿主侧只需记住两点：这条契约由 `tests/e2e/test_observability.py::test_memory_write_stage_spans_are_bounded_and_nested`
+守住，它不在 PR 的 diff 里，是仓库既有的可观测性契约；改动 `ScopedSourceApplication.capture`、`_locked`、`_stage`
+或 trace 拓扑的 PR 都要复跑它，e2e 红还会经 `contains(["success","skipped"], needs.tests.result)` 让 31 个 suite job
+级联 `skipped`（本次同 head 的 OceanBase 验收因此零证据）。
 
 关键词：`validated_at: 2026-11-10`、`validated_ref: oceanbase/powercontext #2567 head d47f4279（head 1 failed 42.63s / merge-base 2291237a 1 passed 28.82s；CI job 129279017925）`、
 `applies_to`：改动 ScopedSourceApplication.capture、_locked、_stage 或 trace 拓扑的 PR；`recheck_when`：该用例被重写、_locked 不再自建 span，或 e2e 门禁改为 required check。
@@ -677,7 +676,7 @@ profile 不再要求摘要相等、或 `desktop/scripts/generate.mjs` 改为只�
   对每个 current 操作都传 `{"scope_id": "agent-selected"}`，缺项的成员仍会走 `resolve_scope_id` 并被覆盖成绑定值，
   所以照样通过。判「集合已同步」必须确认用例里存在**省略该键**的变体，而不是看它对集合做了参数化。
 - 取证：按路径 `importlib` 加载钩子，monkeypatch `resolve_scope_id` / `CodexPluginSettings`，喂 stdin 比较三类操作
-  的输出（探针 `_state/r109/probe_bind_tools_2725.py`）。钩子文件未被 PR 改动时，`git rev-parse` 两侧 blob 相同即可
+  的输出。钩子文件未被 PR 改动时，`git rev-parse` 两侧 blob 相同即可
   直接拿工作区副本当 head 证据（#2725：`7c82e0ea`）。
 
 关键词：`validated_at: 2026-11-23`、`validated_ref: #2725 head f2b960a2 / master 95bc5733`、

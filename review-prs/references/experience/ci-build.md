@@ -65,10 +65,10 @@
 
 <a id="exp-050"></a>
 
-## 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `workflow_name` 取值
+## 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `check_suite.id` + `name` 分组（check-run 无 `workflow_name`）
 
 - `validated_at: 2026-10-20`、`validated_ref: oceanbase/powercontext PR #2052`（head `6f136409`）、`applies_to: 引用 CI job 作为行为证据、且 job 名是 `validate` / `tests` / `quality` 这类跨 workflow 复用的通用名`、`recheck_when: workflow 重命名或合并`.
-- 现象：同一 head `6f136409` 的 check-runs 里有两条 `validate`——`Skill guidance validation`（success）与 `E2E harness`（当时 queued）。若按 job 名取「最新一条」会拿到 queued，按「success 那条」又会把技能校验当成 `make harness-check` 的证据。取法：`gh api repos/<o>/<r>/actions/jobs/<job_id> --jq '.workflow_name'`，或 `gh api .../commits/<sha>/check-runs` 后按 `workflow_name` + `name` 分组再取最新 `started_at`。
+- 现象：同一 head `6f136409` 的 check-runs 里有两条 `validate`——`Skill guidance validation`（success）与 `E2E harness`（当时 queued）。若按 job 名取「最新一条」会拿到 queued，按「success 那条」又会把技能校验当成 `make harness-check` 的证据。取法：`gh api repos/<o>/<r>/actions/jobs/<job_id> --jq '.workflow_name'`；或在 `gh api .../commits/<sha>/check-runs` 的结果里按 `check_suite.id` + `name` 分组再取最新 `started_at`。**check-run 对象没有 `workflow_name` 字段**，用它分组会得到全 `null` 的组，把不同 workflow 的同名 job 并成一组，正是本条要防的误归属。
 - 判据补充：`gh pr checks` 与 check-run 名都不含 workflow 归属，报告里必须写清「哪个 workflow 的哪个 job」，否则「CI 绿」无法复核。本例正确证据是 `E2E harness / validate`（job 118485927443）日志里的 `make harness-check` → `271 passed`。
 
 <a id="exp-052"></a>
@@ -274,26 +274,26 @@ gh api "repos/<OWNER>/<REPO>/actions/runs?branch=<head.ref>&per_page=10" \
 
 <a id="exp-109"></a>
 
-## 本机 `.venv312` 的 `asyncio.run` 整体挂死：asyncio 探针改在 WSL 侧跑（2026-11-06 实测）
+## asyncio 探针无输出时先跑最小用例排除解释器环境（2026-11-06 实测）
 
-`{REPO}\.venv312\Scripts\python.exe`（3.12.13）里 `asyncio.run(asyncio.sleep(0, result=42))`
-**永不返回**，`timeout` 到点被 kill（exit 124）。`WindowsProactorEventLoopPolicy` 与
-`WindowsSelectorEventLoopPolicy` 表现相同；不涉及网络、不涉及任何项目代码。因此「探针没输出」不要先怀疑
-被测代码——先跑这条最小用例。
+某台 Windows 宿主的一个 3.12 venv 上，`asyncio.run(asyncio.sleep(0, result=42))` **永不返回**，
+`timeout` 到点被 kill（exit 124）；`WindowsProactorEventLoopPolicy` 与 `WindowsSelectorEventLoopPolicy` 表现相同；
+不涉及网络、不涉及任何项目代码。同一台机器的另一侧（WSL 的 3.13 venv）上这条立即返回。
 
-- 判据：`python -c "import asyncio;print(asyncio.run(asyncio.sleep(0,result=42)))"` 挂住即环境问题。
-  同一条在 WSL 侧 `{WORKSPACE}\review\_shared\venv-wsl`（3.13.11）立即返回。
-- 影响：任何 `asyncio.run` / `pytest` 异步用例 / ASGI 探针在本机该 venv 下都会「无输出且不退出」；
-  与项目无关（master 工作区同样如此）。取证改在 WSL：`PYTHONPATH=/mnt/d/.../src`，宿主路径换 `/mnt/d/`。
+- **先跑这条最小用例再归因，并且必须带外部超时**：`timeout 20 python -c "import asyncio;print(asyncio.run(asyncio.sleep(0,result=42)))"`。
+  退出码 124 ⇒ 这条用例在机器上根本没有完成，属于解释器 / 事件循环环境问题，不是被测代码，也不能把「超时」当成「探针通过」继续归因；
+  正常打印 `42` ⇒ 探针无输出另有原因，继续查代码。
+  **这是单机现象，不要当成通用规则**：换一台机器、换一个 venv 或换一个 Python 版本，都要重跑这条用例确认。
+- 影响面：在这样的环境下，任何 `asyncio.run` / `pytest` 异步用例 / ASGI 探针都会「无输出且不退出」。
+  确认是环境问题后，把取证换到能跑通的解释器侧（Windows 侧改走 WSL，路径写成 `/mnt/d/...`）。
 - 挂起判定不能靠 `asyncio.wait_for`：当被测协程吞掉取消（Starlette `BaseHTTPMiddleware` 会）时
   `wait_for` 自身也会挂住。用 `asyncio.wait({task}, timeout=N)` 拿 `pending` 集合，print 后 `os._exit(0)`
   收尾，避免解释器退出时再等那些任务。
-- 不要把 WSL venv 的 starlette/fastapi 版本差异当成行为结论：本轮 WSL 侧是 starlette 1.10.0 / fastapi 0.162.0，
-  宿主 `.venv312` 是 1.3.1 / 0.139.2；`BaseHTTPMiddleware` 的「无响应即 RuntimeError」在两版都存在，
-  但涉及版本敏感行为的结论要写明工具链版本。
+- 不要把两侧解释器的 starlette/fastapi 版本差异当成行为结论：`BaseHTTPMiddleware` 的「无响应即 RuntimeError」
+  在多个版本都存在，但涉及版本敏感行为的结论要写明工具链版本。
 
-关键词：`validated_at: 2026-11-06`、`validated_ref: 本机 `.venv312` 3.12.13 / WSL venv 3.13.11`、
-`applies_to: 本机 Windows 侧所有 asyncio 探针`、`recheck_when: 更换工作区 venv 或 Python 版本`。
+关键词：`validated_at: 2026-11-06`、`validated_ref: 某台 Windows 宿主 3.12 venv / 同机 WSL 3.13 venv`、
+`applies_to: asyncio 探针无输出时的归因排查`、`recheck_when: 更换 venv、Python 版本或宿主机器`。
 
 <a id="exp-110"></a>
 
@@ -432,7 +432,7 @@ license-eye 对无法判定注释风格的文本后缀直接判 invalid，不会
    `paths-ignore`，同名族不同后缀（`.mermaid` vs `.mmd`）是最常见漏点。
 2. `invalid: N` + `Failed to determine the comment style` 同时出现，即可定性为「后缀未豁免」，
    而不是内容缺头；补头对无注释风格的后缀无效，正解是加 ignore 或改后缀。
-3. 影响面按 `R-PC03` 读：preflight 红 ⇒ 全部 suite 级联 `skipped`，PR 新增的用例零执行，
+3. 影响面按 `R15` 读：上游门禁红 ⇒ 全部 suite 级联 `skipped`，PR 新增的用例零执行，
    首轮结论里不得写「CI 已覆盖」。
 4. 这类 finding 在发布前必须重新取 head：本次开头的 `-59` 行提交（删除 `.mmd`）在 20 分钟内落地，
    pre-publish 复检直接把 P1 作废，避免了错误行内评论。**门禁类 finding 的时效最短**。
@@ -448,13 +448,8 @@ license-eye 对无法判定注释风格的文本后缀直接判 invalid，不会
 **现象一（假缺陷：产品写入侧）**：`evaluation/.../report.py` 用 `Path.write_text(_json(payload), encoding="utf-8")`
 写 `report.json` / `report.md` / `run-manifest.json`，而单测断言「重放产物与仓库内固定产物逐字节相同」。
 在 Windows 跑 `pytest evaluation/memory/prepared_context_budget/tests` 稳定红 2 个用例，报
-`assert b'{
- … }
-' == b'{
- … }
-'`（截断显示里看不出差异）。把生成物 CRLF→LF 后与固定产物
-逐字节相同（本轮 2857 / 302 个 CRLF 对）⇒ 唯一差异是 `write_text` 未传 `newline="
-"`。
+`assert b'{\n … }\n' == b'{\n … }\n'`（截断显示里看不出差异）。把生成物 CRLF→LF 后与固定产物
+逐字节相同（本轮 2857 / 302 个 CRLF 对）⇒ 唯一差异是 `write_text` 未传 `newline="\n"`。
 
 **现象二（同一批失败里的假缺陷：断言侧路径拼写）**：另一条断言写 `str(tmp_path.resolve())`（Windows 反斜杠），
 而被测代码刻意用 `as_posix()` 记录路径以保证记录与机器无关，两者在 Windows 必然不等。判「哪边错」的依据是
@@ -468,8 +463,7 @@ license-eye 对无法判定注释风格的文本后缀直接判 invalid，不会
 
 **判据与处理**
 - 见到「逐字节 / 哈希相等」类断言在 Windows 红、Linux 绿，先按 `Path.write_text` 与 `open()` 文本模式的换行
-  翻译定位，再判它是产品写入侧（要加 `newline="
-"`）还是断言侧；只在 ubuntu 跑的 CI job 对该类门禁是零覆盖，
+  翻译定位，再判它是产品写入侧（要加 `newline="\n"`）还是断言侧；只在 ubuntu 跑的 CI job 对该类门禁是零覆盖，
   必须按 `R15` 记为不可判定，不能写成「CI 绿所以没问题」。
 - 跨包适配器/插件仓库里，`PYTHONPATH` 必须同时前置根包 `src` **和**每个被测分发包所在目录；判定方法与
   「镜像 + 共享 venv」那条一致，但对每个 `import` 进来的分发包各查一次 `__file__`，别只看根包。
@@ -480,8 +474,7 @@ license-eye 对无法判定注释风格的文本后缀直接判 invalid，不会
 `validated_ref: oceanbase/powercontext #2529 head 56114890、#2527 head 59205a11`、
 `toolchain: Python 3.14.3 / pytest / Windows + core.autocrlf=true`、
 `applies_to: 带「固定产物可重放」门禁的仓库；多分发包（集成适配器）仓库的镜像测试`、
-`recheck_when: 该仓库把 evaluation-tests 换成多平台矩阵，或 report 写入改用 `Path.write_bytes`/`newline="
-"``。
+`recheck_when: 该仓库把 evaluation-tests 换成多平台矩阵，或 report 写入改用 `Path.write_bytes`/`newline="\n"``。
 
 <a id="exp-138"></a>
 
@@ -548,7 +541,7 @@ REST `GET /repos/<OWNER>/<REPO>/commits/{sha}/check-runs` 不带 `per_page` 时�
   再逐作业读步骤结论。重试之间的 cancelled/failure 只说明当时被打断，不构成当前证据。
 - 落地：先列 `{group: max(started_at)}`，只对最新 attempt 里的失败 job 拉 `actions/jobs/<id>` 的 steps 与日志；
   对失败 job 的 `--log-failed` 若只回落到 cleanup 段，改用 `actions/jobs/<id>` 的 steps 定位到具体步骤再取整段日志。
-- 附带：`gh api actions/jobs/<id>/logs` 在非 git 目录下会报 `failed to determine base repo`，要在仓库目录执行或带 `-R`。
+- 附带：`gh api actions/jobs/<id>/logs` 在非 git 目录下会报 `failed to determine base repo`，要在仓库目录执行，或改用完整路径 `repos/<OWNER>/<REPO>/actions/jobs/<id>/logs`；`gh api` 没有 `-R` 选项，带上会报 `unknown shorthand flag: 'R' in -R`。
 
 `validated_at: 2026-11-24`、`validated_ref: #2749 head ec5218ee（check suite 121437460262）`、
 `applies_to: GitHub Actions 上开了自动重试或人工 rerun 的仓库`、`recheck_when: 仓库关闭 job 级重试或改用 merge queue 单一 SHA`。

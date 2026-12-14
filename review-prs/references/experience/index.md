@@ -50,7 +50,7 @@
 | exp-035 | 已退役：resolved 线程残留形式按 R12 与 §8 处理（旧「应新开评论」结论不再适用） | [审查、契约与公共行为](review-contracts.md#exp-035) |
 | exp-036 | 「已接入 CI、不再跳过」的声明要同时核三步，且以 CI 运行结果为准 | [CI、构建与依赖](ci-build.md#exp-036) |
 | exp-037 | 通知驱动增量审查的「自我噪声」（updated_at 变化 ≠ 有新外部活动） | [审查、契约与公共行为](review-contracts.md#exp-037) |
-| exp-038 | gh CLI 凭据失效时用 git credential 取回同一账号 token（不改动任何凭据状态） | [网关、召回与上下文](gateway-recall.md#exp-038) |
+| exp-038 | `gh` 凭据失效时报告认证失败并请用户重新登录，不要借用其他凭据源 | [平台、工具与环境](environment.md#exp-038) |
 | exp-039 | `pr view --json baseRefOid` 不是目标分支当前 tip | [审查、契约与公共行为](review-contracts.md#exp-039) |
 | exp-040 | 无 git 传输时复算三方合并：`base.sha` 不是 merge-base，`merge_commit_sha` 会陈旧 | [平台、工具与环境](environment.md#exp-040) |
 | exp-041 | 分平台失败先用同镜像 Base 树比对失败集合 | [审查、契约与公共行为](review-contracts.md#exp-041) |
@@ -62,7 +62,7 @@
 | exp-047 | 产品测试对「工作树字节」做哈希时，先核 `.gitattributes` 与检出配置 | [存储、身份与迁移](storage-identity.md#exp-047) |
 | exp-048 | `pull_request` 的 CI 跑在 merge 树上：head 树自检通过不等于 CI 通过 | [CI、构建与依赖](ci-build.md#exp-048) |
 | exp-049 | job 级 conclusion 会掩盖 step 级超时，且超时会让同 job 后续 step 被 skip | [宿主、并发与生命周期](hosts-lifecycle.md#exp-049) |
-| exp-050 | 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `workflow_name` 取值 | [CI、构建与依赖](ci-build.md#exp-050) |
+| exp-050 | 同名 CI job 分属不同 workflow，`validate` 这类通用名必须按 `check_suite.id` + `name` 分组（check-run 无 `workflow_name`） | [CI、构建与依赖](ci-build.md#exp-050) |
 | exp-051 | 「生成物与契约一致」不等于「生成物可编译」：漂移检查绿了还要看消费者编译 | [审查、契约与公共行为](review-contracts.md#exp-051) |
 | exp-052 | `mergeable_state=dirty` 要给出冲突文件，别只写"有冲突" | [CI、构建与依赖](ci-build.md#exp-052) |
 | exp-053 | 复核第三方 open 线程是否已修：同进程 A/B 跑两版实现，别读 head 源码推断 | [宿主、并发与生命周期](hosts-lifecycle.md#exp-053) |
@@ -121,7 +121,7 @@
 | exp-106 | 反证不必回退文件：在同栈的另一个 PR head 上跑当前 head 的测试（2026-11-05 实测） | [审查、契约与公共行为](review-contracts.md#exp-106) |
 | exp-107 | 在 blobless 克隆上取某个 PR 的源码树：`git archive` 会逐个拉 blob 并可能被 RPC 打断，改用稀疏克隆 | [平台、工具与环境](environment.md#exp-107) |
 | exp-108 | 读取 `/proc/<pid>/stat` 判活性：进程在 open 与 read 之间退出抛的是 `ProcessLookupError`（ESRCH），不是 `FileNotFoundError` | [宿主、并发与生命周期](hosts-lifecycle.md#exp-108) |
-| exp-109 | 本机 `.venv312` 的 `asyncio.run` 整体挂死：asyncio 探针改在 WSL 侧跑（2026-11-06 实测） | [CI、构建与依赖](ci-build.md#exp-109) |
+| exp-109 | asyncio 探针无输出时先跑最小用例排除解释器环境（2026-11-06 实测） | [CI、构建与依赖](ci-build.md#exp-109) |
 | exp-110 | head 上的「已解决」不覆盖合并结果：摘要类门禁要按 merge-tree 结果树复算（2026-11-07 实测） | [CI、构建与依赖](ci-build.md#exp-110) |
 | exp-111 | OOM/资源类缓解措施必须在同一 head 的构建日志里验证「配置生效 + 仍然失败」两段 | [CI、构建与依赖](ci-build.md#exp-111) |
 | exp-112 | CI 分步预算与作业上限是两个数：改 workflow 必须把两者对账 | [CI、构建与依赖](ci-build.md#exp-112) |
@@ -161,7 +161,7 @@
 | exp-146 | `url` crate 的 `host_str()` 对 IPv6 带方括号：用它 `parse::<IpAddr>()` 判环回会漏掉 `[::1]`（2026-11-15 实测 #2630） | [审查、契约与公共行为](review-contracts.md#exp-146) |
 | exp-147 | 提交进仓库的 pinned 报告若对工作树字节取摘要，在 CRLF 检出上必然与 blob 不符（2026-11-15 实测 #2630） | [审查、契约与公共行为](review-contracts.md#exp-147) |
 | exp-148 | 新增用例若要证明平台行为，Windows 侧的两条硬前提：`TimeoutExpired.stdout` 是 `str`、`str(Path("/proc/..."))` 带反斜杠（2026-11-16 实测 #2518 head 611c2498） | [平台、工具与环境](environment.md#exp-148) |
-| exp-149 | 共享 venv 的 editable `.pth` 会把某个历史 probe 树插到 `sys.path` 首位，压过 `PYTHONPATH`（2026-11-16 实测 #2615） | [平台、工具与环境](environment.md#exp-149) |
+| exp-149 | 共享 venv 的 editable `.pth` 可能指向另一个 PR 的 probe 树：先核对 `PYTHONPATH` 的路径写法（2026-11-16 实测 #2615） | [平台、工具与环境](environment.md#exp-149) |
 | exp-150 | 作者把 master 合进 PR 分支后：派生的摘要/指纹必须按「三方各算一次」判，两个父提交自洽不代表合并树自洽 | [存储、身份与迁移](storage-identity.md#exp-150) |
 | exp-151 | 「记录到日志/追踪里的脱敏」必须发生在截断之前，否则前缀被切走就不再有可识别的凭据形态 | [审查、契约与公共行为](review-contracts.md#exp-151) |
 | exp-152 | Windows 上 `bash` 解析到 WSL 时，`subprocess` 的 Windows 环境变量不会跨 interop 传递（2026-11-17 实测 #2518） | [平台、工具与环境](environment.md#exp-152) |

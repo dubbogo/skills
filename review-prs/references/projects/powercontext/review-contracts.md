@@ -1064,7 +1064,7 @@ mock 单测（`_Connection`/`_Result` 返回固定行）只能证明路由分支
 - 判据：`grep -n "evaluation/" Makefile` 看 `evaluation-unit-test` 的枚举，再 `grep -n testpaths pyproject.toml`；
   收尾报告里"用例已通过"只能写成手工执行，不能写成 CI 覆盖。
 - 配套陷阱：这类套件常把夹具摘要写进生成的报告，再断言"重放逐字节相等"。CRLF 工作树上摘要必然不同 ⇒ 必须在
-  `git -c core.autocrlf=false archive` 的 LF 副本里重跑才能判 PR 缺陷（见 `review-experience.md` 的行尾条目）。
+  `git -c core.autocrlf=false archive` 的 LF 副本里重跑才能判 PR 缺陷（见[Windows 上 `git archive` 会按 `core.autocrlf` 导出 CRLF](../../experience/environment.md#exp-116)）。
 
 关键词：`validated_at: 2026-11-09`、`validated_ref: #2529 head 5411017c28d8c323bdd7664adcc11107e4bb81e7`、
 `applies_to: `evaluation/memory/**/tests/` 下的新套件与其 Makefile/CI 接线`、
@@ -1185,7 +1185,7 @@ hand-merge 之后的「生成物是否真的重生成」不要靠肉眼比 diff�
 1. `PYTHONPATH=<mirror>/source/head/src python scripts/generate_api.py --check`（Python 模型/operations）与
    `python scripts/generate_js_operations.py --check`（各宿主 `operations.generated.ts`）。两者都不需要 `uv`，
    退出码 0 即与 `openapi/powercontext.yaml` 自洽。注意 `cmd | tail` 打印的是 `tail` 的退出码，必须先
-   `> log 2>&1` 再读 `$?`（同 `review-experience.md` 的 merge-tree 条目）。
+   `> log 2>&1` 再读 `$?`（同[`merge-tree` 的退出码必须单独捕获](../../experience/ci-build.md#exp-052)）。
 2. `tests/test_desktop_contract.py` 只比对 `operations.json` / TS 常量 / `compatibility.json` 三者**之间**的
    `contractSha256`，不会回到 openapi 复算；它通过不等于「摘要等于当前 openapi 归一化值」（见 R-PC110）。
 3. `ty check` 在归档镜像里会因 `pyproject.toml` 的 venv/`python-version` 配置失败
@@ -1352,16 +1352,16 @@ hand-merge 之后的「生成物是否真的重生成」不要靠肉眼比 diff�
 
 ## R-PC132. PR 面里出现的 hunk 可能已由 master 合入；判「本 PR 新增 / 与在飞 PR 冲突」前先比 blob（2026-11-22 实测 #2727）
 
-- #2727（`fix(dashboard): narrow prompt revision selection` 一类提交）在 `server/dashboard/content.py` 有一段 12 行改动，
-  与主题无关、且看起来会和在同一函数上重写的 #2721 冲突；`git merge-tree --write-tree refs/pr/2721 refs/pr/2727`
-  也确实报 `content.py` 与 `profile.html` 冲突。
-- 实测反证：`git ls-tree master -- src/powercontext/server/dashboard/content.py` 与 head 的 blob 都是 `a9dce2b0`，
-  `git diff master refs/pr/2727 -- <path>` 为空 ⇒ 该改动已由 master 的 `3720f29b` 合入，PR 侧没有新增内容，
-  merge-base 陈旧才让它在 Files changed 里出现。
-- 判据：①先比 `refs/pr/<N>` 与当前 `master` 的同路径 blob（`git rev-parse`）；②相同即不计为本 PR 新增，也不作为
-  「与某 PR 冲突」的依据；③两个 PR 分支之间的 `merge-tree` 不等于合并结果（本轮 #2721 对 master 干净、对 #2727 才冲突）。
-- 反向：`git diff master refs/pr/<N>` 会把 master 之后他人合入的改动显示成本 PR 的删除，只用于单文件比对，不用于
-  统计新增面。
+本条与通用经验条目重复，判据与顺序统一以 [exp-171](../../experience/review-contracts.md#exp-171) 为准：
+先比 `refs/pr/<N>` 与当前 `master` 的同路径 blob（`git rev-parse`），相同即不计为本 PR 新增，也不作为
+「与某 PR 冲突」的依据；两个 PR 分支之间的 `merge-tree` 不等于合并结果；`git diff master refs/pr/<N>` 会把 master
+之后他人合入的改动显示成本 PR 的删除，只用于单文件比对，不用于统计新增面。
+
+本仓的实测数据：#2727 在 `src/powercontext/server/dashboard/content.py` 有一段 12 行改动，与主题无关、且看起来会
+和在同一函数上重写的 #2721 冲突；`git merge-tree --write-tree refs/pr/2721 refs/pr/2727` 也确实报 `content.py` 与
+`profile.html` 冲突。但 `git ls-tree master -- src/powercontext/server/dashboard/content.py` 与 head 的 blob 都是
+`a9dce2b0`，`git diff master refs/pr/2727 -- <path>` 为空 ⇒ 该改动已由 master 的 `3720f29b` 合入，PR 侧没有新增内容，
+merge-base 陈旧才让它在 Files changed 里出现。
 
 关键词：`validated_at: 2026-11-22`、`validated_ref: #2727 head 5d25170b / master 1840db81 / content.py blob a9dce2b0`、
 `toolchain: git 2.55.0`、`applies_to: master`、

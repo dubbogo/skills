@@ -25,13 +25,13 @@ Files changed 页的展示范围取决于堆叠形态（`review.md` §2.2）：G
 ## `commit_id` 必须是完整 40 位 SHA
 
 - `validated_at`: 2026-10-24
-- `validated_ref`: `gh api repos/apache/dubbo-admin/pulls/1408/reviews` 首次提交失败；改用 `git rev-parse pr/1408` 的完整 SHA `e9c24b2fb9a2e6327b2f6e43ed97dea58d0e99e9` 后成功（review id `5636872353`）
-- `applies_to`: 所有通过 API 提交 review 的流程
+- `validated_ref`: 历史渠道 `gh api repos/apache/dubbo-admin/pulls/1408/reviews` 首次提交失败；改用 `git rev-parse pr/1408` 的完整 SHA `e9c24b2fb9a2e6327b2f6e43ed97dea58d0e99e9` 后成功（review id `5636872353`）。该记录只作为 `commit_id` 长度的证据保留：`R11` 已把发布通道收敛为行内评论，历史 `/reviews` 提交不再复现
+- `applies_to`: 所有通过 API 写入行内评论（`POST /pulls/[PR_NO]/comments`）的流程
 - `recheck_when`: 每次提交前确认 `commit_id` 长度
 
-`gh api .../pulls/<n>/reviews --input` 的 `commit_id` 用 12 位短 SHA 会返回 `422 Variable $commitOID of type GitObjectID was provided invalid value`。这个报错不提示「太短」，容易被误判成 PR 已关闭或无权限。批量审查时先把所有 Head 汇总成 `number<TAB>full_sha` 的清单（本例 `heads.txt`）再逐条提交。
+`commit_id` 用 12 位短 SHA 会被服务端拒绝（历史实测返回 `422 Variable $commitOID of type GitObjectID was provided invalid value`）。这个报错不提示「太短」，容易被误判成 PR 已关闭或无权限。写入前取完整 SHA（`git rev-parse <HEAD>`），不要截断。
 
-若首次提交返回 `404 Not Found`，不要直接怀疑权限：先核对仓库身份、PR 状态与当前凭据对该仓库的可见性（`gh api repos/<owner>/<repo>/pulls/<n>` 是否可读），404 多为权限不足或仓库不可见。**不得发布占位或探测性 review**（`R11` 禁止占位发布，且已提交的 review 无法删除：`DELETE /reviews/<id>` 返回 `422 Can not delete a non-pending pull request review`，只能用 `PUT /reviews/<id>` 覆盖正文）。发布前在本地核对 payload 与 `commit_id`，一次以正式正文提交。
+若提交返回 `404 Not Found`，不要直接怀疑权限：先核对仓库身份、PR 状态与当前凭据对该仓库的可见性（`gh api repos/<owner>/<repo>/pulls/<n>` 是否可读），404 多为权限不足或仓库不可见。**不得发布占位或探测性评论**（`R11` 禁止占位发布）。发布前在本地核对 payload 与 `commit_id`，一次以正式正文提交。
 
 ## `mergeable_state` 会过期，冲突必须用 merge-tree 复核
 

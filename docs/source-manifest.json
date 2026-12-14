@@ -26,6 +26,12 @@
       "adapted_from_input": true
     },
     {
+      "imported_at": "2026-12-06",
+      "material": "maintainer-supplied WSL disk compaction script (compress_fixed.ps1), rewritten as compress-wsl",
+      "working_tree_sha256": "61bdc6a8c2294e062ca444e36fbce60f5ba9c8e09edebf378f0608cbfa394c4f",
+      "adapted_from_input": true
+    },
+    {
       "imported_at": "2026-12-07",
       "material": "Maintainer-supplied Apache-2.0 workflow skills at commit 17706987250137edb9762b38bbe742305020bb92",
       "working_tree_sha256": "2a3e573b09b5808c8f274a1ca107dc8b33eaf0e9692ffb5fa054bc0b52f3b411",

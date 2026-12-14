@@ -7,7 +7,7 @@
 - [ ] `python -m pip check`
 - [ ] `python -m ruff check scripts tests`
 - [ ] `python -m ruff format --check scripts tests`
-- [ ] `python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets`
+- [ ] `python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets`
 - [ ] `python scripts/validate.py`
 - [ ] `python -m unittest discover -s tests -v`
 - [ ] `python -m scripts.package --output-dir dist`

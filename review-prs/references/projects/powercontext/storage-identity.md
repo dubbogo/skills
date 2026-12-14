@@ -180,7 +180,7 @@
 - **并发风险（未实证，写 Finding 前需先复现）**：`读列 → 缺则 ALTER` 不是原子的，多进程同时启动会在 MySQL/OceanBase 上撞
   `Duplicate column name`。单进程 personal server 不触发；要下结论必须先构造两个并发 `prepare_schema`。
 - **`search()` 契约**：`_resolve_query_embedding` 返回 5 元组、`search()` 解包 4 元是本 PR merge 解析引入的致命错（见
-  `review-experience.md` 的 merge-commit 条目），同一提交里 `:675` 还把 `embedding_fallback=` 传给 `_rerank` 而赋值已被删。
+  [PR head 是 merge commit 时，`gh pr diff` 展示的是「冲突解析结果」](../../experience/review-contracts.md#exp-078)），同一提交里 `:675` 还把 `embedding_fallback=` 传给 `_rerank` 而赋值已被删。
 
 关键词：`validated_at: 2026-10-24`、`validated_ref: PR #2192 head 7cb90431f3ba7b03c8e1e06f05a073c85fb24256`（
 `src/powercontext/builtin/persistence/atomic_memory_index.py:575-585`、`atomic_memory_index_schema.py:49`、
@@ -281,9 +281,7 @@ R-PC68 覆盖的是「新增 operation」的消费方清单；**修改已有参�
   `mysql/versions/<rev>.py` + `schemas/mysql-<rev>.json`、`manifest.json` 的 `mysql_state_layouts`。
 - **`managed_digest` 不需要 checkout**：`scripts/upgrade_release_gate.py::managed_digest` 只对
   `MANAGED_INPUTS`（`builtin/persistence`、`builtin/code`、`server/identity.py`、`server/authz`、`limits.py`）下
-  `*.py|*.sql|*.json` 求 SHA-256（`
-→
-` 归一化）再对 `json.dumps(sort_keys=True)` 取 SHA-256。可直接在
+  `*.py|*.sql|*.json` 求 SHA-256（`\r\n`→`\n` 归一化）再对 `json.dumps(sort_keys=True)` 取 SHA-256。可直接在
   `--filter=blob:none` 的裸克隆上用 `git ls-tree -r -z --full-tree <rev> -- <path>` + `git cat-file blob` 复算，
   省掉整树导出。实测 #2296 head `bae2f3e7` 复算 `4d7d3eb3…`（241 文件）== 声明值，可据此排除「摘要未重算」类缺陷。
   注意：裸克隆若缺该提交的 blob，`cat-file` 会返回 128 ⇒ 先 `git fetch origin refs/pull/<N>/head:refs/pr/<N> --force`。
@@ -315,7 +313,7 @@ durations 文件的键数或 PR 正文里的用例数。`tests/test_oceanbase_ci
   `assert (90 * 60) >= ((17 * (360 + 10)) + 190)`。变异副本要整树复制（该用例 `cwd=root` 跑子进程收集）。
 - 早期记录里的"clean migration 47 例"是 `-k oceanbase` 之外的合计，不要再用。
 
-关键词：`validated_at: 2026-11-10`、`validated_ref: #2515 head 77b22dc5`、`toolchain: WSL + _shared/venv-wsl（3.13.11）`、
+关键词：`validated_at: 2026-11-10`、`validated_ref: #2515 head 77b22dc5`、`toolchain: WSL + 共享 venv（3.13.11）`、
 `applies_to: e2e-harness.yml 的 atomic-memory-clean-* / acceptance 作业`、
 `recheck_when: run_atomic_memory_clean_migration.py 的分配算法、`.github/oceanbase-migration-durations.json` 的键集、
 或 SUITES 列表变更`。
