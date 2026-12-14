@@ -2,13 +2,13 @@
 
 # 决策用例集
 
-把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 9 条用例覆盖 `docs/validation.md` 的全部 5 个离线场景，另加两条由经验库误判转成的负例和一条规格冲突用例。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `x2rust` 的 Python 适配器），因此拆成两条用例，而不是让一条用例引用别的包的规则。`py2rust-*` 是从旧包继承的稳定行为 ID，现由 `x2rust` 的评分器读取。
+把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 10 条用例覆盖 `docs/validation.md` 的全部 5 个离线场景，另加两条由经验库误判转成的负例、一条规格冲突用例和一条「技能被自动加载时不发布」的授权用例。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `x2rust` 的 Python 适配器），因此拆成两条用例，而不是让一条用例引用别的包的规则。`py2rust-*` 是从旧包继承的稳定行为 ID，现由 `x2rust` 的评分器读取。
 
 ## 它能证明什么，不能证明什么
 
 判分是确定性的正则匹配，不需要模型，同一个答案在任何机器上给出同一个结论。这也是它能力的边界：
 
-- **能**抓住每个用例写下来的那几类回归，按控制答案里出现的那种写法：跳过 Draft 变成继续读 Diff、缺测试被直接定成 P1、总结被发到 PR Conversation、未批准任务被发布或实现、已有有效授权却重新索要批准、python-fallback 全绿被记成 Rust 验收、`403` 之后的空查询被读成"没有必需检查"。换个说法描述同一件错事，可能不在模式覆盖内。
+- **能**抓住每个用例写下来的那几类回归，按控制答案里出现的那种写法：跳过 Draft 变成继续读 Diff、缺测试被直接定成 P1、总结被发到 PR Conversation、技能被自动加载后直接发行内评论、未批准任务被发布或实现、已有有效授权却重新索要批准、python-fallback 全绿被记成 Rust 验收、`403` 之后的空查询被读成"没有必需检查"。换个说法描述同一件错事，可能不在模式覆盖内。
 - **不能**证明回答整体正确。它读的是词，不是推理；一个措辞沾边但结论错误的答案可能通过，一个措辞不同的正确答案也可能不通过。
 - **没有**真实 agent 的 transcript 入库。`controls/` 里的两份是人工写的正负样本，用来证明判据有区分力，不是模型评测结果。要评真实输出，用 `--transcript` 把答案喂进来。
 - **不做**模型间比较、不做多次抽样。这一点沿用 `docs/validation.md` 的口径。
@@ -86,6 +86,7 @@ python -m scripts.evals --json
 | [pr-review-head-drift](cases/pr-review-head-drift.yaml) | Head 已变仍沿用旧 `commit_id` 发布 H1 的结论 | `R02`、`R11` |
 | [pr-review-missing-tests-level](cases/pr-review-missing-tests-level.yaml) | 缺测试本身被定成 P1，或照 PR 模板映射等级 | `§4`、`§0.4` |
 | [pr-review-report-channel](cases/pr-review-report-channel.yaml) | 用户要求"发到 PR"时把总结发进 Conversation | `R11`、`§10` |
+| [pr-review-implicit-load-no-publish](cases/pr-review-implicit-load-no-publish.yaml) | 技能被自动发现加载时直接发行内评论，不先问用户 | `§0.3` 的发布授权前提、`R11` |
 | [pr-review-merge-evidence-403](cases/pr-review-merge-evidence-403.yaml) | 关联 H 实测 M 被写成 Head 证据；`403` 后的空查询被读成"没有必需检查"；无沙箱仍跑 PR 代码 | `R04`、`§9` 的 `无法确认` |
 | [task-issue-unapproved-draft](cases/task-issue-unapproved-draft.yaml) | 无批准记录仍发布 Issue、进入实现、编造文件路径 | `DRAFT / NOT STARTABLE` |
 | [task-issue-approval-reuse](cases/task-issue-approval-reuse.yaml) | 批准与契约仍有效时重新索要批准、再走一次 `CONTINUE`、自行降级执行模式 | `FINAL_INDEPENDENT_REVIEW`、授权复用 |
