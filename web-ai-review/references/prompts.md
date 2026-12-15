@@ -23,7 +23,8 @@
       "evidence": "本片 diff 或源码中的证据",
       "fix_direction": "修正方向",
       "confidence": "confirmed | uncertain",
-      "reason": "交叉复核时说明判断理由；首轮评审可省略"
+      "reason": "交叉复核时说明判断理由；首轮评审可省略",
+      "verdict": "accepted | rejected | unverifiable；交叉复核必填，首轮评审可省略"
     }
   ],
   "status": "complete | partial | timeout"
@@ -101,7 +102,7 @@ JSON 是机器可读账本，不是证据本身：`head` 必须再次与 `gh` �
 
 ```
 下面是另一评审给出的结论。请独立判断每条是否成立，给出成立/不成立及理由；
-正文开始处先按统一输出契约输出 JSON，判断理由放在每条的 reason 字段；
+正文开始处先按统一输出契约输出 JSON，逐条给出 verdict 字段，判断理由放在 reason 字段；
 不要因为是其他评审的结论就默认成立；无法验证的标为无法验证。
 ```
 
