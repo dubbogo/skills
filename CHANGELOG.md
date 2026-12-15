@@ -6,6 +6,12 @@
 
 ## Unreleased
 
+## v0.9.0 - 2026-12-15
+
+- `web-ai-review` standardizes the findings produced by browser-hosted accounts: model output records a stable reason field, and the cross-check verdict records whether local arbitration accepted the lead. The exact package contract stays with that skill's documentation and regression tests.
+
+Released as `v0.9.0` from `main`; this does not imply real-task acceptance.
+
 ## v0.8.0 - 2026-12-15
 
 - `web-ai-review` snapshotting now skips draft pull requests before fetching the diff, matching the review protocol's Draft gate. A draft no longer triggers the comparison diff or file-list API calls and no snapshot file is written; the regression test asserts all three.
