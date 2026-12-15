@@ -7,7 +7,7 @@ WSL2 的 ext4.vhdx 只增不减；本脚本把发行版完整导出为 tar，注
 
 用法::
 
-    python compress_wsl.py --distro Ubuntu --preflight-only   # 只读预检，不做任何改动
+    python compress_wsl.py --distro Ubuntu --preflight-only   # 预检：只查询，不做写入或破坏性操作
     python compress_wsl.py --distro Ubuntu
     python compress_wsl.py --distro Ubuntu --backup-dir D:\\wsl-backup \
         --import-path D:\\WSL\\Ubuntu --default-user alex --min-tar-gb 5
@@ -435,8 +435,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--min-tar-gb", type=float, default=0.0,
                         help="导出 tar 的绝对下限（GB）；默认按实际用量的一半自动判断")
     parser.add_argument("--preflight-only", action="store_true",
-                        help="只做只读预检（发行版存在性、路径、空间）后退出；"
-                             "不创建目录、不读写 wsl.conf、不清理、不导出、不注销")
+                        help="只做预检（发行版存在性、路径、空间）后退出，只查询、不做写入或破坏性操作；"
+                             "不创建目录、不读写 wsl.conf、不清理、不导出、不注销（读取根分区用量时会启动未运行的发行版）")
     args = parser.parse_args(argv)
 
     distro = args.distro

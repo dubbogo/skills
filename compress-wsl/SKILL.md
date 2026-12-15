@@ -30,7 +30,7 @@ WSL2 的虚拟磁盘（`ext4.vhdx`）只增不减：发行版内删除文件后�
 包内脚本 [assets/compress_wsl.py](assets/compress_wsl.py) 已把原工作流参数化（无硬编码发行版名、路径、用户名），自动检测导入路径与默认用户：
 
 ```powershell
-# 第一步：只读预检（不创建目录、不读写 wsl.conf、不清理、不导出、不注销）
+# 第一步：预检（只查询，不创建目录、不读写 wsl.conf、不清理、不导出、不注销；读取根分区用量时会启动未运行的发行版）
 python assets\compress_wsl.py --distro Ubuntu --preflight-only
 
 # 第二步：预检通过后，在管理员终端执行完整流程
