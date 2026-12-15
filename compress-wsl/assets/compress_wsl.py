@@ -7,6 +7,7 @@ WSL2 的 ext4.vhdx 只增不减；本脚本把发行版完整导出为 tar，注
 
 用法::
 
+    python compress_wsl.py --distro Ubuntu --preflight-only   # 只读预检，不做任何改动
     python compress_wsl.py --distro Ubuntu
     python compress_wsl.py --distro Ubuntu --backup-dir D:\\wsl-backup \
         --import-path D:\\WSL\\Ubuntu --default-user alex --min-tar-gb 5
@@ -433,6 +434,9 @@ def main(argv: list[str] | None = None) -> None:
                         help="导入后的默认用户（默认解析 wsl.conf）")
     parser.add_argument("--min-tar-gb", type=float, default=0.0,
                         help="导出 tar 的绝对下限（GB）；默认按实际用量的一半自动判断")
+    parser.add_argument("--preflight-only", action="store_true",
+                        help="只做只读预检（发行版存在性、路径、空间）后退出；"
+                             "不创建目录、不读写 wsl.conf、不清理、不导出、不注销")
     args = parser.parse_args(argv)
 
     distro = args.distro
@@ -459,10 +463,11 @@ def main(argv: list[str] | None = None) -> None:
         Path(resolved_path(import_path).anchor or resolved_path(import_path)) / "wsl-backup"
     )
     backup_root = Path(backup_dir)
-    try:
-        backup_root.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        fail(f"无法创建备份目录 {backup_root}：{exc}")
+    if not args.preflight_only:
+        try:
+            backup_root.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            fail(f"无法创建备份目录 {backup_root}：{exc}")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     backup_tar = backup_root / f"{distro}-backup-{stamp}.tar"
     wsl_conf_backup = backup_root / f"{distro}-wsl.conf-{stamp}.txt"
@@ -493,6 +498,11 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{volume} 可用 {free_gb} GB；需 >= {round(required_gb, 1)} GB")
         if free_gb < required_gb:
             fail(f"{volume} 可用不足 {round(required_gb, 1)} GB，终止")
+
+    if args.preflight_only:
+        print("=== 预检通过（--preflight-only）：未创建目录，未读写 wsl.conf，未清理、导出或注销 ===")
+        print(f"备份 tar 下限: {round(floor_gb, 2)} GB；去掉 --preflight-only 即可执行完整流程")
+        return
 
     prepare_import_dir(import_path, original_path)
 

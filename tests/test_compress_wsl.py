@@ -413,5 +413,64 @@ class ShutdownTest(unittest.TestCase):
         self.module.shutdown_wsl("关闭 WSL", fatal=False)
 
 
+class PreflightOnlyTest(unittest.TestCase):
+    """--preflight-only 只做只读检查；任何写入或破坏性调用都必须不发生。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.original_platform = self.module.sys.platform
+        self.module.sys.platform = "win32"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+        class _Usage:
+            free = 10**12  # 足够大，让空间检查通过
+
+        self.module.list_distros = lambda: ["Ubuntu"]
+        self.module.detect_import_path = lambda distro: None
+        self.module.used_kb_of_root = lambda distro: 10 * 1024 * 1024
+        self.module.disk_usage = lambda volume: _Usage()
+
+        def forbidden(name):
+            def _raise(*args, **kwargs):
+                raise AssertionError(f"{name} must not run under --preflight-only")
+
+            return _raise
+
+        for name in (
+            "prepare_import_dir",
+            "run_wsl",
+            "run_bash",
+            "read_wsl_conf",
+            "shutdown_wsl",
+            "ensure_default_user",
+        ):
+            setattr(self.module, name, forbidden(name))
+
+    def tearDown(self):
+        self.module.sys.platform = self.original_platform
+
+    def test_preflight_passes_without_writing_or_destructive_calls(self):
+        backup = self.root / "backup"
+        target = self.root / "target"
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            self.module.main(
+                [
+                    "--distro",
+                    "Ubuntu",
+                    "--import-path",
+                    str(target),
+                    "--backup-dir",
+                    str(backup),
+                    "--preflight-only",
+                ]
+            )
+        self.assertIn("预检通过", stdout.getvalue())
+        self.assertFalse(backup.exists(), "preflight must not create the backup directory")
+        self.assertFalse(target.exists(), "preflight must not create the import directory")
+
+
 if __name__ == "__main__":
     unittest.main()

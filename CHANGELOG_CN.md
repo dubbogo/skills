@@ -6,6 +6,11 @@
 
 ## 未发布
 
+- `compress-wsl` 新增 `--preflight-only`：只读运行，检查发行版、导入与备份路径及可用空间后退出，不创建目录、不读写 `wsl.conf`、不清理、不导出、不注销。回归测试断言不会发生任何破坏性调用。`SKILL.md` 把预检放在第一步。
+- `web-ai-review` 把站点相关的操作细节（新建对话行为、Kimi 追问排队、ChatGPT 空壳页、Gemini/Grok 对 PR 链接的拒绝）从 `SKILL.md` 移入 `references/channels.md`，入口只保留通用规则，站点差异变化时不必改动入口文件。
+- `cross-debate` 的网页参与者超时预算改为指向 `references/web-hosted-participants.md`，不再重复写 30 秒与 120 秒，包内只保留一处权威来源。
+- `task-issue` 为持续双 Agent 循环增加状态流转概览；`x2rust` 为迁移判据增加按阶段速查，不改动原有编号。
+
 ## v0.9.0 - 2026-12-15
 
 - `web-ai-review` 统一网页账号产出的 finding 结构：模型输出记录稳定的 reason 字段，交叉复核结果记录本地仲裁是否采纳该线索。具体包内契约以该技能文档与回归测试为准。
