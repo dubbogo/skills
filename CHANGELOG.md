@@ -6,6 +6,12 @@
 
 ## Unreleased
 
+## v0.8.0 - 2026-12-15
+
+- `web-ai-review` snapshotting now skips draft pull requests before fetching the diff, matching the review protocol's Draft gate. A draft no longer triggers the comparison diff or file-list API calls and no snapshot file is written; the regression test asserts all three.
+
+Released as `v0.8.0` from `main`; this does not imply real-task acceptance.
+
 ## v0.7.0 - 2026-12-15
 
 - `cross-debate` accepts browser-hosted AI accounts as one execution path: the new `references/web-hosted-participants.md` states the capability boundary (only a connector-enabled account can read the live repository, the others need self-contained input), how participant identity is recorded, why several accounts of one model family are multiple viewpoints rather than a multi-model consensus, that a stalled account is a failed participant whose result is not replaced by someone else's, the read-only boundary for accounts, the standing of their answers as leads to verify, and the participant record format. The method-level content is adapted from the `web-ai-review` package added in this cycle; the channel mechanics stay in that package, so `cross-debate` links no sibling skill and still runs on its own.
