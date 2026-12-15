@@ -22,7 +22,8 @@
       "impact": "实际影响",
       "evidence": "本片 diff 或源码中的证据",
       "fix_direction": "修正方向",
-      "confidence": "confirmed | uncertain"
+      "confidence": "confirmed | uncertain",
+      "reason": "交叉复核时说明判断理由；首轮评审可省略"
     }
   ],
   "status": "complete | partial | timeout"
