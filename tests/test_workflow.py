@@ -249,10 +249,10 @@ class ReproducibilityJobTests(unittest.TestCase):
             (leg / "a.zip").write_bytes(archive)
             (leg / "SHA256SUMS").write_text(sums, encoding="utf-8", newline="\n")
         (root / "_step.sh").write_text(script, encoding="utf-8", newline="\n")
-        script_path = Path("/mnt") / root.drive[0].lower() / root.as_posix()[3:] / "_step.sh"
+        (root / "_step.sh").chmod(0o755)
         return subprocess.run(
-            [find_bash(), script_path.as_posix()],
-            cwd=root,
+            [find_bash(), "-c", f"cd {root.name} && ./_step.sh"],
+            cwd=root.parent,
             capture_output=True,
             text=True,
         )
