@@ -162,9 +162,12 @@ def verify_tar(backup_tar: Path, distro: str, require_wsl_conf: bool = True) -> 
     最小、无额外依赖的结构校验。
     """
     members = []
+    payload_end = 0
     try:
         with tarfile.open(backup_tar, "r") as archive:
-            members = [member.name for member in archive]
+            for member in archive:
+                members.append(member.name)
+                payload_end = member.offset_data + ((member.size + 511) // 512) * 512
     except (tarfile.TarError, OSError) as exc:
         fail(
             f"导出 tar 结构校验失败：{backup_tar}",
@@ -181,17 +184,27 @@ def verify_tar(backup_tar: Path, distro: str, require_wsl_conf: bool = True) -> 
             "导出 tar 缺少关键文件：./etc/wsl.conf",
             f"tar 不像 {distro} 的完整导出；尚未注销发行版，可重跑导出",
         )
-    data = backup_tar.read_bytes()
-    with tarfile.open(backup_tar, "r") as archive:
-        last = archive.getmembers()[-1]
-        payload_end = last.offset_data + ((last.size + 511) // 512) * 512
     end_marker = b"\0" * 1024
-    tail = data[payload_end:]
-    if tail[:1024] != end_marker or any(tail[1024:]):
+    file_size = backup_tar.stat().st_size
+    if file_size < payload_end + 1024:
         fail(
             f"导出 tar 没有以有效的结束块收尾：{backup_tar}",
             "后续头部可能损坏或被截断；尚未注销发行版，可重跑导出",
         )
+    with backup_tar.open("rb") as raw:
+        raw.seek(payload_end)
+        end_block = raw.read(1024)
+        if end_block != end_marker:
+            fail(
+                f"导出 tar 没有以有效的结束块收尾：{backup_tar}",
+                "后续头部可能损坏或被截断；尚未注销发行版，可重跑导出",
+            )
+        while chunk := raw.read(1024 * 1024):
+            if any(chunk):
+                fail(
+                    f"导出 tar 结束块后有非零数据：{backup_tar}",
+                    "tar 可能包含损坏或多余的后续头部；尚未注销发行版，可重跑导出",
+                )
 
 
 def normalize_base_path(base_path: str) -> str:
