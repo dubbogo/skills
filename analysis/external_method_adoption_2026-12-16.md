@@ -85,4 +85,4 @@
 
 外部本地仓库根 `LICENSE` 是 Apache-2.0。若后续逐字复制代码或文档，需要按本仓库规则登记来源、commit/blob/SHA、适配范围和 NOTICE。若只吸收方法并改写，也应在对应包 `references/provenance.md` 增加一条“方法来源与改编范围”，避免来源记录断链。
 
-需要说明的不确定项：`docs/source-manifest.json` 2026-12-07 条目只写“maintainer-supplied Apache-2.0 repository”，未记录仓库身份；本调查在其当前历史中未找到该条目列出的三个 Git blob，因此不能确认那次导入来源就是该外部仓库。这不影响上述建议，但未来若登记该来源，应使用新的来源条目和当前快照 SHA。
+需要说明的不确定项：`docs/source-manifest.json` 2026-12-07 条目写的是 `Maintainer-supplied Apache-2.0 workflow skills at commit 17706987250137edb9762b38bbe742305020bb92`，有提交定位信息但未记录仓库身份/名称；本调查在其当前历史中未找到该条目列出的三个 Git blob，因此不能确认那次导入来源就是该外部仓库。这不影响上述建议，但未来若登记该来源，应使用新的来源条目和当前快照 SHA。
