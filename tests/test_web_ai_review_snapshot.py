@@ -359,7 +359,8 @@ class MainTest(unittest.TestCase):
         def runner(args, accept=None):
             return json.dumps(pulls)
 
-        status = self._run_main(
+        status, output = self._run_main(
             "--repo", "dubbogo/nature", "--list", runner=runner, stream_encoding="gbk"
-        )[0]
+        )
         self.assertEqual(0, status)
+        self.assertIn(pulls[0]["title"], output)

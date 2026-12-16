@@ -588,15 +588,13 @@ def main(argv: list[str] | None = None) -> None:
              "明显异常，终止（保留 tar 供排查）")
 
     print(f"=== 步骤 7: 注销原发行版 {distro}（破坏性；tar 已检查存在与体积） ===")
-    try:
-        code, _ = run_wsl(["--unregister", distro])
-        if code != 0:
-            fail("注销失败", f"保留 tar：{quote_windows_arg(str(backup_tar))}")
+    code, _ = run_wsl(["--unregister", distro])
+    if code != 0:
+        fail("注销失败", f"保留 tar：{quote_windows_arg(str(backup_tar))}")
 
-        print(f"=== 步骤 8: 重新导入到 {import_path} ===")
+    print(f"=== 步骤 8: 重新导入到 {import_path} ===")
+    try:
         code, _ = run_wsl(["--import", distro, import_path, str(backup_tar), "--version", "2"])
-        if code != 0:
-            fail("导入失败！", f"恢复命令：{recovery_command(distro, import_path, str(backup_tar))}")
     except BaseException:
         print(
             "[恢复] 导入可能已被中断；先用 `wsl -l -v` 确认状态，必要时执行："
@@ -604,6 +602,8 @@ def main(argv: list[str] | None = None) -> None:
             file=sys.stderr,
         )
         raise
+    if code != 0:
+        fail("导入失败！", f"恢复命令：{recovery_command(distro, import_path, str(backup_tar))}")
 
     print("=== 步骤 9: 核对 wsl.conf 与默认用户 ===")
     actual_conf = read_wsl_conf(distro)
