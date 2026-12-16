@@ -97,6 +97,13 @@
       "material": "Unlicensed marketplace and local Rust workflow drafts; concepts only, fully rewritten as best-rust",
       "working_tree_sha256": "not-copied",
       "adapted_from_input": false
+    },
+    {
+      "imported_at": "2026-12-17",
+      "material": "General verification, evidence, negative-control, gate, and reporting concepts adapted from x2rust common references into best-rust",
+      "adapted_from_input": true,
+      "source_package": "x2rust",
+      "license": "Apache-2.0"
     }
   ]
 }

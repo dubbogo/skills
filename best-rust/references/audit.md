@@ -29,4 +29,8 @@ Do not invent custom grades or CWE numbers. Omit a CWE when the mapping is uncer
 
 For every finding include severity, exact `path:line` or an explicit fragment note, problem and impact, source-backed evidence, minimal remediation, and invariant ownership for unsafe findings.
 
+For external inputs reaching sensitive operations, trace the complete path from entry point through decoding, authorization, path or query construction, and the sensitive operation. Check path traversal, SQL/Shell/template injection, authentication and authorization boundaries, taint propagation, Unicode and encoding normalization, upload handling, resource limits, and FFI or unsafe boundaries.
+
 Separate facts, inference, and opinion. In the conclusion, list unexecuted checks, skipped tools, environment blockers, and residual risk.
+
+Follow [verification and evidence](verification.md) for evidence binding, negative controls, gate classification, and skipped-check reporting.

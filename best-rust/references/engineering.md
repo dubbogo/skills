@@ -36,3 +36,5 @@ Use `cargo clippy -p <package> --all-targets -- -D warnings` only when the proje
 Do not use `--all-features` by default: features can be mutually exclusive or platform-specific. Record selected and untested combinations.
 
 Report actual commands and outcomes. Missing tools, skipped checks, and unsupported platforms are not passes.
+
+For non-trivial work, bind conclusions to the source and artifact snapshot and verify that critical tests actually discriminate between correct and incorrect behavior. See [verification and evidence](verification.md).

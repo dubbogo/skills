@@ -13,6 +13,7 @@ license: Apache-2.0
 1. **Engineering / implementation / architecture**
    - Read [engineering workflow](references/engineering.md).
    - Follow: project context, reproduce, minimal fix, real validation, report, institutionalize.
+   - For non-trivial work, also read [verification and evidence](references/verification.md) and bind conclusions to the exact source and artifact snapshot.
 2. **Security / unsafe / supply-chain audit**
    - Read [audit protocol](references/audit.md).
    - Use its P0–P3 report contract and do not turn tool hits into conclusions without semantic validation.
@@ -52,6 +53,7 @@ Source and adaptation boundaries are recorded in [provenance.md](references/prov
 | Path | Purpose |
 | --- | --- |
 | `references/engineering.md` | Rust implementation, debugging, architecture, and validation workflow |
+| `references/verification.md` | Evidence binding, negative controls, gate classification, and reporting discipline |
 | `references/audit.md` | Security, unsafe, quality, and supply-chain audit protocol |
 | `references/delivery.md` | Strict production and JSON stdin/stdout skill delivery gate |
 | `references/provenance.md` | Source, licensing, and exclusion boundaries |

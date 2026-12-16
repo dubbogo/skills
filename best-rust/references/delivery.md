@@ -36,3 +36,5 @@ cargo test
 Review every source occurrence of panic-prone or unsafe constructs, including occurrences hidden in strings and comments. Tests may use assertions and intentional panics, but production paths must return typed errors.
 
 The gate proves machine-checkable properties only. Also verify the real public entry point, protocol response, success path, and representative failure paths.
+
+For critical protocol and behavior checks, run one negative control proving a representative wrong response, status, ordering, or error code fails. See [verification and evidence](verification.md).
