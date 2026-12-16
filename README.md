@@ -4,7 +4,7 @@
 
 [中文](README_CN.md) | English
 
-Agent skills for requirement analysis, task handoff, Python-to-Rust migration (executable for Python; scope and risk analysis only for TypeScript, Go and Java), pull request review, WSL2 disk compaction, structured multi-perspective debate and source-backed documentation writing. The skills provide focused entrypoints with references loaded by role, stage and risk.
+Agent skills for requirement analysis, task handoff, Python-to-Rust migration (executable for Python; scope and risk analysis only for TypeScript, Go and Java), unified Rust engineering and audit routing, pull request review, WSL2 disk compaction, structured multi-perspective debate and source-backed documentation writing. The skills provide focused entrypoints with references loaded by role, stage and risk.
 
 This is a community repository under the Dubbogo GitHub organization. It does not claim ASF project status or endorsement. Apache-2.0 is the license, not a project-status designation.
 
@@ -14,6 +14,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 |---|---|---|
 | [task-issue](task-issue/SKILL.md) | Clarifying requirements, preparing Task Issues, or implementing approved contracts | Reviewable contracts and evidence-bound handoffs |
 | [x2rust](x2rust/SKILL.md) | Migrating Python code to Rust, or assessing a TypeScript, Go or Java migration (analysis only) | Shared migration framework, language adapters, verification/evidence and optional Python web-service profile |
+| [best-rust](best-rust/SKILL.md) | Routing ordinary Rust engineering, audit, strict production delivery, or language-to-Rust migration acceptance | Unified workflow, P0–P3 audit reporting, delivery gates and migration evidence requirements |
 | [review-prs](review-prs/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with an export tar checked for structure and size and a default-user check |
 | [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate, including browser-hosted AI accounts as participants | Attributed viewpoints and evidence-based synthesis |
@@ -74,6 +75,7 @@ These examples refuse to replace an existing installation. Use your runtime's co
 Use $task-issue to prepare Task Issue drafts only for this requirement.
 Use $task-issue to implement the approved Issue using its existing authorization.
 Use $x2rust to identify the source language and assess a first Rust migration unit; do not implement yet.
+Use $best-rust to audit this Rust workspace without turning scanner hits into findings.
 Use $review-prs to review this PR locally without posting comments.
 ```
 
@@ -83,7 +85,7 @@ Automatic discovery does not grant permission to publish, push, merge or deploy.
 
 Each skill has `SKILL.md`, `agents/openai.yaml`, and references. Task Issue output templates live in `assets/`. `x2rust` ships helper scripts under `x2rust/scripts/`, report templates under `x2rust/templates/` and the web-service profile's MIT license text under `x2rust/licenses/`; `compress-wsl` ships its maintenance script under `compress-wsl/assets/`. The repository also includes `scripts/validate.py`, validator regression tests, `.github/` collaboration templates and CI, and `docs/` conversion evidence.
 
-Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). Two repository-level policy pages sit next to them: [authorization](docs/authorization.md) fixes the shared action-level floor that all seven packages inherit, with an index of where each package states its own grant; [knowledge layers](docs/knowledge-layers.md) fixes the rules/experiences/diagnostics precedence, the promotion gate and where retired guidance must be reconciled. `tests/test_governance_docs.py` fails when a package has no authorization row, when a cited statement no longer exists verbatim, or when either README stops linking the two pages. This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
+Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). Two repository-level policy pages sit next to them: [authorization](docs/authorization.md) fixes the shared action-level floor that all eight packages inherit, with an index of where each package states its own grant; [knowledge layers](docs/knowledge-layers.md) fixes the rules/experiences/diagnostics precedence, the promotion gate and where retired guidance must be reconciled. `tests/test_governance_docs.py` fails when a package has no authorization row, when a cited statement no longer exists verbatim, or when either README stops linking the two pages. This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
 
 ## Validation
 

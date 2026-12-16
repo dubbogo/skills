@@ -91,6 +91,13 @@
         "x2rust/licenses/Apache-2.0-java2rust.txt",
         "x2rust/licenses/MIT-legacy-code-migration-agent-skill.txt"
       ]
+    },
+    {
+      "imported_at": "2026-12-17",
+      "material": "General verification, evidence, negative-control, gate, and reporting concepts adapted from x2rust common references into best-rust",
+      "adapted_from_input": true,
+      "source_package": "x2rust",
+      "license": "Apache-2.0"
     }
   ]
 }

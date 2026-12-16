@@ -4,7 +4,7 @@
 
 中文 | [English](README.md)
 
-面向需求分析、任务交接、Python 到 Rust 迁移（Python 可执行迁移，TypeScript、Go、Java 仅做范围与风险分析）、工程化 PR 审查、WSL2 磁盘瘦身、多观点结构化辩论与源码实证文档撰写的 agent 技能。技能提供简短入口，按角色、阶段和风险加载参考资料。
+面向需求分析、任务交接、Python 到 Rust 迁移（Python 可执行迁移，TypeScript、Go、Java 仅做范围与风险分析）、统一 Rust 工程与审计路由、工程化 PR 审查、WSL2 磁盘瘦身、多观点结构化辩论与源码实证文档撰写的 agent 技能。技能提供简短入口，按角色、阶段和风险加载参考资料。
 
 这是 Dubbogo GitHub 组织下的社区仓库，不宣称属于 ASF 项目或获得 ASF 背书。Apache-2.0 表示许可证，不表示项目归属。
 
@@ -14,6 +14,7 @@
 |---|---|---|
 | [task-issue](task-issue/SKILL.md) | 核实需求、拆 Task Issue、执行已批准契约 | 可审阅的契约与带证据的编码交接 |
 | [x2rust](x2rust/SKILL.md) | 实施 Python → Rust 迁移，或评估 TypeScript、Go、Java 迁移（仅分析） | 通用迁移框架、语言适配器、验证与证据、可选 Python Web 服务专档 |
+| [best-rust](best-rust/SKILL.md) | 路由普通 Rust 工程、审计、严格生产交付或跨语言迁移验收 | 统一工作流、P0–P3 审计报告、交付门禁与迁移证据要求 |
 | [review-prs](review-prs/SKILL.md) | PR 初审、更新复审、合并条件判断 | 当前快照的问题及获授权的行内评论 |
 | [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附检查过结构与体积的导出 tar 与默认用户检查 |
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询（含网页版 AI 账号作为参与方） | 标明来源的观点与基于证据的综合结论 |
@@ -74,6 +75,7 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 使用 $task-issue 核实需求，仅给出 Task Issue 草稿。
 使用 $task-issue 执行已批准 Issue，沿用有效的权限与执行模式。
 使用 $x2rust 识别源语言并分析首个 Rust 迁移候选单元，先不实施。
+使用 $best-rust 审计这个 Rust workspace，不把扫描命中直接当作结论。
 使用 $review-prs 审查这个 PR，仅本地报告，不发评论。
 ```
 
@@ -83,7 +85,7 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 
 每个技能包含 `SKILL.md`、`agents/openai.yaml` 和参考资料；Task Issue 模板放在 `assets/`。`x2rust` 的辅助脚本在 `x2rust/scripts/`，报告模板在 `x2rust/templates/`，Web 服务专档的 MIT 许可证文本在 `x2rust/licenses/`；`compress-wsl` 的维护脚本在 `compress-wsl/assets/`。仓库另含 `scripts/validate.py`、校验器回归测试、`.github/` 协作模板与 CI，以及 `docs/` 转换依据。
 
-详见[架构](docs/architecture.md)、[来源](docs/provenance.md)、[导入清单](docs/source-manifest.json)及[行为验证](docs/validation.md)。另有两条仓库级口径：[授权边界](docs/authorization.md) 固定七个包共同继承的按动作下限，并索引每个包自己的授权表述；[知识分层](docs/knowledge-layers.md) 固定「规则 / 经验 / 诊断」的优先级、晋升门禁与退役后的引用核对要求。`tests/test_governance_docs.py` 在这些情况下失败：某个包在授权索引里没有对应行、被索引的原句已不存在、或两份 README 之一不再链接这两个页面。本仓库是这些技能包的维护源，运行时不加载上游资料，也不自动同步上游。导入清单记录每份来源的工作区字节摘要，以及是否与导入输入不同，导入日期不代替历史验证日期。社区文档中英文对照，技能正文与参考资料当前以中文提供。
+详见[架构](docs/architecture.md)、[来源](docs/provenance.md)、[导入清单](docs/source-manifest.json)及[行为验证](docs/validation.md)。另有两条仓库级口径：[授权边界](docs/authorization.md) 固定八个包共同继承的按动作下限，并索引每个包自己的授权表述；[知识分层](docs/knowledge-layers.md) 固定「规则 / 经验 / 诊断」的优先级、晋升门禁与退役后的引用核对要求。`tests/test_governance_docs.py` 在这些情况下失败：某个包在授权索引里没有对应行、被索引的原句已不存在、或两份 README 之一不再链接这两个页面。本仓库是这些技能包的维护源，运行时不加载上游资料，也不自动同步上游。导入清单记录每份来源的工作区字节摘要，以及是否与导入输入不同，导入日期不代替历史验证日期。社区文档中英文对照，技能正文与参考资料当前以中文提供。
 
 ## 校验
 
