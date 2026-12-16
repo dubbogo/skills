@@ -274,7 +274,7 @@ def main() -> int:
             f"the comparison diff carries at most {DIFF_FILE_LIMIT} of them.",
             file=sys.stderr,
         )
-    print(json.dumps(report, indent=2, ensure_ascii=False))
+    print(json.dumps(report, indent=2, ensure_ascii=True))
     return 0
 
 

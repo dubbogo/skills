@@ -301,10 +301,6 @@ class SnapshotTest(unittest.TestCase):
             self.module.snapshot("not-a-repo", 14, self.out_dir, runner=FakeGitHub(self.module))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MainTest(unittest.TestCase):
     """Running the CLI must not depend on the console's legacy code page."""
 
@@ -312,6 +308,10 @@ class MainTest(unittest.TestCase):
         def __init__(self, encoding="gbk"):
             super().__init__()
             self._stream_encoding = encoding
+
+        def write(self, text):
+            text.encode(self._stream_encoding)
+            return super().write(text)
 
         def reconfigure(self, **settings):
             self._stream_encoding = settings["encoding"]
@@ -329,7 +329,8 @@ class MainTest(unittest.TestCase):
             mock.patch.object(sys, "stdout", stream),
             mock.patch.object(self.module, "run_gh", runner),
         ):
-            return self.module.main(), sys.stdout.getvalue()
+            result = self.module.main()
+        return result, stream.getvalue()
 
     def test_non_encodable_snapshot_title_is_printed_as_utf8(self):
         titled = dict(PULL_REQUEST, title="修复发版回滚 🚀")
@@ -345,7 +346,7 @@ class MainTest(unittest.TestCase):
                     stream_encoding=stream_encoding,
                 )
                 self.assertEqual(0, status)
-                self.assertIn(titled["title"], output)
+                self.assertEqual(titled["title"], json.loads(output)["title"])
 
     def test_non_encodable_list_title_is_printed_as_utf8(self):
         pulls = [
@@ -364,3 +365,7 @@ class MainTest(unittest.TestCase):
         )
         self.assertEqual(0, status)
         self.assertIn(pulls[0]["title"], output)
+
+
+if __name__ == "__main__":
+    unittest.main()
