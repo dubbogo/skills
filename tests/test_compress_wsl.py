@@ -501,10 +501,23 @@ class PreflightOnlyTest(unittest.TestCase):
     def test_preflight_rejects_backup_path_that_is_a_file(self):
         backup = self.root / "backup"
         backup.write_text("")
-        with self.assertRaises(SystemExit):
-            self.module.main(
-                ["--distro", "Ubuntu", "--backup-dir", str(backup), "--preflight-only"]
-            )
+        target = self.root / "target"
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as raised:
+                self.module.main(
+                    [
+                        "--distro",
+                        "Ubuntu",
+                        "--import-path",
+                        str(target),
+                        "--backup-dir",
+                        str(backup),
+                        "--preflight-only",
+                    ]
+                )
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("备份目录", stderr.getvalue())
 
 
 if __name__ == "__main__":

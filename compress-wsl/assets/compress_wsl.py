@@ -404,6 +404,14 @@ def validate_backup_dir(backup_dir: str) -> Path:
     directory = Path(backup_dir)
     if directory.exists() and not directory.is_dir():
         fail(f"备份目录 {directory} 已存在且不是目录，请换一个目录")
+    ancestor = directory
+    while not ancestor.exists():
+        parent = ancestor.parent
+        if parent == ancestor:
+            return directory
+        ancestor = parent
+    if not ancestor.is_dir():
+        fail(f"备份目录 {directory} 的已存在父路径 {ancestor} 不是目录，请换一个不存在的目录")
     return directory
 
 
