@@ -17,6 +17,7 @@
 | 文件 | 说明 |
 |---|---|
 | `anneal_py2rust合并评估.md` | anneal 方法论可合并进 py2rust/x2rust 的评估 |
+| `omnigent_feature_adoption_2026-12-16.md` | omnigent 近期改进中方法层能力的可吸收性与边界评估 |
 | `审查报告_anneal分析文档_2026-12-14.md` | 对本目录其余分析报告的审查与状态追踪 |
 | 其余 7 篇 | 按角度拆分的 anneal 项目分析 |
 
