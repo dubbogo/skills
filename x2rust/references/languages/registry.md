@@ -7,9 +7,9 @@
 | 源语言 | 状态 | 已声明范围 | Oracle / 运行时 | 适配规范 |
 |---|---|---|---|---|
 | Python | Adapt | 现有性能驱动单元、完整应用迁移、Python Web Service Profile | Python 解释器、项目测试、录制/回放 | [python-to-rust/index.md](python-to-rust/index.md) |
-| TypeScript | Planned | 仅范围、依赖与风险分析；尚无可执行迁移 | Node.js / TypeScript（规划） | [typescript-to-rust/index.md](typescript-to-rust/index.md) |
-| Go | Planned | 仅范围、依赖与风险分析；尚无可执行迁移 | Go toolchain / test（规划） | [go-to-rust/index.md](go-to-rust/index.md) |
-| Java | Planned | 仅范围、依赖与风险分析；尚无可执行迁移 | JDK / JUnit（规划） | [java-to-rust/index.md](java-to-rust/index.md) |
+| TypeScript | Planned | 范围、依赖、风险分析与类型/语义映射参考；尚无可执行迁移 | Node.js / TypeScript（规划） | [typescript-to-rust/index.md](typescript-to-rust/index.md) |
+| Go | Planned | 范围、依赖、风险分析与类型/语义映射参考；尚无可执行迁移 | Go toolchain / test（规划） | [go-to-rust/index.md](go-to-rust/index.md) |
+| Java | Planned | 范围、依赖、风险分析、类型/语义映射与算法翻译规则参考；尚无可执行迁移 | JDK / JUnit（规划） | [java-to-rust/index.md](java-to-rust/index.md) |
 
 ## 状态定义
 

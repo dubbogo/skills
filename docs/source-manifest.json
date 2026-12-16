@@ -83,6 +83,16 @@
       ]
     },
     {
+      "imported_at": "2026-12-16",
+      "material": "Planned-language x2rust references adapted from port-to-rust c5fc3cd, JavaRustTrans b795455, legacy-code-migration-agent-skill 99b59b3, and codebase-rewriter f2e9b89",
+      "adapted_from_input": true,
+      "license_locations": [
+        "x2rust/licenses/MIT-port-to-rust.txt",
+        "x2rust/licenses/Apache-2.0-java2rust.txt",
+        "x2rust/licenses/MIT-legacy-code-migration-agent-skill.txt"
+      ]
+    },
+    {
       "imported_at": "2026-12-17",
       "material": "Unlicensed marketplace and local Rust workflow drafts; concepts only, fully rewritten as best-rust",
       "working_tree_sha256": "not-copied",

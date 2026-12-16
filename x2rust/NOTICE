@@ -15,5 +15,12 @@ licenses/MIT-py2rs-migration-expert.txt, and those adapted files are distributed
 under Apache-2.0 AND MIT. See references/profiles/python-web-service/provenance.md
 for the exact scope and source digest.
 
+Planned-language TypeScript, Go and Java analysis references are adapted from
+Farid Mahmudlu's port-to-rust skill (MIT), the JavaRustTrans project
+(Apache-2.0), and the legacy-code-migration-agent-skill methodology (MIT).
+The applicable license texts are included under licenses/. The codebase-rewriter
+analysis structure inspired original rewritten content only; that repository
+provided no license for copied material and no text is copied from it.
+
 Apache, Apache Software Foundation and related marks belong to their
 respective owners. This package does not claim ASF project status or endorsement.

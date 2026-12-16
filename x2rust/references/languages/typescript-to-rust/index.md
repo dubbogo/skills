@@ -12,6 +12,18 @@
 - 定义打包与安装：`napi-rs`、WASM、独立二进制或其他方案必须经过实际验证，不能只凭名称选择。
 - 建立 TypeScript 语义矩阵与回归语料；未列入矩阵的语义按 `Unsupported` 处理。
 
+## 参考材料
+
+- [TypeScript/JavaScript → Rust 类型与语义映射](type-mapping.md)（改编自 MIT 授权的 `port-to-rust`）：提供类型映射、联合类型、结构化类型、类、异常、事件循环、数字与字符串语义、框架映射、napi-rs/WASM 递增迁移与测试等参考。
+- [跨语言语义陷阱](../semantic-pitfalls.md)（改编自 MIT 授权的 `port-to-rust`）：提供整数溢出、Unicode、集合排序、错误语义等跨语言注意事项。
+- [Rust crate 映射](../crate-mapping.md)（改编自 MIT 授权的 `port-to-rust`）：提供常用标准库、框架与生态 crate 候选，仍须逐项目验证。
+- [等价性测试](../testing-equivalence.md)（改编自 MIT 授权的 `port-to-rust`）：提供 golden tests、差分测试、property tests、fuzzing 与 mutation checks 等方法。
+- [语义差距与等价验证](../migration-gap-analysis.md)：提供差距记录、严重性与 Oracle 选择方法。
+- [迁移策略评分](../migration-strategy-scoring.md)：提供策略触发条件、评分维度与模块排序方法。
+- [分析目录参考](../analysis-catalog.md)：提供类型、错误、异步、依赖的分析模板。
+
+这些参考材料仅用于分析与规划，不改变本适配器的 `Planned` 状态，也不代表已完成 TypeScript → Rust 迁移能力验证。
+
 ## 语义风险
 
 初始风险清单见 [semantics.md](semantics.md)。TypeScript 与 Python 的运行时差异很大，不能把 Python 语义矩阵替换字段后复用。

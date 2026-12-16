@@ -35,7 +35,7 @@
 
 Python 适配器下的规划、语义、Oracle、打包和短提示词分别见 [planning.md](languages/python-to-rust/planning.md)、[semantics.md](languages/python-to-rust/semantics.md)、[oracle.md](languages/python-to-rust/oracle.md)、[packaging.md](languages/python-to-rust/packaging.md) 和 [daily.md](languages/python-to-rust/daily.md)。
 
-TypeScript 适配器的初始语义风险见 [semantics.md](languages/typescript-to-rust/semantics.md)；Go 与 Java 目前只有规划入口。
+TypeScript 适配器的初始语义风险见 [semantics.md](languages/typescript-to-rust/semantics.md)。Planned 语言共享参考包括 [分析目录](languages/analysis-catalog.md)、[语义差距与等价验证](languages/migration-gap-analysis.md)、[迁移策略评分](languages/migration-strategy-scoring.md)、[跨语言语义陷阱](languages/semantic-pitfalls.md)、[crate 映射](languages/crate-mapping.md) 和 [等价性测试](languages/testing-equivalence.md)。
 
 ## 技术栈专档
 
