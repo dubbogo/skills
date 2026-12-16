@@ -6,6 +6,16 @@
 
 ## Unreleased
 
+## v0.10.0 - 2026-12-16
+
+- `compress-wsl` adds `--preflight-only` and `--skip-clean`, verifies the exported tar's end marker before unregistering, and makes the `wsl.conf` default-user correction conditional.
+- `web-ai-review` improves snapshot listing and title handling; `review-prs` records the current-Head disposition ledger in closing reports and links rereview handoff to it.
+- `task-issue` adds a state-flow overview; `x2rust` adds a phase lookup without renumbering migration criteria.
+- `cross-debate` and `web-ai-review` rename the acceptance contract to the input contract, with its composition and provenance clarified.
+- Repository analysis governance and the external-method adoption note are updated, including source-manifest identity scoping.
+
+Released as `v0.10.0` from `main`; this does not imply real-task acceptance.
+
 - `compress-wsl` adds `--preflight-only`: a query-only run that checks the distro, validates existing import and backup paths and the free space, then exits without creating directories, reading or writing `wsl.conf`, cleaning, exporting or unregistering; reading the root partition usage starts the distro if it is not running and runs its configured boot command. The regression tests assert that no destructive call runs and that unsafe existing paths fail preflight. `SKILL.md` now puts the preflight first.
 - `compress-wsl` adds `--skip-clean`: keep `/var/log` logs and old `/tmp` files by skipping the interior cleanup in step 3; the socket cleanup in step 5 still runs because exporting sockets would fail. The export tar is now also opened with `tarfile` before the irreversible unregister, so a truncated or unreadable archive aborts while the distro is still intact. This is a structural check only; file contents are not verified.
 - `web-ai-review` moves the site-specific operating notes (new-conversation behavior, Kimi's queued follow-ups, ChatGPT's blank tab, Gemini/Grok PR-link refusals) from `SKILL.md` into `references/channels.md`, so the entry point keeps only the general rules and the site details can change without touching it.

@@ -6,6 +6,16 @@
 
 ## 未发布
 
+## v0.10.0 - 2026-12-16
+
+- `compress-wsl` 新增 `--preflight-only` 与 `--skip-clean`，注销前校验导出 tar 结束标记，并按条件执行 `wsl.conf` 默认用户修正。
+- `web-ai-review` 改进快照列表与标题输出；`review-prs` 的收尾报告新增当前 Head 处置账本，并让复审交接指向它。
+- `task-issue` 新增状态流转概览；`x2rust` 新增按阶段速查，不改动原有编号。
+- `cross-debate` 与 `web-ai-review` 将“验收契约”改为“输入契约”，并澄清其组成与来源。
+- 更新仓库分析治理与外部方法采纳记录，包括 source-manifest 身份范围的澄清。
+
+已从 `main` 发布为 `v0.10.0`；这不表示已完成真实任务验收。
+
 - `compress-wsl` 新增 `--preflight-only`：仅查询的运行，检查发行版、校验已存在的导入与备份路径及可用空间后退出，不创建目录、不读写 `wsl.conf`、不清理、不导出、不注销；读取根分区用量时，若发行版未运行会被启动并执行其配置的启动命令。回归测试断言不会发生任何破坏性调用，且不安全的已有路径会在预检失败。`SKILL.md` 把预检放在第一步。
 - `compress-wsl` 新增 `--skip-clean`：跳过第 3 步内部清理，保留 `/var/log` 日志与 `/tmp` 旧文件；第 5 步 socket 清理仍会执行，否则导出会失败。注销前还会用 `tarfile` 打开导出 tar，截断或不可读的归档会在发行版仍完整时终止。这只是结构检查，不校验文件内容。
 - `web-ai-review` 把站点相关的操作细节（新建对话行为、Kimi 追问排队、ChatGPT 空壳页、Gemini/Grok 对 PR 链接的拒绝）从 `SKILL.md` 移入 `references/channels.md`，入口只保留通用规则，站点差异变化时不必改动入口文件。
