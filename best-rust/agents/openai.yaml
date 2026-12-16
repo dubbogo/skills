@@ -1,0 +1,4 @@
+interface:
+  display_name: "Best Rust"
+  short_description: "Rust engineering, audit, delivery, migration"
+  default_prompt: "使用 $best-rust 按任务意图路由：普通 Rust 工程走工程流程，安全审查走审计协议，显式生产交付走严格门禁，跨语言迁移必须保留行为差分与真实入口证据。"

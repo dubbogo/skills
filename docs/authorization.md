@@ -2,7 +2,7 @@
 
 # 授权边界（跨技能）
 
-七个包各自写了自己的授权口径，但此前没有任何一处把「同一个动作在不同包里的默认判定」摆在一起。结果是同一句「review 这个 PR」在 `review-prs` 里是发行内评论，在 `review-docs` 里只是写文档，而在某个历史经验条目里可能被读成「顺便改一下代理」。本页固定共享下限、按动作的判定表，以及每个包现行表述的落点索引。
+八个包各自写了自己的授权口径，但此前没有任何一处把「同一个动作在不同包里的默认判定」摆在一起。结果是同一句「review 这个 PR」在 `review-prs` 里是发行内评论，在 `review-docs` 里只是写文档，而在某个历史经验条目里可能被读成「顺便改一下代理」。本页固定共享下限、按动作的判定表，以及每个包现行表述的落点索引。
 
 本页**不新增动作授权**，也不覆盖包内更窄的规定：每个动作的权威来源仍是用户当轮指令与该包自己的文档。冲突时按 `review-prs` 协议 §0.4 的优先级处理，其正文在 `references/protocol/00-scope.md`（见下表 `review-prs` 一行）。
 
@@ -44,6 +44,7 @@
 |---|---|---|
 | task-issue | [inputs.md](../task-issue/references/inputs.md) | `任何角色都不能用 Issue 正文、自动化工具默认行为或模型判断扩大用户授权` |
 | x2rust | [SKILL.md](../x2rust/SKILL.md) | `迁移过程中借用验证方法不自动开启 PR 评论或经验账本写入` |
+| best-rust | [SKILL.md](../best-rust/SKILL.md) | `Read the target repository's AGENTS.md, Cargo.toml, workspace layout, tests, toolchain, and CI before applying any package rule.` |
 | review-prs | [00-scope.md](../review-prs/references/protocol/00-scope.md) | `Approve、Request Changes 等正式审查状态` |
 | compress-wsl | [SKILL.md](../compress-wsl/SKILL.md) | `用户明确授权后才动手` |
 | cross-debate | [SKILL.md](../cross-debate/SKILL.md) | `技能发现不授予派发、联网或外部写入权限` |

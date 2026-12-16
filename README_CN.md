@@ -14,6 +14,7 @@
 |---|---|---|
 | [task-issue](task-issue/SKILL.md) | 核实需求、拆 Task Issue、执行已批准契约 | 可审阅的契约与带证据的编码交接 |
 | [x2rust](x2rust/SKILL.md) | 实施 Python → Rust 迁移，或评估 TypeScript、Go、Java 迁移（仅分析） | 通用迁移框架、语言适配器、验证与证据、可选 Python Web 服务专档 |
+| [best-rust](best-rust/SKILL.md) | 路由普通 Rust 工程、审计、严格生产交付或跨语言迁移验收 | 统一工作流、P0–P3 审计报告、交付门禁与迁移证据要求 |
 | [review-prs](review-prs/SKILL.md) | PR 初审、更新复审、合并条件判断 | 当前快照的问题及获授权的行内评论 |
 | [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附检查过结构与体积的导出 tar 与默认用户检查 |
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询（含网页版 AI 账号作为参与方） | 标明来源的观点与基于证据的综合结论 |
@@ -74,6 +75,7 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 使用 $task-issue 核实需求，仅给出 Task Issue 草稿。
 使用 $task-issue 执行已批准 Issue，沿用有效的权限与执行模式。
 使用 $x2rust 识别源语言并分析首个 Rust 迁移候选单元，先不实施。
+使用 $best-rust 审计这个 Rust workspace，不把扫描命中直接当作结论。
 使用 $review-prs 审查这个 PR，仅本地报告，不发评论。
 ```
 

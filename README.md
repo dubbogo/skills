@@ -14,6 +14,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 |---|---|---|
 | [task-issue](task-issue/SKILL.md) | Clarifying requirements, preparing Task Issues, or implementing approved contracts | Reviewable contracts and evidence-bound handoffs |
 | [x2rust](x2rust/SKILL.md) | Migrating Python code to Rust, or assessing a TypeScript, Go or Java migration (analysis only) | Shared migration framework, language adapters, verification/evidence and optional Python web-service profile |
+| [best-rust](best-rust/SKILL.md) | Routing ordinary Rust engineering, audit, strict production delivery, or language-to-Rust migration acceptance | Unified workflow, P0–P3 audit reporting, delivery gates and migration evidence requirements |
 | [review-prs](review-prs/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with an export tar checked for structure and size and a default-user check |
 | [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate, including browser-hosted AI accounts as participants | Attributed viewpoints and evidence-based synthesis |
@@ -74,6 +75,7 @@ These examples refuse to replace an existing installation. Use your runtime's co
 Use $task-issue to prepare Task Issue drafts only for this requirement.
 Use $task-issue to implement the approved Issue using its existing authorization.
 Use $x2rust to identify the source language and assess a first Rust migration unit; do not implement yet.
+Use $best-rust to audit this Rust workspace without turning scanner hits into findings.
 Use $review-prs to review this PR locally without posting comments.
 ```
 

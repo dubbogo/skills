@@ -81,6 +81,12 @@
           "working_tree_sha256": "644ac82534112ab578e165f71942973ebfdfe322f1d075574e2f88e21ec0c868"
         }
       ]
+    },
+    {
+      "imported_at": "2026-12-17",
+      "material": "Unlicensed marketplace and local Rust workflow drafts; concepts only, fully rewritten as best-rust",
+      "working_tree_sha256": "not-copied",
+      "adapted_from_input": false
     }
   ]
 }
