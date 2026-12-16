@@ -1,6 +1,6 @@
 # Anneal 架构实现分析
 
-- **分析对象**：本地仓库 `/home/alex/test/github/anneal`（Fuchsia Authors / Google Anneal，Rust 形式化验证器：程序 + 规格 + 证明 → Receipt）
+- **分析对象**：[google/anneal](https://github.com/google/anneal)@`fa98762460690f7f73f59539f0b3488c94dcabbe`（Fuchsia Authors / Google Anneal，Rust 形式化验证器：程序 + 规格 + 证明 → Receipt）
 - **数据来源**：本地文件系统直读（Read/Bash 实际读取文件，未运行 cargo build/test/clippy；未覆盖 `vendor/lean-miri`、`vendor/minirust` 内部实现细节与 `experimental/anneal-cpp` 细节——两者仅确认存在与角色，属实）
 - **分析日期**：2026-12-13
 - **结论先行**：Anneal 把"分层"做成**信任格（trust lattice）**而非功能分层：workspace 根 `Cargo.toml` 注释声明 Ring-0/Ring-1 TCB 模型，`trusted/audit/src/cargo_boundary.rs` 中的 `check_cargo_boundary`（约 2000 行）用纯 Rust 解析全部成员 `Cargo.toml` 的 path 依赖并按 `WorkspaceZone::allows_path_dep` 机械拒绝越界边，fail-closed（未列入白名单的 `trusted/*` 一律按 Ring-0 处理）。验证主线是六阶段流水线：Stage → Capture（调用 `anneal-rustc-capture` 独立二进制转录 MIR）→ Toolchain（哈希钉扎 Lean 工具链与锁文件）→ SpecPreflight → Elaborate（Lean 精化）→ Audit（内核重放 + NDJSON 比对器出裁决，Lean 进程不产生 verdict），最终产出 Receipt Schema v3 JSON。守护体系至少 8 层，从 `#![forbid(unsafe_code)]`/零依赖到 CI 的 tripwire、redteam、契约 lockstep、verdict-lock 全覆盖。最可迁移的资产是 `ci/tripwire_checker`、`ci/redteam`、`ci/checks.toml`+`engine/`、`ci/contracts`+`schemas` 契约 lockstep 机制与 `skills/` 六个纯 Markdown 流程 skill。

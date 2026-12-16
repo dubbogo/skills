@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 分析对象 | ① `/home/alex/test/github/anneal`（本地 google/anneal 快照，squash 历史）② `/home/alex/test/github/skills/py2rust`（Python→Rust 迁移 Skill 包） |
+| 分析对象 | ① [google/anneal](https://github.com/google/anneal)@`fa98762460690f7f73f59539f0b3488c94dcabbe`（squash 历史）② 本仓库 `py2rust`/`x2rust` Skill 包 |
 | 数据来源 | anneal 侧：本目录五份六角度分析报告（架构实现 / 架构演化 / 基础层与领域模型演化[完整史镜像版] / 代码质量 / 技术栈 / 第一性原理与设计巧思），全部结论有文件级证据；py2rust 侧：全包 33 个文件逐文件通读（SKILL.md、15 个主包 reference、13 个 web-service 专档文件、12 个脚本、agents/openai.yaml） |
 | 分析日期 | 2026-12-13 |
 | 任务口径 | **只评估不动手**：给出"可合并项 → py2rust 落点文件"映射与优先级，不修改 py2rust 包 |
@@ -107,7 +107,7 @@ py2rust 已有体系（出处均为包内文件）：
 
 ## 5. 合并纪律（py2rust 惯例约束，实施时必须遵守）
 
-1. **provenance 记录**：任何合并以 `references/provenance.md` 追加一条导入记录的形式完成——来源身份（github.com/google/anneal，本地快照提交 `fa98762`，建议记录源树 SHA-256）、改编范围（"提炼方法论、去 Lean 化、无代码导入"）、验证边界（"导入日期不是验证日期"）。
+1. **provenance 记录**：任何合并以 `references/provenance.md` 追加一条导入记录的形式完成——来源身份（github.com/google/anneal，快照提交 `fa98762`，建议记录源树 SHA-256）、改编范围（"提炼方法论、去 Lean 化、无代码导入"）、验证边界（"导入日期不是验证日期"）。
 2. **许可证**：anneal 为 BSD-2-Clause OR Apache-2.0 OR MIT 三选一（仓库根 LICENSE-* 文件，技术栈报告 §三；`LICENSE-BSD` 仅两条再分发条件，无 BSD-3 的"不得用名背书"条款，crate `license` 字段实测同为 BSD-2-Clause）；py2rust 为 Apache-2.0，Apache 分支兼容。若引用 anneal 文档原文语句，NOTICE 归属相应作者（Fuchsia Authors / Google）。
 3. **导航链改动**（实施时逐项核对）：新 reference 需同步改 `references/index.md` 节号表、`SKILL.md` 相应阶段行；专档增补需改 `web-service/index.md` 参考资料表。py2rust 分章互引用"规则 ID/章节号"（setup.md §0.1 约定不用行号）。
 4. **术语本地化 + 来源案例定位**：anneal 术语（receipt/tripwire/guard mutation/lockstep）翻译为包内中文术语并显式标注"来源案例 anneal，非本包当前事实"——对应 SKILL.md §1"历史路径或工具能力不是当前事实"纪律。

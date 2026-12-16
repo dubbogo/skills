@@ -22,6 +22,8 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 
 The review package indexes 10 repository profiles and historical diagnostic material. Fork identities remain separate. Diagnostic experience does not automatically add mandatory checks.
 
+Internal third-party analysis notes live in [analysis/](analysis/README.md); they are working material, not a skill package.
+
 Writing is not reviewing: `review-docs` drafts and fact-checks documentation, while reviewing an existing document or a documentation PR — with findings, severity and a merge verdict — belongs to [`review-prs`](review-prs/SKILL.md).
 
 When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Windows: `%USERPROFILE%\pr-review`). Set it to use another task-specific location.

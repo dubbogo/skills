@@ -1,6 +1,6 @@
 # Anneal 第一性原理与设计巧思分析
 
-- **分析对象**：`/home/alex/test/github/anneal`（Google Anneal —— 面向 Rust 的形式化验证器，将 `cargo check` 式的类型安全承诺扩展到 unsafe Rust 与开发者自定义契约）
+- **分析对象**：[google/anneal](https://github.com/google/anneal)@`fa98762460690f7f73f59539f0b3488c94dcabbe`（Google Anneal —— 面向 Rust 的形式化验证器，将 `cargo check` 式的类型安全承诺扩展到 unsafe Rust 与开发者自定义契约）
 - **数据来源**：本地仓库直读（只读分析，未修改任何文件、未运行 cargo 命令）。实际深读的关键文件：
   - 文档：`README.md`、`META_PRINCIPLES.md`、`PRINCIPLES.md`、`THREAT_MODEL.md`、`docs/how-anneal-earns-trust.md`、`docs/trust-model.md`、`docs/trust/elaborator-containment-design.md`、`docs/architecture/README.md`
   - TCB 源码：`trusted/anneal-tcb-verify/src/{main.rs,lib.rs}`、`trusted/audit/src/{lib.rs,cargo_boundary.rs}`、`trusted/audit/TrustedBoundary/{KernelAudit.lean,TargetAudit.lean,Preflight.lean}`、`trusted/core-verified/src/lib.rs`、`trusted/cargo-anneal/src/sandbox.rs`、`trusted/rustc-capture/src/tripwires.rs`
