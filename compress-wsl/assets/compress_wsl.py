@@ -16,6 +16,7 @@ WSL2 的 ext4.vhdx 只增不减；本脚本把发行版完整导出为 tar，注
 from __future__ import annotations
 
 import argparse
+import builtins
 import re
 import subprocess
 import sys
@@ -580,19 +581,27 @@ def main(argv: list[str] | None = None) -> None:
     code, _ = run_wsl(["--export", distro, str(backup_tar)])
     if code != 0 or not backup_tar.is_file():
         fail("导出失败：tar 不存在，尚未注销发行版（清理已删除的缓存与旧日志不可恢复）")
-    tar_gb = round(backup_tar.stat().st_size / (1024**3), 2)
+    tar_gb = builtins.round(backup_tar.stat().st_size / (1024**3), 2)
     print(f"导出完成: {tar_gb} GB")
     if tar_gb < floor_gb:
         fail(f"tar {tar_gb} GB 小于下限 {floor_gb} GB（实际用量 {used_gb} GB），"
              "明显异常，终止（保留 tar 供排查）")
 
-    print(f"=== 步骤 7: 注销原发行版 {distro}（破坏性；tar 已通过校验） ===")
+    print(f"=== 步骤 7: 注销原发行版 {distro}（破坏性；tar 已检查存在与体积） ===")
     code, _ = run_wsl(["--unregister", distro])
     if code != 0:
         fail("注销失败", f"保留 tar：{quote_windows_arg(str(backup_tar))}")
 
     print(f"=== 步骤 8: 重新导入到 {import_path} ===")
-    code, _ = run_wsl(["--import", distro, import_path, str(backup_tar), "--version", "2"])
+    try:
+        code, _ = run_wsl(["--import", distro, import_path, str(backup_tar), "--version", "2"])
+    except BaseException:
+        print(
+            "[恢复] 导入可能已被中断；先用 `wsl -l -v` 确认状态，必要时执行："
+            f"{recovery_command(distro, import_path, str(backup_tar))}",
+            file=sys.stderr,
+        )
+        raise
     if code != 0:
         fail("导入失败！", f"恢复命令：{recovery_command(distro, import_path, str(backup_tar))}")
 

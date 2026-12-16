@@ -15,7 +15,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [task-issue](task-issue/SKILL.md) | Clarifying requirements, preparing Task Issues, or implementing approved contracts | Reviewable contracts and evidence-bound handoffs |
 | [x2rust](x2rust/SKILL.md) | Migrating Python code to Rust, or assessing a TypeScript, Go or Java migration (analysis only) | Shared migration framework, language adapters, verification/evidence and optional Python web-service profile |
 | [review-prs](review-prs/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
-| [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with a verified export tar and a default-user check |
+| [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with an export tar checked for existence and size and a default-user check |
 | [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate, including browser-hosted AI accounts as participants | Attributed viewpoints and evidence-based synthesis |
 | [review-docs](review-docs/SKILL.md) | Writing source-backed release, migration or API documentation | Evidence-checked technical documentation |
 | [web-ai-review](web-ai-review/SKILL.md) | Running a PR review through browser-hosted AI accounts (ChatGPT with a GitHub connector, Gemini, Grok, Qwen, DeepSeek, Kimi) | Multi-account findings arbitrated locally against the exact head |
@@ -94,7 +94,7 @@ python -m pip install -r requirements-dev.txt
 python -m pip check
 python -m ruff check scripts tests
 python -m ruff format --check scripts tests
-python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets
+python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets web-ai-review/scripts
 python scripts/validate.py
 python -m unittest discover -s tests -v
 python -m scripts.package --output-dir dist
