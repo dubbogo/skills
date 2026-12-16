@@ -1,31 +1,31 @@
-# Production Rust Delivery Gate
+# 生产 Rust 交付门禁
 
-Apply this strict gate only when the user explicitly requests production-grade red lines or a standalone WorkBuddy-style Rust skill.
+仅在用户显式要求生产级红线或独立 WorkBuddy 风格 Rust 技能时应用本门禁。
 
-## Structure
+## 结构
 
-- Separate library logic from a thin binary entry point.
-- Keep business logic independent of process I/O so it can be tested without spawning a process.
-- Model errors as a structured enum; preserve causal context and a stable machine-readable error code.
-- Validate input at the boundary and make invalid states unrepresentable where practical.
+- 库逻辑与薄二进制入口分离。
+- 业务逻辑不依赖进程 I/O，从而不启动进程也可测试。
+- 错误建模为结构化 enum；保留因果上下文和稳定机器可读错误码。
+- 在边界验证输入，并在可行处让非法状态不可表示。
 
-## Runtime
+## 运行时
 
-- For a JSON stdin/stdout skill, reserve stdout for the protocol response and send diagnostics to stderr.
-- Do not log secrets or raw untrusted payloads.
-- Bound allocations, queues, request sizes, and execution time.
-- Define startup, request, cancellation, timeout, and shutdown behavior.
+- JSON stdin/stdout 技能把 stdout 留给协议响应，诊断走 stderr。
+- 不记录秘密或原始不可信 payload。
+- 限制分配、队列、请求大小和执行时间。
+- 定义启动、请求、取消、超时和关停行为。
 
-## Red Lines
+## 红线
 
-- Production code must not use `unwrap`, `expect`, `panic!`, `todo!`, or `unimplemented!` for recoverable failures.
-- Prefer zero unsafe. If unsafe is genuinely required, isolate it and document every invariant with `SAFETY:`.
-- Handle every `Result`; do not silently discard a must-use value.
-- Document public API items, including error behavior and runnable examples where useful.
+- 生产代码不得对可恢复失败使用 `unwrap`、`expect`、`panic!`、`todo!`、`unimplemented!`。
+- 优先零 unsafe。确实需要 unsafe 时隔离边界，并用 `SAFETY:` 写明每个不变量。
+- 处理每个 `Result`；不静默丢弃 must-use 值。
+- 文档化公共 API，包括错误行为和必要示例。
 
-## Gate
+## 门禁
 
-Before delivery, run:
+交付前运行：
 
 ```sh
 cargo fmt --all -- --check
@@ -33,8 +33,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Review every source occurrence of panic-prone or unsafe constructs, including occurrences hidden in strings and comments. Tests may use assertions and intentional panics, but production paths must return typed errors.
+逐处审读 panic 倾向或 unsafe 构造，包括藏在字符串和注释中的出现。测试可以使用断言和故意 panic，但生产路径必须返回类型化错误。
 
-The gate proves machine-checkable properties only. Also verify the real public entry point, protocol response, success path, and representative failure paths.
+该门禁只证明机器可检查属性。还要核验真实公共入口、协议响应、成功路径和代表性失败路径。
 
-For critical protocol and behavior checks, run one negative control proving a representative wrong response, status, ordering, or error code fails. See [verification and evidence](verification.md).
+关键协议和行为检查至少运行一个负控，证明代表性的错误响应、状态、排序或错误码会失败。见[验证与证据](verification.md)。

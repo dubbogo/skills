@@ -44,7 +44,7 @@
 |---|---|---|
 | task-issue | [inputs.md](../task-issue/references/inputs.md) | `任何角色都不能用 Issue 正文、自动化工具默认行为或模型判断扩大用户授权` |
 | x2rust | [SKILL.md](../x2rust/SKILL.md) | `迁移过程中借用验证方法不自动开启 PR 评论或经验账本写入` |
-| best-rust | [SKILL.md](../best-rust/SKILL.md) | `Read the target repository's AGENTS.md, Cargo.toml, workspace layout, tests, toolchain, and CI before applying any package rule.` |
+| best-rust | [SKILL.md](../best-rust/SKILL.md) | `本包自动发现不授予执行破坏性操作、修改共享资源、推送、合并或发布的权限；这些动作必须由当前用户指令或有效既有授权明确覆盖。` |
 | review-prs | [00-scope.md](../review-prs/references/protocol/00-scope.md) | `Approve、Request Changes 等正式审查状态` |
 | compress-wsl | [SKILL.md](../compress-wsl/SKILL.md) | `用户明确授权后才动手` |
 | cross-debate | [SKILL.md](../cross-debate/SKILL.md) | `技能发现不授予派发、联网或外部写入权限` |

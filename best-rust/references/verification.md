@@ -1,55 +1,55 @@
-# Verification and Evidence
+# 验证与证据
 
-This page adapts the strongest general parts of `x2rust`'s verification method for ordinary Rust engineering and review. It does not copy the migration-specific language adapters, Oracle recording workflow, bridge ownership rules, or verification ledger. For a source-language migration, use `x2rust`; do not reconstruct that scope here.
+本页改编自本仓库 `x2rust` 通用验证方法中最通用的部分，用于普通 Rust 工程与审查。它不复制迁移专属语言适配器、Oracle 记录流程、bridge 所有权规则或验证台账。源语言迁移任务请使用 `x2rust`，不要在这里重建该范围。
 
-## Evidence Binding
+## 证据绑定
 
-Every conclusion names the inputs it depends on:
+每个结论写明依赖输入：
 
-| Conclusion | Inputs |
+| 结论 | 输入 |
 | --- | --- |
-| Build passes | Rust source, Cargo manifest and lockfile, toolchain, features, target, environment |
-| Tests pass | Source, build artifact, test selection, assertions and runtime environment |
-| Benchmark result | Artifact, workload, machine, parallelism, resource limits and timing method |
-| Audit result | Source snapshot, dependency versions, scope, reviewer and tools actually run |
+| 构建通过 | Rust 源码、Cargo manifest 与 lockfile、工具链、feature、target、环境 |
+| 测试通过 | 源码、构建产物、测试选择、断言和运行环境 |
+| 基准结果 | 产物、工作负载、机器、并行度、资源限制和计时方法 |
+| 审计结果 | 源码快照、依赖版本、范围、reviewer 和实际运行的工具 |
 
-If an input changes, the affected result is stale. Reuse evidence only when the unchanged prerequisites and current applicability are recorded.
+输入变化后，受影响结果过期。只有在记录了未变前提和当前适用性时，才复用证据。
 
-For uncommitted work, record the branch, `HEAD`, working-tree state, relevant diff, new files, and artifact identity. A bare `HEAD` does not describe a dirty tree.
+未提交工作要记录分支、`HEAD`、工作区状态、相关 diff、新文件和产物身份；裸 `HEAD` 不描述 dirty tree。
 
-## Test Effectiveness
+## 测试有效性
 
-Passing output alone does not prove a test can catch a defect. For a critical behavior, confirm at least once that an intentionally wrong implementation fails:
+只看通过输出不能证明测试能捕获缺陷。关键行为至少一次用故意错误实现确认失败：
 
-- Seed a representative wrong return value, error, ordering, or state change and require the test to fail.
-- For an entry-point or feature-selection test, force an unavailable backend or stale artifact and require the test to reject it.
-- Do not manufacture failure through a broken import, deleted assertion, unrelated missing API, or environment error.
-- Run probes in an isolated copy; restore and verify the final tree before reporting.
+- 植入有代表性的错误返回值、错误、排序或状态变化，并要求测试失败。
+- 入口或 feature 选择测试要强制不可用 backend 或过期产物，并要求测试拒绝。
+- 不用损坏 import、删除断言、无关缺失 API 或环境错误制造失败。
+- 探针在隔离副本中运行；报告前恢复并核验最终工作树。
 
-`N/M` describes verified required behaviors, not line coverage. `N=0` or an unobserved path is `N/A`, not 0%.
+`N/M` 描述已验证的必要行为，不是行覆盖率。`N=0` 或未观察路径记 `N/A`，不写 0%。
 
-## Gate Discipline
+## 门禁纪律
 
-Classify each required gate as `PASS`, `FAIL`, `BLOCKED`, or `NOT_RUN`. Use `N/A` only with the reason it does not apply.
+每个必要门禁标注 `PASS`、`FAIL`、`BLOCKED` 或 `NOT_RUN`。只有明确不适用并写明原因才用 `N/A`。
 
-- `PASS` requires a successful run and meaningful assertions or checks. Zero selected tests, a skipped job, or a neutral workflow conclusion is not a pass.
-- Environment limitations leave the requirement `BLOCKED` or `NOT_RUN`; they do not convert the risk into a product failure or a pass.
-- When citing CI, verify the checked-out commit, actual command, selected packages, target, features, platform, and test count. Job names and an overall green state are not coverage evidence.
-- Record skipped or allow flags that reduce verification strength. The affected conclusion is `INCOMPLETE`, not complete.
+- `PASS` 需要成功运行和有意义的断言或检查；零个选中测试、跳过 job 或中性 workflow 结论不是通过。
+- 环境限制保持 `BLOCKED` 或 `NOT_RUN`；它不把风险转换成产品失败或通过。
+- 引用 CI 时核对 checkout commit、真实命令、选中 package、target、feature、平台和测试数。job 名和整体绿色不是覆盖证据。
+- 记录降低验证强度的 skip 或 allow 参数；受影响结论写 `INCOMPLETE`。
 
-## Compatibility Checks
+## 兼容性检查
 
-Compare the contract, not superficial output: types, ordering, numerical precision, error kind and stable code, required text, transaction boundaries, cancellation, timeout, idempotency, and resource release. Check persistence identity, content hashes, projection versions, sorting, and cache binding separately.
+比较契约而不是表面输出：类型、排序、数值精度、错误类型和稳定码、必需文本、事务边界、取消、超时、幂等和资源释放。持久化身份、内容 hash、projection 版本、排序和缓存绑定分别核对。
 
-If output changes require an index rebuild or data migration, report an explicit compatibility change; do not submit it as an equivalent refactor.
+输出变化需要索引重建或数据迁移时，明确报告兼容性变化；不能包装成等价重构。
 
-## Reporting
+## 报告
 
-Findings include location, trigger input or timing, impact, evidence, and minimal correction direction. Merge findings with the same root cause. Separate:
+Finding 包含位置、触发输入或时序、影响、证据和最小修正方向；同根因合并。区分：
 
-- introduced or widened by this change;
-- pre-existing on the base;
-- test-facility issue;
-- environment issue.
+- 本次变更引入或扩大；
+- Base 上已存在；
+- 测试设施问题；
+- 环境问题。
 
-For migration work, report Rust execution-path counts separately from behavior-match counts. A bridge, adapter, or source-language fallback running is not the same as algorithm fallback. Do not invent speedup ratios, coverage percentages, or full-test results.
+迁移任务把 Rust 执行路径数和行为匹配数分开报告。bridge、adapter 或源语言 fallback 运行不等于算法 fallback。不虚构加速比、覆盖率或全量测试结果。

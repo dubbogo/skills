@@ -63,6 +63,12 @@
 
 ## 2026-12-16 `x2rust` Planned 语言参考扩展
 
+## 2026-12-17 `best-rust` 验证方法改编
+
+按维护者决策新增原创 `best-rust` 包，用于普通 Rust 工程、审计、严格生产交付和迁移验收路由。维护者本地 Rust 工作流实验和 marketplace 草稿没有清晰独立许可证或贡献授权，未复制其源文本、脚本、模板、图标或元数据；只复用任务分解、路由概念和工程教训，包内来源记录见 [best-rust 的 provenance](../best-rust/references/provenance.md)。
+
+`best-rust/references/verification.md` 改编自 `x2rust` 通用验证参考中的一般性证据、负控、门禁、兼容性和报告概念，许可为 Apache-2.0；迁移专属 Oracle 记录、语言适配器、bridge 所有权和验证台账保留在 `x2rust`。
+
 按维护者指示，扩展 TypeScript、Go、Java 的 Planned 分析参考。来源与改编边界如下：`port-to-rust` 提交 `c5fc3cd`（MIT，类型/语义/crate/测试参考，许可证在 `x2rust/licenses/MIT-port-to-rust.txt`）；`JavaRustTrans` 提交 `b795455`（Apache-2.0，Java 算法翻译规则 JSON 与失败类别参考，许可证在 `x2rust/licenses/Apache-2.0-java2rust.txt`）；`legacy-code-migration-agent-skill` 提交 `99b59b3`（MIT，语义差距/Oracle/策略评分方法论，许可证在 `x2rust/licenses/MIT-legacy-code-migration-agent-skill.txt`）；`codebase-rewriter` 提交 `f2e9b89`（无许可证，仅作为结构思路参考，未复制原文）。
 
 导入范围与逐项改编边界见 [x2rust 的 provenance](../x2rust/references/provenance.md)。TypeScript、Go、Java 保持 `Planned`：本次仅新增分析与规划参考，不新增可执行迁移器、运行时依赖或语言状态升级。由于来源材料未作为完整工作树随本次导入保存，`source-manifest.json` 只登记来源身份与许可证位置，不补造无法核对的材料级 SHA-256。

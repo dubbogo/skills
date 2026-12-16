@@ -1,9 +1,9 @@
-# Provenance
+# 来源记录
 
-`best-rust` is an original Apache-2.0 package created for this repository. It was informed conceptually by the maintainer's local Rust workflow experiments and marketplace drafts, but it does not copy their source text, scripts, templates, icons, or metadata. Those inputs carried no clear standalone license or contribution grant, so only task decomposition, routing concepts, and engineering lessons were reused.
+`best-rust` 是为本仓库原创的 Apache-2.0 包。维护者本地 Rust 工作流实验和 marketplace 草稿只启发了任务分解、路由概念和工程教训；这些输入没有清晰的独立许可证或贡献授权，因此未复制其源文本、脚本、模板、图标或元数据。
 
-The package intentionally provides a concise protocol rather than a merged copy of the drafts. Third-party content, generated marketplace metadata, host-specific paths, and external skeleton dependencies were excluded.
+本包有意提供简明协议，而不是草稿的合并拷贝。第三方内容、生成 marketplace 元数据、宿主专属路径和外部骨架依赖均被排除。
 
-`references/verification.md` is an original Apache-2.0 adaptation of general evidence, negative-control, gate, compatibility, and reporting concepts from the repository's Apache-2.0 `x2rust` common verification layer. Migration-specific Oracle recording, language adapters, bridge ownership, and the verification ledger remain in `x2rust`.
+`references/verification.md` 是对本仓库 Apache-2.0 `x2rust` 通用验证层中一般性证据、负控、门禁、兼容性和报告概念的原地改编。迁移专属 Oracle 记录、语言适配器、bridge 所有权和验证台账保留在 `x2rust`。
 
-When extending it, preserve source provenance and licensing in `docs/source-manifest.json`.
+扩展时在 `docs/source-manifest.json` 和本页保留来源与许可证边界。
