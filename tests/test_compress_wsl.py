@@ -4,6 +4,7 @@
 import contextlib
 import importlib.util
 import io
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -554,7 +555,11 @@ class InterruptedImportTest(unittest.TestCase):
         def run_wsl(args, capture=False):
             if args[:1] == ["--export"]:
                 path = Path(args[-1])
-                path.write_bytes(b"x" * (5_400_000 + 1))
+                with tarfile.open(path, "w") as archive:
+                    for name in ("./etc/wsl.conf", "./etc/hostname"):
+                        info = tarfile.TarInfo(name)
+                        info.size = 5_400_000
+                        archive.addfile(info, io.BytesIO(b"x" * info.size))
                 return 0, []
             if args[:1] == ["--unregister"]:
                 return 0, []
@@ -587,6 +592,133 @@ class InterruptedImportTest(unittest.TestCase):
         output = self._run_main_until_import(OSError("disk vanished"))
         self.assertIn("wsl --import", output)
         self.assertIn("wsl -l -v", output)
+
+
+class SkipCleanTest(unittest.TestCase):
+    """--skip-clean 只跳过内部清理；socket 清理必须照常执行。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.original_platform = self.module.sys.platform
+        self.original_floor = self.module.tar_floor_gb
+        self.original_disk_usage = self.module.disk_usage
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.module.sys.platform = self.original_platform
+        self.module.tar_floor_gb = self.original_floor
+        self.module.disk_usage = self.original_disk_usage
+
+    def _run_main(self, arguments, run_bash_calls):
+        self.module.sys.platform = "win32"
+        self.module.tar_floor_gb = lambda used_gb, user_min_gb: 0.001
+        self.module.disk_usage = lambda volume: type("Usage", (), {"free": 10**12})()
+        import_path = self.root / "import"
+        backup_dir = self.root / "backup"
+
+        self.module.list_distros = lambda: ["Ubuntu"]
+        self.module.detect_import_path = lambda distro: str(import_path)
+        self.module.used_kb_of_root = lambda distro: 1_000_000
+        self.module.read_wsl_conf = lambda distro: "[user]\ndefault=alex\n"
+
+        def run_bash(distro, script):
+            run_bash_calls.append(script)
+
+        self.module.run_bash = run_bash
+
+        def run_wsl(args, capture=False):
+            if args[:1] == ["--export"]:
+                path = Path(args[-1])
+                with tarfile.open(path, "w") as archive:
+                    for name in ("./etc/wsl.conf", "./etc/hostname"):
+                        info = tarfile.TarInfo(name)
+                        info.size = 5_400_000
+                        archive.addfile(info, io.BytesIO(b"x" * info.size))
+                return 0, []
+            return 0, []
+
+        self.module.run_wsl = run_wsl
+        self.module.shutdown_wsl = lambda step, fatal=True: None
+        self.module.ensure_default_user = lambda *args, **kwargs: None
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            self.module.main(
+                [
+                    "--distro",
+                    "Ubuntu",
+                    "--backup-dir",
+                    str(backup_dir),
+                    "--import-path",
+                    str(import_path),
+                    *arguments,
+                ]
+            )
+        return stdout.getvalue()
+
+    def test_default_run_still_cleans_the_interior(self):
+        calls = []
+        output = self._run_main([], calls)
+        self.assertIn("内部清理完成", output)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], self.module.CLEAN_SCRIPT)
+        self.assertEqual(calls[1], self.module.SOCKET_SCRIPT)
+
+    def test_skip_clean_preserves_logs_but_still_cleans_sockets(self):
+        calls = []
+        output = self._run_main(["--skip-clean"], calls)
+        self.assertIn("跳过内部清理", output)
+        self.assertNotIn("内部清理完成", output)
+        self.assertEqual(calls, [self.module.SOCKET_SCRIPT])
+
+
+class VerifyTarTest(unittest.TestCase):
+    """注销前必须能读 tar 结构；坏 tar 或缺关键文件都不能走到注销。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def _write_tar(self, path, include_conf=True, truncate=False):
+        with tarfile.open(path, "w") as archive:
+            names = (
+                ("./etc/wsl.conf", "./etc/hostname")
+                if include_conf
+                else ("./etc/hostname", "./usr/bin/env")
+            )
+            for name in names:
+                info = tarfile.TarInfo(name)
+                info.size = 5_400_000
+                archive.addfile(info, io.BytesIO(b"x" * info.size))
+        if truncate:
+            data = path.read_bytes()
+            path.write_bytes(data[: max(1, len(data) // 2)])
+
+    def test_a_valid_tar_passes(self):
+        path = self.root / "good.tar"
+        self._write_tar(path)
+        self.module.verify_tar(path, "Ubuntu")
+
+    def test_a_truncated_tar_is_refused(self):
+        path = self.root / "bad.tar"
+        self._write_tar(path, truncate=True)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit):
+                self.module.verify_tar(path, "Ubuntu")
+        self.assertIn("结构校验失败", stderr.getvalue())
+
+    def test_a_tar_without_wsl_conf_is_refused(self):
+        path = self.root / "foreign.tar"
+        self._write_tar(path, include_conf=False)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit):
+                self.module.verify_tar(path, "Ubuntu")
+        self.assertIn("./etc/wsl.conf", stderr.getvalue())
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@
 | [task-issue](task-issue/SKILL.md) | 核实需求、拆 Task Issue、执行已批准契约 | 可审阅的契约与带证据的编码交接 |
 | [x2rust](x2rust/SKILL.md) | 实施 Python → Rust 迁移，或评估 TypeScript、Go、Java 迁移（仅分析） | 通用迁移框架、语言适配器、验证与证据、可选 Python Web 服务专档 |
 | [review-prs](review-prs/SKILL.md) | PR 初审、更新复审、合并条件判断 | 当前快照的问题及获授权的行内评论 |
-| [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附检查过存在与体积的导出 tar 与默认用户检查 |
+| [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附检查过结构与体积的导出 tar 与默认用户检查 |
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询（含网页版 AI 账号作为参与方） | 标明来源的观点与基于证据的综合结论 |
 | [review-docs](review-docs/SKILL.md) | 基于源码撰写发布说明、迁移指南或 API 文档 | 经过事实核查的技术文档 |
 | [web-ai-review](web-ai-review/SKILL.md) | 用网页版 AI 账号（挂 GitHub 连接器的 ChatGPT、Gemini、Grok、Qwen、DeepSeek、Kimi）评审 PR | 多账号结论，并按 exact head 在本地仲裁 |
