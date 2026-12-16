@@ -33,6 +33,17 @@ license: Apache-2.0
 
 ## 模式、快照与停止条件
 
+持续双 Agent 的状态流转（细则见下列条目与 [检查点](references/checkpoints.md)）：
+
+```
+批准契约 → 开工快照 → 验证者读取快照并反馈 → CONTINUE 后开工 → 检查点核验
+                                                          ├─ 通过 → 进入下一检查点
+                                                          ├─ CORRECT（仅修契约内问题）→ 再核验
+                                                          └─ HOLD（同一验收项连续两轮正式纠偏仍失败；必需证据或环境 BLOCKED / NOT_RUN；范围或权限需改变；未授权外部写；快照无法确认）→ 暂停，报告调整建议
+```
+
+HOLD 的完整判据以 [检查点](references/checkpoints.md) 为准，上图只是概览。
+
 - 持续双 Agent 是该 harness 的默认执行模式：验证者实际读取开工快照并反馈 `CONTINUE` 后开工。宿主不能提供独立上下文、快照传递和反馈控制时，如实报告能力缺口。
 - `FINAL_INDEPENDENT_REVIEW`、`SELF_CHECK_ONLY` 按获批契约和模式执行；已有模式批准继续有效。不能自行降级，再把自检称为独立验证。
 - 快照包含 HEAD、staged/unstaged diff、未跟踪内容、submodule、构建环境及契约版本；未提交工作不能只用 HEAD 标识。验证者只读交付快照，执行测试或反证使用可重建的独立副本。

@@ -413,5 +413,112 @@ class ShutdownTest(unittest.TestCase):
         self.module.shutdown_wsl("关闭 WSL", fatal=False)
 
 
+class PreflightOnlyTest(unittest.TestCase):
+    """--preflight-only 只做查询类检查；任何写入或破坏性调用都必须不发生。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.original_platform = self.module.sys.platform
+        self.module.sys.platform = "win32"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+        class _Usage:
+            free = 10**12  # 足够大，让空间检查通过
+
+        self.module.list_distros = lambda: ["Ubuntu"]
+        self.module.detect_import_path = lambda distro: None
+        self.module.used_kb_of_root = lambda distro: 10 * 1024 * 1024
+        self.module.disk_usage = lambda volume: _Usage()
+
+        def forbidden(name):
+            def _raise(*args, **kwargs):
+                raise AssertionError(f"{name} must not run under --preflight-only")
+
+            return _raise
+
+        for name in (
+            "prepare_import_dir",
+            "run_wsl",
+            "run_bash",
+            "read_wsl_conf",
+            "shutdown_wsl",
+            "ensure_default_user",
+        ):
+            setattr(self.module, name, forbidden(name))
+
+    def tearDown(self):
+        self.module.sys.platform = self.original_platform
+
+    def test_preflight_passes_without_writing_or_destructive_calls(self):
+        backup = self.root / "backup"
+        target = self.root / "target"
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            self.module.main(
+                [
+                    "--distro",
+                    "Ubuntu",
+                    "--import-path",
+                    str(target),
+                    "--backup-dir",
+                    str(backup),
+                    "--preflight-only",
+                ]
+            )
+        self.assertIn("预检通过", stdout.getvalue())
+        self.assertFalse(backup.exists(), "preflight must not create the backup directory")
+        self.assertFalse(target.exists(), "preflight must not create the import directory")
+
+    def test_preflight_rejects_import_path_that_is_a_file(self):
+        target = self.root / "target"
+        target.write_text("")
+        with self.assertRaises(SystemExit):
+            self.module.main(
+                ["--distro", "Ubuntu", "--import-path", str(target), "--preflight-only"]
+            )
+
+    def test_preflight_rejects_import_path_with_foreign_vhdx(self):
+        target = self.root / "target"
+        target.mkdir()
+        (target / "debian.ext4.vhdx").write_bytes(b"")
+        with self.assertRaises(SystemExit):
+            self.module.main(
+                ["--distro", "Ubuntu", "--import-path", str(target), "--preflight-only"]
+            )
+
+    def test_preflight_allows_original_import_path_with_current_vhdx(self):
+        target = self.root / "target"
+        target.mkdir()
+        (target / "ext4.vhdx").write_bytes(b"")
+        self.module.detect_import_path = lambda distro: str(target)
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            self.module.main(["--distro", "Ubuntu", "--preflight-only"])
+        self.assertIn("预检通过", stdout.getvalue())
+
+    def test_preflight_rejects_backup_path_that_is_a_file(self):
+        backup = self.root / "backup"
+        backup.write_text("")
+        target = self.root / "target"
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as raised:
+                self.module.main(
+                    [
+                        "--distro",
+                        "Ubuntu",
+                        "--import-path",
+                        str(target),
+                        "--backup-dir",
+                        str(backup),
+                        "--preflight-only",
+                    ]
+                )
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("备份目录", stderr.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,7 @@ WSL2 的 ext4.vhdx 只增不减；本脚本把发行版完整导出为 tar，注
 
 用法::
 
+    python compress_wsl.py --distro Ubuntu --preflight-only   # 预检：非破坏；读取用量会启动发行版并执行启动命令
     python compress_wsl.py --distro Ubuntu
     python compress_wsl.py --distro Ubuntu --backup-dir D:\\wsl-backup \
         --import-path D:\\WSL\\Ubuntu --default-user alex --min-tar-gb 5
@@ -379,8 +380,8 @@ def ensure_default_user(distro: str, conf_text: str, default_user: str | None) -
     print(f"已写入 [user] default={default_user}")
 
 
-def prepare_import_dir(import_path: str, original_path: str | None = None) -> Path:
-    """确保导入目录存在，且不是一个会让 wsl --import 失败的已有目标。
+def validate_import_dir(import_path: str, original_path: str | None = None) -> Path:
+    """检查导入目标不是一个会让 wsl --import 失败的已有目标。
 
     目标已存在但不是目录，或里面躺着别的发行版的 ext4.vhdx 时，导入会在发行版
     注销之后才失败——那时数据只剩 tar。注册表原路径里的 vhdx 属于当前发行版，
@@ -395,6 +396,29 @@ def prepare_import_dir(import_path: str, original_path: str | None = None) -> Pa
             if vhdx:
                 fail(f"导入路径 {directory} 已包含 {vhdx[0].name}，可能属于其他发行版；"
                      "请换一个空目录")
+    return directory
+
+
+def validate_backup_dir(backup_dir: str) -> Path:
+    """检查备份目标不是一个会让导出失败的已有文件；缺失目录允许，稍后创建。"""
+    directory = Path(backup_dir)
+    if directory.exists() and not directory.is_dir():
+        fail(f"备份目录 {directory} 已存在且不是目录，请换一个目录")
+    ancestor = directory
+    while not ancestor.exists():
+        parent = ancestor.parent
+        if parent == ancestor:
+            return directory
+        ancestor = parent
+    if not ancestor.is_dir():
+        fail(f"备份目录 {directory} 的已存在父路径 {ancestor} 不是目录，请换一个不存在的目录")
+    return directory
+
+
+def prepare_import_dir(import_path: str, original_path: str | None = None) -> Path:
+    """确保导入目录存在；只读校验见 validate_import_dir。"""
+    directory = validate_import_dir(import_path, original_path)
+    if directory.exists():
         return directory
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -433,6 +457,10 @@ def main(argv: list[str] | None = None) -> None:
                         help="导入后的默认用户（默认解析 wsl.conf）")
     parser.add_argument("--min-tar-gb", type=float, default=0.0,
                         help="导出 tar 的绝对下限（GB）；默认按实际用量的一半自动判断")
+    parser.add_argument("--preflight-only", action="store_true",
+                        help="只做预检（发行版存在性、路径、空间）后退出，只查询、不做写入或破坏性操作；"
+                             "不创建目录、不读写 wsl.conf、不清理、不导出、不注销"
+                             "（读取根分区用量会启动未运行的发行版，其配置的启动命令也会执行）")
     args = parser.parse_args(argv)
 
     distro = args.distro
@@ -459,10 +487,13 @@ def main(argv: list[str] | None = None) -> None:
         Path(resolved_path(import_path).anchor or resolved_path(import_path)) / "wsl-backup"
     )
     backup_root = Path(backup_dir)
-    try:
-        backup_root.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        fail(f"无法创建备份目录 {backup_root}：{exc}")
+    validate_import_dir(import_path, original_path)
+    validate_backup_dir(str(backup_root))
+    if not args.preflight_only:
+        try:
+            backup_root.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            fail(f"无法创建备份目录 {backup_root}：{exc}")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     backup_tar = backup_root / f"{distro}-backup-{stamp}.tar"
     wsl_conf_backup = backup_root / f"{distro}-wsl.conf-{stamp}.txt"
@@ -493,6 +524,11 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{volume} 可用 {free_gb} GB；需 >= {round(required_gb, 1)} GB")
         if free_gb < required_gb:
             fail(f"{volume} 可用不足 {round(required_gb, 1)} GB，终止")
+
+    if args.preflight_only:
+        print("=== 预检通过（--preflight-only）：未创建目录，未读写 wsl.conf，未清理、导出或注销 ===")
+        print(f"备份 tar 下限: {round(floor_gb, 2)} GB；去掉 --preflight-only 即可执行完整流程")
+        return
 
     prepare_import_dir(import_path, original_path)
 

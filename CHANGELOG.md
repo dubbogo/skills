@@ -6,6 +6,11 @@
 
 ## Unreleased
 
+- `compress-wsl` adds `--preflight-only`: a query-only run that checks the distro, validates existing import and backup paths and the free space, then exits without creating directories, reading or writing `wsl.conf`, cleaning, exporting or unregistering; reading the root partition usage starts the distro if it is not running and runs its configured boot command. The regression tests assert that no destructive call runs and that unsafe existing paths fail preflight. `SKILL.md` now puts the preflight first.
+- `web-ai-review` moves the site-specific operating notes (new-conversation behavior, Kimi's queued follow-ups, ChatGPT's blank tab, Gemini/Grok PR-link refusals) from `SKILL.md` into `references/channels.md`, so the entry point keeps only the general rules and the site details can change without touching it.
+- `cross-debate` points to `references/web-hosted-participants.md` for the web-participant timeout budget instead of restating the 30 and 120 second figures, so the budget has one authoritative source inside the package.
+- `task-issue` adds a state-flow summary for the continuous dual-agent loop, and `x2rust` adds a phase lookup for its migration rules without renumbering them.
+
 ## v0.9.0 - 2026-12-15
 
 - `web-ai-review` standardizes the findings produced by browser-hosted accounts: model output records a stable reason field, and the cross-check verdict records whether local arbitration accepted the lead. The exact package contract stays with that skill's documentation and regression tests.

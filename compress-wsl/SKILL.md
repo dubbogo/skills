@@ -30,9 +30,14 @@ WSL2 的虚拟磁盘（`ext4.vhdx`）只增不减：发行版内删除文件后�
 包内脚本 [assets/compress_wsl.py](assets/compress_wsl.py) 已把原工作流参数化（无硬编码发行版名、路径、用户名），自动检测导入路径与默认用户：
 
 ```powershell
-# Windows 终端（管理员），从本包目录执行
+# 第一步：预检（只查询，不创建目录、不读写 wsl.conf、不清理、不导出、不注销；读取根分区用量会启动未运行的发行版，其配置的启动命令也会执行）
+python assets\compress_wsl.py --distro Ubuntu --preflight-only
+
+# 第二步：预检通过后，在管理员终端执行完整流程
 python assets\compress_wsl.py --distro Ubuntu
 ```
+
+先跑 `--preflight-only` 确认发行版名、导入路径与空间满足要求，再进入破坏性流程。预检非破坏，但读取用量会启动停止的发行版并执行其配置的启动命令。
 
 可选参数见脚本 docstring：`--backup-dir`（tar 输出目录）、`--import-path`（默认从注册表读原 `BasePath`）、`--default-user`（仅当导入后的 `/etc/wsl.conf` 解析不出有效 `default` 值时才用于写入该键，`default=` 为空值时原地替换；已有有效值时保留原值并忽略此参数，只在日志中提示）、`--min-tar-gb`（tar 绝对下限，默认按实际用量的一半自动判断）。脚本完整行为见 [how-it-works.md](references/how-it-works.md)。
 
