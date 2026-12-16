@@ -252,7 +252,7 @@ def main() -> int:
         raise SystemExit("pass --list or --number")
 
     if args.list:
-        for pr in list_open_pull_requests(check_repo(args.repo), args.limit):
+        for pr in list_open_pull_requests(check_repo(args.repo), args.limit, runner=run_gh):
             head = pr.get("head", {})
             print(
                 "\t".join(
