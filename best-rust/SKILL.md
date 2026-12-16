@@ -43,7 +43,7 @@ Cross-domain tasks follow every applicable route, but one route is primary:
 6. **Minimal surgical changes.** Do not reformat, rename, refactor, or expand scope outside the requested task. Preserve unrelated local changes.
 7. **Audit severity.** Use only P0/P1/P2/P3. P0/P1 must be closed or explicitly authorized before delivery.
 8. **Migration acceptance.** Recorded parity, differential evidence, benchmark evidence, and real-entry verification cannot be replaced by ordinary `cargo test` or code review.
-9. **Production red lines.** Zero production `unwrap/expect/panic/todo/unimplemented`, zero unsafe, structured errors, clean stdout protocol, and fmt/clippy/test gates apply only to the explicit production delivery route.
+9. **Production red lines.** No production `unwrap/expect/panic/todo/unimplemented` for recoverable failures, unsafe only when strictly justified, isolated, and documented with `SAFETY:`, structured errors, clean stdout protocol, and fmt/clippy/test gates apply only to the explicit production delivery route.
 10. **Language.** Default to Simplified Chinese, keeping Rust identifiers, diagnostics, commands, and protocol names in English. Follow the user if they use another language.
 
 ## Module Map
