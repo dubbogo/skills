@@ -249,7 +249,13 @@ class ReproducibilityJobTests(unittest.TestCase):
             (leg / "a.zip").write_bytes(archive)
             (leg / "SHA256SUMS").write_text(sums, encoding="utf-8", newline="\n")
         (root / "_step.sh").write_text(script, encoding="utf-8", newline="\n")
-        return subprocess.run([find_bash(), "_step.sh"], cwd=root, capture_output=True, text=True)
+        (root / "_step.sh").chmod(0o755)
+        return subprocess.run(
+            [find_bash(), "-c", f"cd {root.name} && ./_step.sh"],
+            cwd=root.parent,
+            capture_output=True,
+            text=True,
+        )
 
     def test_summary_step_checks_archives_against_their_manifest(self):
         # Four identical manifests are not enough: a leg whose archive no longer matches
