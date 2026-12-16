@@ -720,6 +720,23 @@ class VerifyTarTest(unittest.TestCase):
                 self.module.verify_tar(path, "Ubuntu")
         self.assertIn("./etc/wsl.conf", stderr.getvalue())
 
+    def test_a_tar_without_wsl_conf_can_be_valid_when_it_was_absent_before_export(self):
+        path = self.root / "no-conf.tar"
+        self._write_tar(path, include_conf=False)
+        self.module.verify_tar(path, "Ubuntu", require_wsl_conf=False)
+
+    def test_corruption_after_valid_headers_is_refused(self):
+        path = self.root / "corrupt-later.tar"
+        self._write_tar(path)
+        data = bytearray(path.read_bytes())
+        data[-2 * 512 - 2] ^= 0xFF
+        path.write_bytes(data)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit):
+                self.module.verify_tar(path, "Ubuntu")
+        self.assertIn("结束块", stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

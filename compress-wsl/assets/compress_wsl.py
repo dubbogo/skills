@@ -154,11 +154,12 @@ def tar_floor_gb(used_gb: float, user_min_gb: float) -> float:
     return max(user_min_gb, round(used_gb * 0.5, 2), 0.05)
 
 
-def verify_tar(backup_tar: Path, distro: str) -> None:
+def verify_tar(backup_tar: Path, distro: str, require_wsl_conf: bool = True) -> None:
     """读取导出 tar 的成员头，确认它是结构完整且能恢复当前发行版的 tar。
 
-    只遍历头部，不逐字节读文件内容，因此无法发现文件内容损坏；这是在注销前
-    能做的最小、无额外依赖的结构校验。
+    遍历成员头检查校验和，再确认文件以 tar 的两个零块结尾，防止后续头部
+    损坏或截断被当成正常结束。不逐字节校验文件内容；这是在注销前能做的
+    最小、无额外依赖的结构校验。
     """
     members = []
     try:
@@ -175,10 +176,21 @@ def verify_tar(backup_tar: Path, distro: str) -> None:
             "导出 tar 的成员数过少，不像完整发行版导出",
             f"尚未注销 {distro}，可重跑导出",
         )
-    if "./etc/wsl.conf" not in members:
+    if require_wsl_conf and "./etc/wsl.conf" not in members:
         fail(
             "导出 tar 缺少关键文件：./etc/wsl.conf",
             f"tar 不像 {distro} 的完整导出；尚未注销发行版，可重跑导出",
+        )
+    data = backup_tar.read_bytes()
+    with tarfile.open(backup_tar, "r") as archive:
+        last = archive.getmembers()[-1]
+        payload_end = last.offset_data + ((last.size + 511) // 512) * 512
+    end_marker = b"\0" * 1024
+    tail = data[payload_end:]
+    if tail[:1024] != end_marker or any(tail[1024:]):
+        fail(
+            f"导出 tar 没有以有效的结束块收尾：{backup_tar}",
+            "后续头部可能损坏或被截断；尚未注销发行版，可重跑导出",
         )
 
 
@@ -621,7 +633,7 @@ def main(argv: list[str] | None = None) -> None:
     if tar_gb < floor_gb:
         fail(f"tar {tar_gb} GB 小于下限 {floor_gb} GB（实际用量 {used_gb} GB），"
              "明显异常，终止（保留 tar 供排查）")
-    verify_tar(backup_tar, distro)
+    verify_tar(backup_tar, distro, require_wsl_conf=conf_text is not None)
 
     print(f"=== 步骤 7: 注销原发行版 {distro}（破坏性；tar 已检查结构与体积） ===")
     code, _ = run_wsl(["--unregister", distro])
