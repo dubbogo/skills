@@ -28,6 +28,7 @@ license: Apache-2.0
 | 判断能否合并 | [§9 合并结论](references/protocol/09-merge.md) |
 | 给当前用户交付 | [§10 收尾对账](references/protocol/10-report.md) |
 | AI 辅助风险、获授权维护规则、环境诊断 | 按[协议索引](references/protocol/index.md)读取 §6、§11–§13 |
+| Rust 或文档 changed surface | [§2 可选领域协作](references/protocol/02-diff.md) |
 
 通过状态门禁后，从[项目索引](references/projects/index.md)按精确 `owner/repo` 选规则；特别区分 `apache/dubbo-getty` 和 `AlexStocks/getty`。再按路径、符号、风险读取相关条目，不加载其他仓库的规则。经验仅从[诊断索引](references/experience/index.md)按需检索，不是默认新增的门禁。
 
@@ -42,6 +43,7 @@ license: Apache-2.0
 - 发布前复核状态、Head、Finding 前提、当前 Diff 锚点及完整线程；Head 漂移先停止发布并复核，不能只替换 `commit_id`。按根因去重，已有同根因线程只补实质证据。HTTP 响应中断按 `R12` 先查是否落库，不盲目重发。
 - 复审建立当前 Head 处置账本：逐条实质反馈记录当前适用性、处置动作和证据；push 后依赖旧 Head 的证据失效并重建受影响项。收据只证明覆盖，不证明判断正确。
 - 只用具体问题行内通道；无线程且无相关可评论行时保留聊天报告。禁止 Conversation 总结、文件级凑锚点、Approve、Request Changes；Resolve/Unresolve、push、merge 等需用户对该动作的授权。
+- Rust 和文档类改动可按 §2 调用已安装的 `best-rust`、`review-docs` 作为领域协作者。它们只提供候选 findings 或事实核查线索；`review-prs` 保留定级、发布和合并结论的唯一责任。技能不存在时回退本协议矩阵并记录覆盖缺口。
 
 ## 收尾和时效
 
