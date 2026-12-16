@@ -4,7 +4,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 分析对象 | `/home/alex/test/github/anneal`（Anneal：基于 Lean 4 的 Rust 形式验证框架，alpha 质量，`0.2.0-alpha`，Stage 0；此为 `docs/alpha.md` 的产品发布版本，与 `trusted/cargo-anneal/Cargo.toml` 的 crate manifest 版本 `0.0.0-dev` 是两个不同维度，非笔误） |
+| 分析对象 | [google/anneal](https://github.com/google/anneal)@`fa98762460690f7f73f59539f0b3488c94dcabbe`（Anneal：基于 Lean 4 的 Rust 形式验证框架，alpha 质量，`0.2.0-alpha`，Stage 0；此为 `docs/alpha.md` 的产品发布版本，与 `trusted/cargo-anneal/Cargo.toml` 的 crate manifest 版本 `0.0.0-dev` 是两个不同维度，非笔误） |
 | 数据来源 | 本地文档考古（README / META_PRINCIPLES / PRINCIPLES / docs/ / site/content / correspondence / theory / experimental / ci / tools / Cargo.toml）+ git log |
 | git 演化可用性 | **不可用，降级为文档考古式演进回顾**。原因见 §1 |
 | 分析日期 | 2026-12-13 |
@@ -14,7 +14,7 @@
 
 > **交叉引用**：本地仓库是 `google/anneal` 的 squash 快照（仅 1 个提交）。同一上游的**完整 1147 提交历史**已在 2026-12-12 的分析中通过完整历史镜像回放过，见同目录《anneal基础层与领域模型演化分析.md》（该文件是 2026-12-12 基于历史镜像的版本，未按 12-13 的 squash 快照重写；决定性重构 `0b9461e`/`d785bd9`、Ring 格下沉轨迹等以该报告为准）。本报告补足"文档考古"视角与"人工纪律→机器门禁"专题。
 >
-> **可复核性边界（2026-12-14 补）**：上述历史镜像的本地路径 `_fetch/anneal-git` 当前已不存在，被引用的 commit 级结论无法独立复核；同目录《anneal基础层与领域模型演化分析.md》顶部已加同款声明，其 2026-12-12 原始版本保留在 `_prev_2026-12-12/`。本报告的"文档考古"结论仍可用本地快照（`fa98762`）核对。
+> **可复核性边界（2026-12-14 补）**：上述历史镜像当前不可访问，被引用的 commit 级结论无法独立复核；同目录《anneal基础层与领域模型演化分析.md》顶部已加同款声明，其 2026-12-12 原始版本保留在 Git 历史的 `_prev_2026-12-12/`。本报告的"文档考古"结论仍可用快照（`fa98762`）核对。
 
 ### 1.1 git 演化降级声明
 

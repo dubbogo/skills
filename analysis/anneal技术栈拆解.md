@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 分析对象 | 本地仓库 `/home/alex/test/github/anneal`（Anneal —— Rust 形式化验证器，GitHub `google/anneal`，alpha 阶段） |
+| 分析对象 | [google/anneal](https://github.com/google/anneal)@`fa98762460690f7f73f59539f0b3488c94dcabbe`（Anneal —— Rust 形式化验证器，alpha 阶段） |
 | 数据来源 | 本地直读：根 `Cargo.toml` / `Cargo.lock` / `flake.nix` / `rustfmt.toml` / 各 crate `Cargo.toml` / `THIRD_PARTY_NOTICES.md` / `trusted/toolchain-epoch-lock.json` / `ci/docker/*.Dockerfile` / `.github/workflows/`；语言统计用 cloc v1.98（排除 `.git`、`vendor`）。**CVE / 依赖漏洞数据未采集**（只读约束），可运行 `cargo audit` 或 `osv-scanner` 补采 |
 | 分析日期 | 2026-12-13 |
 

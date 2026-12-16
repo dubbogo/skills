@@ -1,6 +1,6 @@
 # anneal 仓库代码质量评估报告
 
-- **分析对象**：本地仓库 `/home/alex/test/github/anneal`（只读评估，未修改任何文件）
+- **分析对象**：[google/anneal](https://github.com/google/anneal)@`fa98762460690f7f73f59539f0b3488c94dcabbe`（只读评估，未修改任何文件）
 - **数据来源**：仅只读统计命令（cloc、find/wc、du、grep 计数）。**未运行任何编译类工具**（cargo build/test/clippy、tarpaulin 等均未执行），圈复杂度、重复率、覆盖率、lint 结果均为"未采集"。
 - **分析日期**：2026-12-13
 - **结论先行**：仓库体量约 153 万行有效代码（Rust 63.3 万 + Lean 62.0 万 + Python 17.0 万），测试侧文件数与代码量均显著高于生产侧（约 64:36），测试文化良好。最突出的质量风险集中在 trusted/ TCB 内：3 个超大文件（verify.rs 16,245 行 / stage.rs 10,272 行 / target.rs 10,184 行）同时是 `.unwrap()` 密度最高的文件（750/570/446 次），TCB 内存在 89 处 `unsafe {` 块。vendor/（8.7 MB）按约定排除在质量统计之外。
