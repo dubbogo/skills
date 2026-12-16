@@ -416,10 +416,6 @@ class ShutdownTest(unittest.TestCase):
 class PreflightOnlyTest(unittest.TestCase):
     """--preflight-only 只做查询类检查；任何写入或破坏性调用都必须不发生。"""
 
-
-class PreflightOnlyTest(unittest.TestCase):
-    """--preflight-only 只做查询类检查；任何写入或破坏性调用都必须不发生。"""
-
     def setUp(self):
         self.module = load_compress_wsl()
         self.original_platform = self.module.sys.platform
