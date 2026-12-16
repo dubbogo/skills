@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Testing for Equivalence
 
 The port is only as trustworthy as the evidence. Use several complementary layers.
@@ -5,7 +7,7 @@ The port is only as trustworthy as the evidence. Use several complementary layer
 ## Contents
 1. Evidence layers
 2. Golden (characterization) tests
-3. Differential testing with `diff_test.py`
+3. Differential testing
 4. Property-based testing
 5. Fuzzing
 6. Normalizers for legitimate non-determinism
@@ -31,7 +33,7 @@ The port is only as trustworthy as the evidence. Use several complementary layer
 
 Golden expectations are produced **by running the original**, never written by hand.
 
-Recommended layout (consumed by `scripts/diff_test.py`):
+Recommended layout (consumed by a project-owned differential harness):
 ```
 tests/golden/
   001-basic/
@@ -47,7 +49,8 @@ tests/golden/
 
 Generate expectations:
 ```bash
-python3 <skill>/scripts/diff_test.py --original "<cmd>" --cases tests/golden --record
+Implement a project-owned recorder that runs the original command for every case and
+writes the four expectation files byte-for-byte.
 ```
 
 Rust side: a test that iterates `tests/golden/*`, runs the binary (via
@@ -91,22 +94,21 @@ Generate them with a small harness in the original language; consume them in Rus
 with `serde_json` in a table-driven test. Use the `insta` crate for snapshot tests of
 complex structures.
 
-## 3. Differential testing with `diff_test.py`
+## 3. Differential testing
 
-`diff_test.py` runs both implementations on every case and compares stdout, stderr,
-and exit code byte-for-byte (optionally after normalizers).
+A differential harness runs both implementations on every case and compares stdout,
+stderr, and exit code byte-for-byte (optionally after normalizers). Version the
+harness with the target project so the evidence is reproducible without this skill.
 
 ```bash
-python3 <skill>/scripts/diff_test.py \
-  --original "python3 legacy/cli.py" \
-  --rust "target/release/cli" \
-  --cases tests/golden \
-  [--normalize strip-trailing-ws] [--ignore-stderr] [--timeout 30] [--report diff_report.md]
+project diff --original "python3 legacy/cli.py" --candidate "target/release/cli" \
+  --cases tests/golden [--normalize strip-trailing-ws] [--ignore-stderr] \
+  [--timeout 30] [--report diff_report.md]
 ```
 
 Exit code is non-zero when any case differs, so it can gate CI.
 
-For libraries, an in-process driver is faster than `diff_test.py`: one program (or test
+For libraries, an in-process driver is faster than a CLI differential harness: one program (or test
 file) seeds a PRNG, generates cases, calls the original and the port, and prints one
 JSON line per case or only the differing ones. Compare return values, exception type
 **and message**, and state left behind after errors. Run it inside the original's own
@@ -156,7 +158,7 @@ Only normalize what is genuinely non-deterministic in the original:
 - timestamps, durations, PIDs, temp paths, memory addresses
 - hash-order-dependent output in the original (log it as a fragility)
 
-`diff_test.py` normalizers: `strip-trailing-ws`, `crlf`, `timestamps`, `hex-addresses`,
+Common normalizers: `strip-trailing-ws`, `crlf`, `timestamps`, `hex-addresses`,
 `tmp-paths`, `sort-lines`. Every normalizer used must be listed in `MIGRATION_LOG.md`
 with justification. Never normalize away real differences such as float formatting.
 

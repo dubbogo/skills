@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Library → Crate Mapping
 
 Common replacements. Before adopting any crate: check maintenance (recent releases),
@@ -156,7 +158,7 @@ OpenSSL behavior is required); `zlib` → `flate2`; `sqlite3` → `rusqlite`;
 (socket.io protocol: `socketioxide`); `uuid` → `uuid`; `jest`/`vitest` → `cargo test`.
 
 **Go**: `net/http`/gin/echo/chi → `axum`; `encoding/json` → `serde_json` (sorted map
-keys, HTML escaping: see `lang/go.md`); `cobra`/`flag` → `clap`; `viper` → `figment`/
+keys, HTML escaping: see Go type-mapping §8); `cobra`/`flag` → `clap`; `viper` → `figment`/
 `config`; `slog`/`zap`/`logrus` → `tracing`; `database/sql`/`gorm` → `sqlx`/`sea-orm`;
 `grpc-go` → `tonic`; `regexp` → `regex` (ASCII `\d`); goroutines/channels →
 `tokio`/`crossbeam-channel`; `testify` → `assert_eq!`/`pretty_assertions`.

@@ -18,7 +18,7 @@ for the exact scope and source digest.
 Planned-language TypeScript, Go and Java analysis references are adapted from
 Farid Mahmudlu's port-to-rust skill (MIT), the JavaRustTrans project
 (Apache-2.0), and the legacy-code-migration-agent-skill methodology (MIT).
-Their license texts are included under licenses/. The codebase-rewriter
+The applicable license texts are included under licenses/. The codebase-rewriter
 analysis structure inspired original rewritten content only; that repository
 provided no license for copied material and no text is copied from it.
 

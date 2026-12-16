@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Porting TypeScript / JavaScript to Rust
 
 ## Contents

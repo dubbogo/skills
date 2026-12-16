@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Porting Java to Rust
 
 ## Contents
@@ -71,12 +73,15 @@
 ## 4. null, Optional, equality
 - Every reference can be `null`. For each field and parameter, decide from the code
   and tests whether `null` is possible → `Option<T>` only where it is.
-- String concatenation prints `null` (`"a" + null == "anull"`); `String.valueOf(null)`
-  and `Objects.toString(null)` give `"null"`.
-- `==` on objects compares identity. On boxed integers, it is `true` only inside the
-  cache range (−128..127): `Integer x = 128, y = 128; x == y` is `false`. If the
-  original compares boxed values with `==`, replicate the observed result, record it,
-  and ask the user.
+- String concatenation prints `null` (`"a" + null == "anull"`). Ambiguous
+  `String.valueOf(null)` resolves to `valueOf(char[])` and throws
+  `NullPointerException`; use `String.valueOf((Object) null)` or
+  `Objects.toString(null)` for `"null"`.
+- `==` on objects compares identity. The JLS guarantees identity equality only for
+  boxed constants in −128..127; values outside that range may be cached or newly
+  allocated, so `Integer x = 128, y = 128; x == y` can be either `true` or `false`.
+  If the original compares boxed values with `==`, replicate the observed result,
+  record the JDK and runtime behavior, and ask the user.
 - `Double.equals` treats `NaN` as equal to itself and `0.0` as different from `-0.0`;
   primitive `==` does the opposite. Pick the right one per call site.
 
@@ -212,7 +217,9 @@ original JUnit suite then runs unchanged against Rust.
   - Throw the same Java exception class and message with `env.throw_new`.
   - Never unwind across JNI: `catch_unwind` in every exported function.
 - **FFM API** (`java.lang.foreign`, final in JDK 22): call a plain C ABI exported by
-  Rust without JNI glue. Same boundary rules as `unsafe-and-ffi.md` §3.
+  Rust without JNI glue. The boundary remains unsafe on both sides: define exact
+  layouts, ownership, error propagation, and exception behavior in the contract;
+  never unwind across the boundary.
 - **UniFFI** generates Kotlin bindings, usable from JVM code.
 - JNI calls cost far more than a Java method call (~100 ns with array pinning).
   Benchmark with JMH and keep the boundary coarse. Patterns that worked in the
@@ -239,8 +246,9 @@ original JUnit suite then runs unchanged against Rust.
 - `assertThrows(X.class, ...)` → `matches!(r, Err(Error::X(_)))`, plus the message when
   the test checks it.
 - Mockito mocks → trait-based injection (`mockall`).
-- Capture CLI goldens with `scripts/diff_test.py --original "java -cp build App"`; pin
-  `-Duser.language`, `-Duser.country`, `-Duser.timezone`, and `-Dstdout.encoding`.
+- Capture CLI goldens with a project-owned differential harness against
+  `java -cp build App`; pin `-Duser.language`, `-Duser.country`,
+  `-Duser.timezone`, and `-Dstdout.encoding`.
 - Run both sides of a differential test with `-XX:-OmitStackTraceInFastThrow`. After
   many exceptions, C2 starts throwing preallocated `NullPointerException`s without a
   message, at a timing-dependent point, and messages differ spuriously.

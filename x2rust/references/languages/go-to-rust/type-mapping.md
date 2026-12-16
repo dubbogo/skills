@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Porting Go to Rust
 
 ## Contents
@@ -19,8 +21,11 @@
 - Record the Go version from `go.mod` (`go 1.xx`). Semantics changed across releases:
   per-iteration loop variables (1.22), randomly seeded global `math/rand` (1.20),
   `min`/`max` builtins (1.21).
-- Run `go vet ./...` and `go test -race ./...` on the original. A data race the
-  detector finds is undefined behavior you must not port.
+- Run `go vet ./...` and `go test -race ./...` on the original. Treat any detected
+  data race as a source defect: fix synchronization first, then re-establish the
+  oracle. Go is not C/C++ and does not define all racing programs as wholly
+  undefined; implementations may report the race and terminate, or constrain reads
+  of single-word and sub-word locations. Do not port or rely on racing behavior.
 - List goroutine entry points (`go f()`), `select` statements, `init()` functions,
   `//go:` directives, `import "C"` (cgo), `unsafe`, and `reflect`. Each needs an
   explicit design decision.
@@ -214,4 +219,5 @@ import "C"
 - `go test -fuzz` targets (`testing.F`) → `cargo fuzz`; reuse the seed corpus
   (`testdata/fuzz/`).
 - Benchmarks (`testing.B`) → `criterion`, same inputs.
-- Record goldens for CLIs with `scripts/diff_test.py --original "./orig-binary"`.
+- Record CLI goldens with a project-owned differential harness; compare stdout,
+  stderr, exit code, and normalized non-determinism for every case.

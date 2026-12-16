@@ -81,6 +81,16 @@
           "working_tree_sha256": "644ac82534112ab578e165f71942973ebfdfe322f1d075574e2f88e21ec0c868"
         }
       ]
+    },
+    {
+      "imported_at": "2026-12-16",
+      "material": "Planned-language x2rust references adapted from port-to-rust c5fc3cd, JavaRustTrans b795455, legacy-code-migration-agent-skill 99b59b3, and codebase-rewriter f2e9b89",
+      "adapted_from_input": true,
+      "license_locations": [
+        "x2rust/licenses/MIT-port-to-rust.txt",
+        "x2rust/licenses/Apache-2.0-java2rust.txt",
+        "x2rust/licenses/MIT-legacy-code-migration-agent-skill.txt"
+      ]
     }
   ]
 }

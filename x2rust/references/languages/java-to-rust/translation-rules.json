@@ -1,4 +1,5 @@
 {
+  "spdx-license": "SPDX-License-Identifier: Apache-2.0",
     "io_parsing": {
         "translation_rule_map": {
             "Read+split_whitespace": "Default fast input (Scanner/Tokenizer equivalent).",
@@ -8,7 +9,7 @@
         },
         "translation_rules": [
             "Prefer stdin read + token parsing; avoid Scanner-style logic.",
-            "Use read_to_string + split_whitespace by default (handles multi-line).",
+            "Use read_to_string + split_whitespace only when the original parser consumes whitespace-separated tokens across lines; preserve line boundaries and literal delimiters otherwise.",
             "If input is large, use byte-based scanner (read_to_end + next_i64).",
             "Parse ints as i64; cast to i32/usize only at the use-site.",
             "Accumulate output in String and print once."
@@ -19,8 +20,8 @@
                 "rust_translation": "use std::io::{self,Read};fn main(){let mut s=String::new();io::stdin().read_to_string(&mut s).unwrap();let mut it=s.split_whitespace();let n:i64=it.next().unwrap().parse().unwrap();let m:i64=it.next().unwrap().parse().unwrap();println!(\"{}\",n+m);}"
             },
             {
-                "java_code": "BufferedReader br=new BufferedReader(new InputStreamReader(System.in));String[] p=br.readLine().split(\" \");int a=Integer.parseInt(p[0]);int b=Integer.parseInt(p[1]);System.out.println(a*b);",
-                "rust_translation": "use std::io::{self,Read};fn main(){let mut s=String::new();io::stdin().read_to_string(&mut s).unwrap();let mut it=s.split_whitespace();let a:i64=it.next().unwrap().parse().unwrap();let b:i64=it.next().unwrap().parse().unwrap();println!(\"{}\",a*b);}"
+                "java_code": "BufferedReader br=new BufferedReader(new InputStreamReader(System.in));String line=br.readLine();String[] p=line.split(\" \",-1);int a=Integer.parseInt(p[0]);int b=Integer.parseInt(p[1]);System.out.println(a*b);",
+                "rust_translation": "use std::io::{self,BufRead};fn main(){let mut line=String::new();io::stdin().lock().read_line(&mut line).unwrap();let mut p=line.trim_end_matches(['\\r','\\n']).split(' ');let a:i64=p.next().unwrap().parse().unwrap();let b:i64=p.next().unwrap().parse().unwrap();println!(\"{}\",a*b);}"
             },
             {
                 "java_code": "PrintWriter out=new PrintWriter(System.out);for(int i=0;i<n;i++)out.println(i);out.close();",

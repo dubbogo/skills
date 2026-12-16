@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Semantic Pitfalls
 
 Differences that silently change behavior during a port. Check every item that applies
