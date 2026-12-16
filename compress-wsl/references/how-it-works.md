@@ -22,7 +22,7 @@ export → import 法不依赖版本特性，且导出的 tar 顺带就是一份
 
 1. **前置检查**：`wsl -l -q` 确认发行版存在（自动处理 wsl.exe 输出的 UTF-16 空字节）；拒绝 `docker-desktop*` 发行版；导入路径优先取参数，否则从注册表 `HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss` 读原 `BasePath`（自动剥掉 `\\?\` 前缀）；按发行版根分区实际已用量估算空间需求（×1.3）。备份 tar 与新 vhdx 落在同一卷且该卷不是原卷时按两份合并计需（否则会低估一半空间而放行必然失败的流程）；若该卷就是原卷，注销会先腾出旧 vhdx，按一份计。卷标识先解析成绝对路径再比较，盘符大小写折叠，所以 `d:\wsl-backup` 与 `D:\WSL\Ubuntu` 不会被当成两个卷。导入目录尚不存在时回溯到最近的已存在祖先核算空间，预检通过后再创建目录；导入路径已存在但不是目录、或（不是注册表原路径时）里面已有别的发行版的 `ext4.vhdx`，预检阶段直接拒绝，不等到注销之后才失败。
 2. **备份 `/etc/wsl.conf`** 到备份目录，随后从备份里解析 `[user] default=` 得到默认用户。读取失败时终止而非当成空配置；解析不到且未传 `--default-user` 时警告并给 10 秒退出窗口。
-3. **发行版内清理**：`apt-get clean/autoclean`（仅 Debian 系）、`journalctl --vacuum-size=50M`（仅 systemd）、清理 `/tmp` 超过 2 天的条目（保留 `.X11-unix`）与 `/var/log` 下的 `*.log` / `*.gz`。各命令按存在性判断，非 Debian/无 systemd 的发行版自动跳过对应项。**注意**：日志删除在导出前就发生，WSL 重启无法恢复历史内容；需要保留的日志应在执行前自行备份。
+3. **发行版内清理**（可用 `--skip-clean` 跳过本步）：`apt-get clean/autoclean`（仅 Debian 系）、`journalctl --vacuum-size=50M`（仅 systemd）、清理 `/tmp` 超过 2 天的条目（保留 `.X11-unix`）与 `/var/log` 下的 `*.log` / `*.gz`。各命令按存在性判断，非 Debian/无 systemd 的发行版自动跳过对应项。**注意**：日志删除在导出前就发生，WSL 重启无法恢复历史内容；需要保留的日志应在执行前自行备份或使用 `--skip-clean`。socket 清理（第 5 步）不受该参数影响。
 
    手动执行时在发行版内以 root 跑这一段（`wsl -d <发行版> -u root -- bash -c "<脚本>"`）：
 
@@ -42,7 +42,7 @@ export → import 法不依赖版本特性，且导出的 tar 顺带就是一份
    find /var/lib/docker/overlay2 -type s -delete 2>/dev/null
    find /home -type s -delete 2>/dev/null
    ```
-6. **导出 tar**：`wsl --export <发行版> <tar>`。核对 tar 存在且不小于下限（默认按实际用量的一半估算，可用 `--min-tar-gb` 抬高；`wsl --export` 产出未压缩 tar，体积应接近实际用量）；异常即终止，此时发行版尚未注销（但第 3 步已删除的缓存与旧日志无法恢复）。
+6. **导出 tar**：`wsl --export <发行版> <tar>`。核对 tar 存在且不小于下限（默认按实际用量的一半估算，可用 `--min-tar-gb` 抬高；`wsl --export` 产出未压缩 tar，体积应接近实际用量）；再遍历 tar 成员头，确认它能被标准库完整读取且包含 `/etc/wsl.conf`。这一步只读结构，不校验文件内容是否损坏；异常即终止，此时发行版尚未注销（但未跳过时的第 3 步已删除的缓存与旧日志无法恢复）。
 7. **注销发行版**：`wsl --unregister`。这是唯一不可逆步骤，前六步全部通过才执行；失败时保留 tar。
 8. **重新导入**：`wsl --import <发行版> <导入路径> <tar> --version 2`，重建紧凑 vhdx。非零退出或抛异常时给出可直接复制、路径含空格也不被拆开的恢复命令；被中断时还会提示先看 `wsl -l -v` 确认是否有部分注册。
 9. **核对默认用户并验收**：tar 内含 `/etc`，导入后的 `wsl.conf` 即导出时那份；仅当解析不出有效 `default` 值且显式传了 `--default-user` 时才写入该键——段的 `default=` 为空值时**原地替换其值**（避免同一段出现两个同名键），段内没有该键时插入，没有 `[user]` 段则追加新段，都不覆盖 `boot`/`automount` 等其他内容，也不会产生重复段。最后 `wsl --shutdown` 使配置生效，输出验收清单（其中的默认用户与实际保留/写入的值一致）。
@@ -56,3 +56,4 @@ export → import 法不依赖版本特性，且导出的 tar 顺带就是一份
 | `--import-path` | 注册表原 `BasePath` | 导入回的目录；换盘迁移时显式指定新路径 |
 | `--default-user` | 解析 `wsl.conf` 的 `default=` | 导入后默认用户；仅当解析不出有效 `default` 值（缺失或为空）时用于写入该键，已有有效值时保留原值并忽略此参数 |
 | `--min-tar-gb` | 0（自动） | 导出 tar 的绝对下限；默认按实际用量的一半判断，防止不完整导出被误当成功 |
+| `--skip-clean` | 不跳过 | 跳过第 3 步的内部清理，保留 `/var/log` 日志与 `/tmp` 旧文件；第 5 步的 socket 清理仍会执行 |

@@ -39,7 +39,7 @@ python assets\compress_wsl.py --distro Ubuntu
 
 先跑 `--preflight-only` 确认发行版名、导入路径与空间满足要求，再进入破坏性流程。预检非破坏，但读取用量会启动停止的发行版并执行其配置的启动命令。
 
-可选参数见脚本 docstring：`--backup-dir`（tar 输出目录）、`--import-path`（默认从注册表读原 `BasePath`）、`--default-user`（仅当导入后的 `/etc/wsl.conf` 解析不出有效 `default` 值时才用于写入该键，`default=` 为空值时原地替换；已有有效值时保留原值并忽略此参数，只在日志中提示）、`--min-tar-gb`（tar 绝对下限，默认按实际用量的一半自动判断）。脚本完整行为见 [how-it-works.md](references/how-it-works.md)。
+可选参数见脚本 docstring：`--backup-dir`（tar 输出目录）、`--import-path`（默认从注册表读原 `BasePath`）、`--default-user`（仅当导入后的 `/etc/wsl.conf` 解析不出有效 `default` 值时才用于写入该键，`default=` 为空值时原地替换；已有有效值时保留原值并忽略此参数，只在日志中提示）、`--min-tar-gb`（tar 绝对下限，默认按实际用量的一半自动判断）、`--skip-clean`（保留 `/var/log` 日志与 `/tmp` 旧文件；socket 清理仍会执行）。脚本完整行为见 [how-it-works.md](references/how-it-works.md)。
 
 ### 手动路径：逐步执行
 
@@ -50,7 +50,7 @@ python assets\compress_wsl.py --distro Ubuntu
 - `wsl -l -q` 确认发行版名准确（不要猜）
 - 备份卷与导入卷的空间满足铁律 2（同卷且非原卷时合并计算）
 - 用户已知悉：过程中 WSL 全程不可用，耗时约等于一次完整导出 + 导入
-- 用户已知悉：步骤 3 的清理会删除 `/var/log` 下的 `*.log` / `*.gz` 与 `/tmp` 旧文件，导出前即生效、不可恢复；需要保留的日志请先自行备份
+- 用户已知悉：默认流程的步骤 3 会删除 `/var/log` 下的 `*.log` / `*.gz` 与 `/tmp` 旧文件，导出前即生效、不可恢复；需要保留的日志请先自行备份，或加 `--skip-clean` 跳过该步骤（socket 清理仍会执行）
 - 发行版名不是 `docker-desktop` / `docker-desktop-data`（由 Docker Desktop 自管，不适用本流程）
 
 ## 完成后验收
