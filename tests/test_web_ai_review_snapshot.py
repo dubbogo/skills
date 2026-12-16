@@ -2,9 +2,11 @@
 """Exercise web-ai-review's snapshot script without touching GitHub."""
 
 import importlib.util
+import io
 import json
 import os
 import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -301,3 +303,63 @@ class SnapshotTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MainTest(unittest.TestCase):
+    """Running the CLI must not depend on the console's legacy code page."""
+
+    class LegacyStream(io.StringIO):
+        def __init__(self, encoding="gbk"):
+            super().__init__()
+            self._stream_encoding = encoding
+
+        def reconfigure(self, **settings):
+            self._stream_encoding = settings["encoding"]
+
+    def setUp(self):
+        self.module = load_snapshot_module()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.out_dir = Path(self.temp.name)
+
+    def _run_main(self, *arguments, runner, stream_encoding):
+        stream = self.LegacyStream(stream_encoding)
+        with (
+            mock.patch.object(sys, "argv", ["pr_snapshot.py", *arguments]),
+            mock.patch.object(sys, "stdout", stream),
+            mock.patch.object(self.module, "run_gh", runner),
+        ):
+            return self.module.main(), sys.stdout.getvalue()
+
+    def test_non_encodable_snapshot_title_is_printed_as_utf8(self):
+        titled = dict(PULL_REQUEST, title="修复发版回滚 🚀")
+        fake = FakeGitHub(self.module, pull_request=titled)
+        for stream_encoding in ("gbk", "cp1252"):
+            with self.subTest(stream_encoding=stream_encoding):
+                status, output = self._run_main(
+                    "--repo",
+                    "dubbogo/nature",
+                    "--number",
+                    "14",
+                    runner=fake,
+                    stream_encoding=stream_encoding,
+                )
+                self.assertEqual(0, status)
+                self.assertIn(titled["title"], output)
+
+    def test_non_encodable_list_title_is_printed_as_utf8(self):
+        pulls = [
+            {
+                "number": 14,
+                "title": "修复发版回滚 🚀",
+                "head": {"sha": "a" * 40, "ref": "feat/engines"},
+            }
+        ]
+
+        def runner(args, accept=None):
+            return json.dumps(pulls)
+
+        status = self._run_main(
+            "--repo", "dubbogo/nature", "--list", runner=runner, stream_encoding="gbk"
+        )[0]
+        self.assertEqual(0, status)

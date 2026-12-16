@@ -17,7 +17,8 @@ Requires the GitHub CLI (``gh``) on PATH and an authenticated session. The
 script stops on a pull request that is not open, because such a pull request
 must not be reviewed and its diff must not be fetched. It also stops on a
 draft: the review protocol skips a draft by default and must not fetch its
-diff.
+diff. Standard output is UTF-8 so that titles, branch names and file paths
+survive redirection on Windows hosts whose console code page cannot encode them.
 """
 
 from __future__ import annotations
@@ -230,6 +231,8 @@ def list_open_pull_requests(repo: str, limit: int, runner=run_gh) -> list[dict]:
 
 def main() -> int:
     """List open pull requests or snapshot one of them."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="repository as owner/repo")
     parser.add_argument("--number", type=int, help="pull request number to snapshot")
@@ -264,7 +267,7 @@ def main() -> int:
         return 0
 
     out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="pr-snapshot-"))
-    report = snapshot(args.repo, args.number, out_dir)
+    report = snapshot(args.repo, args.number, out_dir, runner=run_gh)
     if report["diffMayBeTruncated"]:
         print(
             f"warning: PR #{report['number']} changes {report['fileCount']} files; "

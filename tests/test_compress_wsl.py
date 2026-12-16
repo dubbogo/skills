@@ -416,6 +416,10 @@ class ShutdownTest(unittest.TestCase):
 class PreflightOnlyTest(unittest.TestCase):
     """--preflight-only 只做查询类检查；任何写入或破坏性调用都必须不发生。"""
 
+
+class PreflightOnlyTest(unittest.TestCase):
+    """--preflight-only 只做查询类检查；任何写入或破坏性调用都必须不发生。"""
+
     def setUp(self):
         self.module = load_compress_wsl()
         self.original_platform = self.module.sys.platform
@@ -518,6 +522,75 @@ class PreflightOnlyTest(unittest.TestCase):
                 )
         self.assertEqual(raised.exception.code, 1)
         self.assertIn("备份目录", stderr.getvalue())
+
+
+class InterruptedImportTest(unittest.TestCase):
+    """注销后的导入异常也必须给出恢复命令，不能只靠退出码触发。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.original_platform = self.module.sys.platform
+        self.original_floor = self.module.tar_floor_gb
+        self.original_disk_usage = self.module.disk_usage
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.module.sys.platform = self.original_platform
+        self.module.tar_floor_gb = self.original_floor
+        self.module.disk_usage = self.original_disk_usage
+
+    def _run_main_until_import(self, import_outcome):
+        self.module.sys.platform = "win32"
+        self.module.tar_floor_gb = lambda used_gb, user_min_gb: 0.001
+        self.module.disk_usage = lambda volume: type("Usage", (), {"free": 10**12})()
+        import_path = self.root / "import"
+        backup_dir = self.root / "backup"
+
+        self.module.list_distros = lambda: ["Ubuntu"]
+        self.module.detect_import_path = lambda distro: str(import_path)
+        self.module.used_kb_of_root = lambda distro: 1_000_000
+        self.module.read_wsl_conf = lambda distro: "[user]\ndefault=alex\n"
+        self.module.run_bash = lambda distro, script: None
+        self.module.shutdown_wsl = lambda step, fatal=True: None
+
+        def run_wsl(args, capture=False):
+            if args[:1] == ["--export"]:
+                path = Path(args[-1])
+                path.write_bytes(b"x" * (5_400_000 + 1))
+                return 0, []
+            if args[:1] == ["--unregister"]:
+                return 0, []
+            if args[:1] == ["--import"]:
+                raise import_outcome
+            return 0, []
+
+        self.module.run_wsl = run_wsl
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(import_outcome.__class__):
+                self.module.main(
+                    [
+                        "--distro",
+                        "Ubuntu",
+                        "--backup-dir",
+                        str(backup_dir),
+                        "--import-path",
+                        str(import_path),
+                    ]
+                )
+        return stderr.getvalue()
+
+    def test_keyboard_interrupt_prints_the_recovery_command(self):
+        output = self._run_main_until_import(KeyboardInterrupt())
+        self.assertIn("wsl --import", output)
+        self.assertIn("wsl -l -v", output)
+
+    def test_an_import_oserror_prints_the_recovery_command(self):
+        output = self._run_main_until_import(OSError("disk vanished"))
+        self.assertIn("wsl --import", output)
+        self.assertIn("wsl -l -v", output)
 
 
 if __name__ == "__main__":
