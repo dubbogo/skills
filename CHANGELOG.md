@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+## v0.11.0 - 2026-12-17
+
+- `best-rust` is a new unified Rust package. It routes ordinary Rust engineering, security/unsafe/supply-chain audit, strict production delivery, and language-to-Rust migration acceptance, and reuses the general evidence, negative-control, gate, compatibility, and reporting discipline from `x2rust` without copying migration-specific Oracle or language-adapter machinery.
+- Repository governance, provenance, package counts, authorization indexing, NOTICE, and bilingual README entries now include `best-rust`; the package and references are written in Chinese in line with the repository convention.
+
+Released as `v0.11.0` from `main`; this does not imply real-task acceptance.
+
 ## v0.10.0 - 2026-12-16
 
 - `compress-wsl` adds `--preflight-only` and `--skip-clean`, verifies the exported tar's end marker before unregistering, and makes the `wsl.conf` default-user correction conditional.
