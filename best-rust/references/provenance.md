@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # 来源记录
 
 `best-rust` 是为本仓库原创的 Apache-2.0 包。维护者本地 Rust 工作流实验和 marketplace 草稿只启发了任务分解、路由概念和工程教训；这些输入没有清晰的独立许可证或贡献授权，因此未复制其源文本、脚本、模板、图标或元数据。

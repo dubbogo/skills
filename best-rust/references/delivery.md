@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # 生产 Rust 交付门禁
 
 仅在用户显式要求生产级红线或独立 WorkBuddy 风格 Rust 技能时应用本门禁。
