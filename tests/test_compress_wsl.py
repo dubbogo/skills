@@ -471,6 +471,41 @@ class PreflightOnlyTest(unittest.TestCase):
         self.assertFalse(backup.exists(), "preflight must not create the backup directory")
         self.assertFalse(target.exists(), "preflight must not create the import directory")
 
+    def test_preflight_rejects_import_path_that_is_a_file(self):
+        target = self.root / "target"
+        target.write_text("")
+        with self.assertRaises(SystemExit):
+            self.module.main(
+                ["--distro", "Ubuntu", "--import-path", str(target), "--preflight-only"]
+            )
+
+    def test_preflight_rejects_import_path_with_foreign_vhdx(self):
+        target = self.root / "target"
+        target.mkdir()
+        (target / "debian.ext4.vhdx").write_bytes(b"")
+        with self.assertRaises(SystemExit):
+            self.module.main(
+                ["--distro", "Ubuntu", "--import-path", str(target), "--preflight-only"]
+            )
+
+    def test_preflight_allows_original_import_path_with_current_vhdx(self):
+        target = self.root / "target"
+        target.mkdir()
+        (target / "ext4.vhdx").write_bytes(b"")
+        self.module.detect_import_path = lambda distro: str(target)
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            self.module.main(["--distro", "Ubuntu", "--preflight-only"])
+        self.assertIn("预检通过", stdout.getvalue())
+
+    def test_preflight_rejects_backup_path_that_is_a_file(self):
+        backup = self.root / "backup"
+        backup.write_text("")
+        with self.assertRaises(SystemExit):
+            self.module.main(
+                ["--distro", "Ubuntu", "--backup-dir", str(backup), "--preflight-only"]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
