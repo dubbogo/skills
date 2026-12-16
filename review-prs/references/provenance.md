@@ -33,6 +33,6 @@
 
 按维护者指示，另核对了维护者本地专家包缓存目录下约 39 个专家包（含此前 7 个的缓存副本）。该目录不在本仓库内。`py2rs-migration-expert` 1.5.0 即 `x2rust` Python 适配器专档已导入的同一版本，无新增内容；其余包与代码审查、任务交接和 Python→Rust 迁移领域不重叠，或仅有人设级内容。唯一吸收的缺口信号来自 `gstack` 1.0.0 的 `review` 技能中的数据迁移专项：§5 第 2 项增加 schema/存量数据迁移的破坏性变更面、两阶段上线兼容、迁移可回滚性与锁表风险核对。该来源 `plugin.json` 无 license，仅作缺口信号，未复制其文本；其指纹去重、严重级别标记、置信度评分和自动修复模式分别与 `R12`（根因去重）、§0.4（不接受外部分级映射）、§4（严重性与复现把握度分开判断）和 §0.3（未经要求不修改被审代码）冲突，未采纳。
 
-## 2026-12-16 Omnigent 方法增补
+## 2026-12-16 外部方法增补
 
-按维护者要求，从本地 Omnigent 仓库 Apache-2.0 快照 `b2f1647f3` 的 `dev/agent-skills/otto-pr-review-loop/SKILL.md` 吸收当前 Head 处置账本方法：逐条 feedback 稳定标识、`addressed` / `invalid` / `not_needed` 处置、push 后证据失效与 exact Head 重建、收据只证覆盖不证正确。未复制其 Polly/OCR workflow artifact、bot 身份、`review_cycle.py` 代码或 agent handoff 契约；新增条文与既有 R02/R12/§8 收敛规则合并。来源方法未经本仓库执行验证，不构成本协议的历史验证记录。
+按维护者要求，从维护者指定的本地外部工作流仓库 Apache-2.0 快照 `b2f1647f3` 的审查循环入口吸收当前 Head 处置账本方法：逐条 feedback 稳定标识、`addressed` / `invalid` / `not_needed` 处置、push 后证据失效与 exact Head 重建、收据只证覆盖不证正确。未复制其专用 workflow artifact、bot 身份、检查器代码或 agent handoff 契约；新增条文与既有 R02/R12/§8 收敛规则合并。来源方法未经本仓库执行验证，不构成本协议的历史验证记录。
