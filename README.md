@@ -79,6 +79,36 @@ Use $best-rust to audit this Rust workspace without turning scanner hits into fi
 Use $review-prs to review this PR locally without posting comments.
 ```
 
+### Phase workflow examples
+
+The following examples show how the skills can be composed for a phased delivery loop. Treat them as adaptable patterns, not mandatory pipelines; keep existing authorization and repository rules in force.
+
+**Design phase**
+
+```text
+Use $cross-debate to review and refine the design document before implementation.
+```
+
+**During a phase**
+
+```text
+Start phase 1. First run git pull to keep the local main branch aligned with the remote.
+1. Use $task-issue to turn the phase plan into actionable Task Issues; schedule independent issues concurrently where safe.
+2. Use pc-mate to implement the issues in order; parallelize independent issue streams where safe.
+3. Review each PR with $review-prs together with $web-ai-review. Fix review findings yourself, then re-review with the same pair until no new comments appear. Resolve failed GitHub Actions workflows and file conflicts, then merge the PR.
+4. With full authorization and without asking for confirmation, repeat step 3 until every planned task in the phase is complete.
+```
+
+**Closing a phase**
+
+```text
+Phase 1 is entering its closing stage. First run git pull to keep the local main branch aligned with the remote.
+1. Use $review-prs with $web-ai-review to review code on main, and use $review-docs to review documentation on main.
+2. Turn new findings into Task Issues with $task-issue, have Codex implement them, and submit PRs.
+3. Review each PR with $review-prs together with $web-ai-review. Fix findings yourself, then re-review until no new comments appear. Resolve failed GitHub Actions workflows and file conflicts, then merge the PR.
+4. Repeat step 3 until the main-branch sweep finds no new issues.
+```
+
 Automatic discovery does not grant permission to publish, push, merge or deploy. Preserve current user instructions and valid prior authorization. Select one review protocol rather than stacking conflicting legacy review skills. The harness retains explicit contract approval and execution-mode gates. The action-level defaults, including the ones no package currently states, are in [authorization](docs/authorization.md).
 
 ## Structure and maintenance
