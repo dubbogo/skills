@@ -39,4 +39,3 @@
 ## 结构化 Finding 输出（2026-12-15 增补）
 
 本节是仓库维护改进，不是来源材料的一部分。对照外部 PR-review workflow 后确认：自由文本回答不利于本地按根因去重和逐条仲裁，因此新增统一 JSON 输出契约（`schema_version`、`head`、`findings`、`status`），并把 `partial` / `timeout` 与既有超时口径对应。未引入外部实现或依赖；只读边界、本地仲裁和 `review-prs` 的定级与发布职责不变。
-
