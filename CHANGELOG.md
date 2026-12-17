@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+## v0.11.2 - 2026-12-17
+
+- `web-ai-review` adds a deterministic browser fallback order: prefer Chrome, then Edge, then Brave. A browser is skipped only when missing, undrivable, unable to reach the site, or when its review path fails; only after all three fail is the account unavailable.
+- Channel selection re-enumerates before fallback and records the failure reason and browser actually used.
+
+Released as `v0.11.2` from `main`; this does not imply real-task acceptance.
+
 ## v0.11.1 - 2026-12-17
 
 - `review-prs` routes Rust and documentation changed surfaces through installed `best-rust` and `review-docs` as optional domain collaborators, while keeping arbitration, grading and publication authority in the review protocol and falling back to its own matrix when a collaborator is unavailable.
