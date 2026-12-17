@@ -1,5 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见 provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 > 非 JSON 产物的无损比较与规范化登记按[通用验证](../../common/verification.md)，本文件只补该栈细节。
 
 # 非 JSON 产物的契约对齐（xlsx / zip / HTML / 文件流）

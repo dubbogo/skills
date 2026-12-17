@@ -1,5 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见 provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 > 命名与批次台账只在项目采用该台账时适用；§6 的可选评审流程默认关闭，导入本专档不增加 review 环节。
 
 # 并行协作：多会话 / worktree / 共享库

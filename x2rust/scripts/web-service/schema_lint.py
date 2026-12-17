@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 # 用途：schema lint —— 把 PG 列类型快照与 Rust repo 层取值点做静态核对，
 #       在写码后 1 秒发现 int4/int8 之类类型错（历史批次踩过的坑），
 #       不用等到容器 test 报 500。项目禁用 sqlx 编译期宏时，此脚本是

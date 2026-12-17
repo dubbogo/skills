@@ -32,10 +32,4 @@
 
 ## 2026-12-16 Planned 语言参考扩展
 
-- 从 MIT 授权的 `port-to-rust` c5fc3cd 导入并改编 TypeScript/JavaScript、Go、Java 的类型与语义映射，另导入跨语言语义陷阱、crate 映射和等价性测试参考。内容只作为 Planned 语言分析与规划输入，不提升语言状态；Python 适配器仍以原有 `python-to-rust` 文档为准。MIT 许可证文本位于 `licenses/MIT-port-to-rust.txt`。
-- 从 Apache-2.0 授权的 `JavaRustTrans` b795455 导入 Java 算法翻译规则 JSON，并新增失败类别检索参考。未复制其数据集、检索实现或评测代码；规则只用于差距分析与测试设计。Apache-2.0 许可证文本位于 `licenses/Apache-2.0-java2rust.txt`。
-- 从 MIT 授权的 `legacy-code-migration-agent-skill` 99b59b3 吸收语义差距记录、Oracle 选择、策略评分与风险递增排序的方法论，重写为本包的 Planned 语言参考；不包含其 COBOL/Fortran 表或项目专属输出格式。MIT 许可证文本位于 `licenses/MIT-legacy-code-migration-agent-skill.txt`。
-- `codebase-rewriter` f2e9b89 没有可复制的许可证。仅参考其类型、错误、异步与依赖分析的结构思路；本包新增的 `analysis-catalog.md` 为重写内容，不复制其模板原文或示例代码。
 - 所有新增参考保持 TypeScript、Go、Java 为 `Planned`：只能用于范围、依赖、风险、候选映射和 Oracle/打包方案分析，不能生成迁移实现或宣称语言支持已经升级。
-
-许可证文本：[MIT-port-to-rust.txt](../licenses/MIT-port-to-rust.txt)、[Apache-2.0-java2rust.txt](../licenses/Apache-2.0-java2rust.txt)、[MIT-legacy-code-migration-agent-skill.txt](../licenses/MIT-legacy-code-migration-agent-skill.txt)。

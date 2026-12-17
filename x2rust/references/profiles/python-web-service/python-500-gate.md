@@ -1,5 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见 provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 > 本门禁覆盖参考侧任何可修的边界缺陷，HTTP 500 只是最常见的一类；修复仍须编号、授权和双方各自提交，参考实现的改动走参考侧自己的流程。
 
 # Python 侧 500 边界预修门禁

@@ -1,5 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见 provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 > 项目已声明、当前可用的原生入口优先，Docker 与脚本只是示例；CI 受测 SHA、命令与选择集的证据按[门禁](../../common/gates.md)。
 
 # 验证链：容器构建、离线回放、静态预检、轮次台账

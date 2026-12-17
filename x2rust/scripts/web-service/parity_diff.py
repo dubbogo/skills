@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 # 用途：解析 scripts/parity.sh 产出的 curl -i 原始响应，做 status + header + body 逐字段 diff。
 # 不做：不打印任何凭据值；不自行发请求；不修改任何服务或数据。
 # 判定口径：A/B/C 差异分类，见 references/profiles/python-web-service/methodology.md §3。

@@ -23,8 +23,6 @@
 
 Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fork 身份。诊断经验不自动增加检查门禁。
 
-内部第三方分析笔记放在 [analysis/](analysis/README.md)；它们是工作材料，不是技能包。
-
 `web-ai-review` 是执行通道，不是第二套评审协议：它把同一份 live 快照分发给多个网页版账号，再按 exact head 在本地仲裁每条 finding；定级、行内评论与合并结论仍由 [`review-prs`](review-prs/SKILL.md) 负责。它需要宿主提供浏览器控制能力，只能触达文本模型时降级为贴 diff 模式。
 
 `cross-debate` 接受任何获授权的执行路径，包括网页版 AI 账号。账号是参与方，不是绕过协议的捷径：独立性、证据与诚实降级照旧适用，同一模型家族的多个账号是多视角而不是多模型共识。通道机制由 [`web-ai-review`](web-ai-review/SKILL.md) 维护，两个包各自可独立安装。
@@ -64,8 +62,6 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 **从 `pr-review` 迁移（v0.5.0）：** v0.5.0 把技能目录从 `pr-review` 重命名为 `review-prs`。安装 `review-prs` 不会删除已安装的 `pr-review`：两个包会同时被主机发现，旧副本继续生效，`$pr-review` 调用也不会迁移。请从技能根目录删除旧的 `pr-review`，并把现有调用改为 `$review-prs`。
 
 **历史说明（v0.1.1）：** 该版本把技能目录从 `task-issue-harness` 重命名为 `task-issue`。v0.1.1 之后的安装不受影响；更旧的布局需先从技能根目录删除旧的 `task-issue-harness` 再安装 `task-issue`，否则两个包会同时被主机发现，旧副本继续生效，`$task-issue-harness` 调用也不会迁移。现有调用需改为 `$task-issue`。
-
-**从本地 `review-webs` 技能迁移：** `web-ai-review` 是该本地流程改名后的发布形态。安装 `web-ai-review` 不会删除已安装的 `review-webs`：两个包会同时被主机发现，旧副本继续生效，`$review-webs` 调用也不会迁移。请从技能根目录删除旧的 `review-webs`，并把现有调用改为 `$web-ai-review`。
 
 目标已存在时示例会停止，避免覆盖旧安装。宿主使用其他路径时采用其实际配置；按宿主要求刷新或重开会话，先确认技能已列出。每个包自带 `LICENSE`、`NOTICE`，不依赖相邻技能、原工作目录或必需 MCP 服务。安装由用户选择执行，不自动改全局 agent 配置。
 
@@ -143,4 +139,4 @@ Windows 不激活环境时，后续 Python 命令改用 `.venv\Scripts\python.ex
 
 请阅读[贡献指南](CONTRIBUTING_CN.md)、[行为准则](CODE_OF_CONDUCT_CN.md)、[安全政策](SECURITY_CN.md)、[支持渠道](SUPPORT_CN.md)、[变更记录](CHANGELOG_CN.md)，各文档均有英文入口。
 
-采用 [Apache-2.0 英文原文](LICENSE)。[中文许可证](LICENSE_CN.md) 是便于阅读的非官方译文，不替代英文原文。分发时保留 [NOTICE](NOTICE) 与[来源归属](docs/provenance.md)。名称与商标归各自权利人所有。 `x2rust` 的 Python Web 服务专档额外含 `Apache-2.0 AND MIT` 代码（见 [NOTICE](NOTICE) 与 `x2rust/licenses/`），其复制脚本与模板自带 `SPDX-License-Identifier: Apache-2.0 AND MIT` 头。
+采用 [Apache-2.0 英文原文](LICENSE)。[中文许可证](LICENSE_CN.md) 是便于阅读的非官方译文，不替代英文原文。分发时保留 [NOTICE](NOTICE) 与[来源归属](docs/provenance.md)。名称与商标归各自权利人所有。 `x2rust` 的 Python Web 服务专档额外含 `Apache-2.0` 代码（见 [NOTICE](NOTICE) 与 `x2rust/licenses/`），其复制脚本与模板自带 `SPDX-License-Identifier: Apache-2.0` 头。

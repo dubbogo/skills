@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 """通用配置：所有路径由环境变量提供，包内不含任何机器特定路径。
 
 必需：FSC_RS_ROOT（Rust 项目根）

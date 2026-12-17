@@ -1,5 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见 provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 > R1–R9 是目标项目没有既有约定时的起始模板，不是 x2rust 的全局门禁。行数上限 `FSC_MAX_LINES` 与豁免 `FSC_EXEMPT` 均可配置。
 
 # 代码一致性规则（R1–R9）

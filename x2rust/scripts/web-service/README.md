@@ -1,12 +1,10 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见
-     ../../references/profiles/python-web-service/provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 工具链说明
 
 这些脚本服务 [Web 服务迁移专档](../../references/profiles/python-web-service/index.md)，只在 FastAPI / SQLAlchemy → axum / sqlx 的逐接口迁移中选用。它们按目标项目根下的 `scripts/` 布局编写：`parity.sh` 按 `FSC_RS_ROOT` 定位 case 与冻结基线（未设时取自身上一级目录），把原始响应写到**同一个项目根**的 `output/parity/`（`record_parity_py.py` 与 `testclient` 读写的也是这个目录），并调用同目录的 `_config.py`、`record_parity_py.py`、`parity_diff.py`。请把本目录内容复制到目标项目的 `scripts/`，并从目标项目根执行下列命令；在本技能目录内直接运行会把技能目录误当成项目根。
 
-许可：本目录脚本与 `assets/web-service/` 的模板按 `Apache-2.0 AND MIT` 分发，每个文件自带 `SPDX-License-Identifier: Apache-2.0 AND MIT` 头；把文件复制进目标项目时保留该头。MIT 文本见 [`../../licenses/MIT-py2rs-migration-expert.txt`](../../licenses/MIT-py2rs-migration-expert.txt)，来源与改编说明见 `../../references/profiles/python-web-service/provenance.md`。
+许可：本目录脚本与 `assets/web-service/` 的模板按 `Apache-2.0` 分发，每个文件自带 `SPDX-License-Identifier: Apache-2.0` 头；把文件复制进目标项目时保留该头。专档范围与改编说明见 `../../references/profiles/python-web-service/provenance.md`。
 
 所有脚本通过 `_config.py` 读取环境变量，包内无机器特定路径。先复制 [config.example.env](../../assets/web-service/config.example.env) 并填好：
 
