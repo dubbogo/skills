@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 """变更影响面选测：由 git diff 推出只需跑哪些测试套。
 
 配置（环境变量）：

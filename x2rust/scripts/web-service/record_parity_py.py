@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 # 用途：parity「Python 侧响应」离线基线录制/校验器，Web 服务专档工具链。
 #       Rust 反复改代码时不再需要每次起 Python 服务重跑全部 case；
 #       基线冻结后由 parity.sh --replay 只打 Rust 侧，复用 parity_diff.py 对比。

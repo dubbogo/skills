@@ -1,5 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见 provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 > golden 的无损编码、语义矩阵与规范化登记按[通用验证](../../common/verification.md)和 [Python 语义矩阵](../../languages/python-to-rust/semantics.md)，本文件只补数据库与 HTTP 响应采集细节。
 
 # 契约采集：探库、golden、错误文案与字段序

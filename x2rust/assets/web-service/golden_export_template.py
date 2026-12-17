@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 """golden 导出脚本模板 —— 按实际项目替换 按项目填写 部分。
 
 红线：

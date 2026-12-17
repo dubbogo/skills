@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 # 用途：preflight 静态自查表 —— 1 秒扫完、不占容器轮次。把写码后的接线与
 #       case 完整性检查脚本化，重点防两类已发生过的事故：
 #       (1) 新增子域忘了在聚合器接线 / router.rs 忘了 merge（曾因容器 fmt 回退

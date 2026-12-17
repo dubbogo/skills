@@ -14,10 +14,10 @@
 
 ## 参考材料
 
-- [TypeScript/JavaScript → Rust 类型与语义映射](type-mapping.md)（改编自 MIT 授权的 `port-to-rust`）：提供类型映射、联合类型、结构化类型、类、异常、事件循环、数字与字符串语义、框架映射、napi-rs/WASM 递增迁移与测试等参考。
-- [跨语言语义陷阱](../semantic-pitfalls.md)（改编自 MIT 授权的 `port-to-rust`）：提供整数溢出、Unicode、集合排序、错误语义等跨语言注意事项。
-- [Rust crate 映射](../crate-mapping.md)（改编自 MIT 授权的 `port-to-rust`）：提供常用标准库、框架与生态 crate 候选，仍须逐项目验证。
-- [等价性测试](../testing-equivalence.md)（改编自 MIT 授权的 `port-to-rust`）：提供 golden tests、差分测试、property tests、fuzzing 与 mutation checks 等方法。
+- [TypeScript/JavaScript → Rust 类型与语义映射](type-mapping.md)：提供类型映射、联合类型、结构化类型、类、异常、事件循环、数字与字符串语义、框架映射、napi-rs/WASM 递增迁移与测试等参考。
+- [跨语言语义陷阱](../semantic-pitfalls.md)：提供整数溢出、Unicode、集合排序、错误语义等跨语言注意事项。
+- [Rust crate 映射](../crate-mapping.md)：提供常用标准库、框架与生态 crate 候选，仍须逐项目验证。
+- [等价性测试](../testing-equivalence.md)：提供 golden tests、差分测试、property tests、fuzzing 与 mutation checks 等方法。
 - [语义差距与等价验证](../migration-gap-analysis.md)：提供差距记录、严重性与 Oracle 选择方法。
 - [迁移策略评分](../migration-strategy-scoring.md)：提供策略触发条件、评分维度与模块排序方法。
 - [分析目录参考](../analysis-catalog.md)：提供类型、错误、异步、依赖的分析模板。

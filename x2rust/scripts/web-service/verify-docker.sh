@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 # 用途：在 Docker 容器内跑 Rust 构建 / 测试 / 自检。
 #       ★ 关键：CARGO_TARGET_DIR 指向容器内部文件系统（命名卷），源码卷只读写源码，
 #       构建期海量临时文件的写入与删除都留在容器内，不经过宿主机的文件监控、杀毒或删除保护。

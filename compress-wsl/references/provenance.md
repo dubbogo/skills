@@ -4,10 +4,6 @@
 
 本包由维护者提供的本机 WSL 磁盘压缩脚本改编而成，导入日期为 2026-12-06。原脚本按其作者本机情况硬编码了发行版名、用户名与路径，本次改编以 Python 重写并将其参数化；导出前内部清理与 socket 清理两段 bash 逻辑按原脚本行为保留。
 
-| 输入材料 | 原始字节 SHA-256 | 导入身份 |
-|---|---|---|
-| `compress_fixed.ps1`（维护者本机工作脚本，随消息提供） | `61bdc6a8c2294e062ca444e36fbce60f5ba9c8e09edebf378f0608cbfa394c4f` | 输入材料摘要 |
-
 改编范围：
 
 - **语言重写**：原脚本为 PowerShell（Windows PowerShell 5.1 语法），本包改用 Python 3.11+ 标准库重写（`subprocess` 调 `wsl.exe`、`winreg` 读注册表、`shutil.disk_usage` 查空间），与仓库 CI 的 Python 门禁一致，且可在任意 Windows Python 环境运行，不依赖 PowerShell 执行策略。

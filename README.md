@@ -65,8 +65,6 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 
 **Historical note (v0.1.1):** that release renamed the skill directory from `task-issue-harness` to `task-issue`. Installations made after v0.1.1 are unaffected; for an older layout, remove the old `task-issue-harness` directory from your skill root before installing `task-issue`, otherwise both packages are discovered, the stale copy keeps resolving, and `$task-issue-harness` invocations do not migrate. Update existing invocations to `$task-issue`.
 
-**Migration from a local `review-webs` skill:** the `web-ai-review` package is the published form of that local workflow under a new name. Installing `web-ai-review` does not remove an installed `review-webs`: both would be discovered, the stale copy would keep resolving, and `$review-webs` invocations would not migrate. Remove the old `review-webs` directory from your skill root and update existing invocations to `$web-ai-review`.
-
 These examples refuse to replace an existing installation. Use your runtime's configured path if different. Refresh or reopen the agent session as required, and confirm the skill is listed before relying on automatic selection. Every package includes `LICENSE` and `NOTICE` and works without sibling skills, the original working directory or a mandatory MCP server. Installation is manual; no global agent configuration is modified.
 
 ## Usage
@@ -143,4 +141,4 @@ On Windows without activation, use `.venv\Scripts\python.exe` for subsequent Pyt
 
 See [Contributing](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), [Security](SECURITY.md), [Support](SUPPORT.md) and [Changelog](CHANGELOG.md), each with a Chinese version.
 
-Licensed under [Apache-2.0](LICENSE). [LICENSE_CN.md](LICENSE_CN.md) is an unofficial reading translation; the unmodified English license governs. Preserve [NOTICE](NOTICE) and [attribution](docs/provenance.md) when redistributing. Names and trademarks remain with their owners. The `x2rust` Python web-service profile additionally carries `Apache-2.0 AND MIT` code (see [NOTICE](NOTICE) and `x2rust/licenses/`); its copy-out scripts and templates carry an `SPDX-License-Identifier: Apache-2.0 AND MIT` header.
+Licensed under [Apache-2.0](LICENSE). [LICENSE_CN.md](LICENSE_CN.md) is an unofficial reading translation; the unmodified English license governs. Preserve [NOTICE](NOTICE) and [attribution](docs/provenance.md) when redistributing. Names and trademarks remain with their owners. The `x2rust` Python web-service profile additionally carries `Apache-2.0` code (see [NOTICE](NOTICE) and `x2rust/licenses/`); its copy-out scripts and templates carry an `SPDX-License-Identifier: Apache-2.0` header.

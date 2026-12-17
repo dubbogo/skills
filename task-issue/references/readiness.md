@@ -15,4 +15,3 @@
 - [ ] PASS 证据绑定实际 snapshot_id、契约版本、环境和具体命令；coding agent 的声明未被当作独立证据。
 - [ ] CONTINUE / CORRECT / HOLD 规则、两轮纠偏上限和 HOLD 恢复责任已明确。
 - [ ] 敏感数据、凭据和日志按适用共享规则处理。
-- [ ] Tack 参考只按指定提交描述，没有把本模板新增能力归因给 Tack。

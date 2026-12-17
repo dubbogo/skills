@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0 AND MIT
+# SPDX-License-Identifier: Apache-2.0
 # 用途：HTTP 双跑对照（Python / Rust），Web 服务专档的工具链；流程见
 #       references/profiles/python-web-service/verification.md 与 contracts.md。
 # 两种模式：

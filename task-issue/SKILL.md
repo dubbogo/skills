@@ -54,4 +54,4 @@ HOLD 的完整判据以 [检查点](references/checkpoints.md) 为准，上图�
 
 先说明用户能观察到的结果，再给任务状态、契约版本、快照、验收证据、未完成项及明确阻塞。区分设施交付与产品行为验收，也区分局部测试、独立验证、CI、合并与发布。提交、推送、GitHub 写入和部署依用户已有授权执行。
 
-来源与适用基线见 [provenance.md](references/provenance.md)。原文借鉴 Tack 的范围仅在需要追溯方法来源时读取[来源说明](references/origins.md)，不要求安装或执行 Tack。
+来源与适用基线见 [provenance.md](references/provenance.md)。

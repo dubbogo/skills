@@ -1,5 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见 provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 > A/B/C 差异分类与批次编排是本专档约定，与[正确性与执行边界](../../common/correctness.md)的三类证据并行，替代不了其中任何一类。
 
 # 契约优先迁移方法论

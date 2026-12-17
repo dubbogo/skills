@@ -1,6 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0 AND MIT -->
-<!-- Web 服务专档；改编自 py2rs-migration-expert 1.5.0，来源与许可见
-../../references/profiles/python-web-service/provenance.md。 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # roadmap 证据行模板
 
