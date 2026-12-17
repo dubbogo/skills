@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+## v0.11.1 - 2026-12-17
+
+- `review-prs` routes Rust and documentation changed surfaces through installed `best-rust` and `review-docs` as optional domain collaborators, while keeping arbitration, grading and publication authority in the review protocol and falling back to its own matrix when a collaborator is unavailable.
+- The entrypoint fixes two routing references to `§2.0`, and the bilingual README plus architecture summary now document the optional domain-collaboration boundary.
+
+Released as `v0.11.1` from `main`; this does not imply real-task acceptance.
+
 ## v0.11.0 - 2026-12-17
 
 - `best-rust` is a new unified Rust package. It routes ordinary Rust engineering, security/unsafe/supply-chain audit, strict production delivery, and language-to-Rust migration acceptance, and reuses the general evidence, negative-control, gate, compatibility, and reporting discipline from `x2rust` without copying migration-specific Oracle or language-adapter machinery.
