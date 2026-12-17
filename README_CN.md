@@ -79,6 +79,36 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 使用 $review-prs 审查这个 PR，仅本地报告，不发评论。
 ```
 
+### 阶段工作流示例
+
+以下示例展示如何为分阶段交付组合使用这些技能。它们是可调整的参考模式，不是强制流水线；既有的授权与仓库规则继续生效。
+
+**设计阶段**
+
+```text
+使用 $cross-debate 在实施前评审并完善设计文档。
+```
+
+**阶段推进**
+
+```text
+开始推进 phase 1。先执行 git pull，保持本地 main 分支与 remote 一致。
+1. 使用 $task-issue 把阶段计划拆解为可执行的任务 Issue；安全范围内的独立 Issue 并发安排。
+2. 让 Codex 按 Issue 顺序推进开发；安全范围内可并发推进。
+3. 对每个 PR 同时使用 $review-prs 和 $web-ai-review 评审。评审发现的问题自行修复，再用同一组技能复审，直到没有新的 review comments；若 GitHub Actions CI 失败或发生文件冲突，也一并解决，完成后 merge PR。
+4. 在获得完整授权、不再逐项询问的前提下，有序重复第 3 步，直到该 phase 的规划任务全部完成。
+```
+
+**阶段收尾**
+
+```text
+phase 1 进入收尾阶段。先执行 git pull，保持本地 main 分支与 remote 一致。
+1. 对 main 分支代码同时使用 $review-prs 和 $web-ai-review 评审，对 main 分支文档使用 $review-docs 评审。
+2. 使用 $task-issue 把新发现的问题拆解为任务 Issue，让 Codex 按 Issue 编码并提交 PR。
+3. 对每个 PR 同时使用 $review-prs 和 $web-ai-review 评审。评审发现的问题自行修复，再用同一组技能复审，直到没有新的 review comments；若 GitHub Actions CI 失败或发生文件冲突，也一并解决，完成后 merge PR。
+4. 持续有序重复第 3 步，直到 main 分支扫描不出新问题，最多循环 50 次。
+```
+
 自动发现技能不增加发布、推送、合并或部署权限。遵循当前用户指令，复用有效的既有授权；审查只选一份通用协议，不叠加冲突旧技能。Harness 保留契约批准与执行模式开工条件。按动作的默认判定（含各包目前都没写到的动作）见[授权边界](docs/authorization.md)。
 
 ## 结构与维护
