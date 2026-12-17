@@ -29,7 +29,7 @@ Review 包含 10 个仓库的项目规则和历史诊断索引，分别匹配 fo
 
 `cross-debate` 接受任何获授权的执行路径，包括网页版 AI 账号。账号是参与方，不是绕过协议的捷径：独立性、证据与诚实降级照旧适用，同一模型家族的多个账号是多视角而不是多模型共识。通道机制由 [`web-ai-review`](web-ai-review/SKILL.md) 维护，两个包各自可独立安装。
 
-撰写不等于审查：`review-docs` 负责起草并核查文档；审查已有文档或文档类 PR、给出问题分级与合并结论属于 [`review-prs`](review-prs/SKILL.md) 的范围。
+撰写不等于审查：`review-docs` 负责起草并核查文档；审查已有文档或文档类 PR、给出问题分级与合并结论属于 [`review-prs`](review-prs/SKILL.md) 的范围。遇到 Rust 或文档类 changed surface 时，`review-prs` 可调用已安装的 [`best-rust`](best-rust/SKILL.md) 与 [`review-docs`](review-docs/SKILL.md) 作为可选领域协作者：它们只提供候选 findings 或事实核查线索，仲裁、定级和发布责任仍归 `review-prs`；协作者缺失时回退评审协议。
 
 未设置 `REVIEW_ROOT` 时，PR 审查镜像默认放在当前用户 home 下的 `pr-review/`（Windows：`%USERPROFILE%\pr-review`）。设置该变量可指定其他任务目录。
 

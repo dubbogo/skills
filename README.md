@@ -25,7 +25,7 @@ The review package indexes 10 repository profiles and historical diagnostic mate
 
 Internal third-party analysis notes live in [analysis/](analysis/README.md); they are working material, not a skill package.
 
-Writing is not reviewing: `review-docs` drafts and fact-checks documentation, while reviewing an existing document or a documentation PR — with findings, severity and a merge verdict — belongs to [`review-prs`](review-prs/SKILL.md).
+Writing is not reviewing: `review-docs` drafts and fact-checks documentation, while reviewing an existing document or a documentation PR — with findings, severity and a merge verdict — belongs to [`review-prs`](review-prs/SKILL.md). For Rust and documentation changed surfaces, `review-prs` may use installed [`best-rust`](best-rust/SKILL.md) and [`review-docs`](review-docs/SKILL.md) as optional domain collaborators; they provide candidate findings or fact-checking clues, while `review-prs` keeps arbitration, grading and publication authority. Missing collaborators fall back to the review protocol.
 
 When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Windows: `%USERPROFILE%\pr-review`). Set it to use another task-specific location.
 

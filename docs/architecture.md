@@ -10,7 +10,7 @@
 |---|---|---|
 | task-issue | 分析者 → Task Issue → coding agent 的交接、批准与执行模式 | 输入、规划、契约、编码、独立验证、检查点、完整 Issue 模板 |
 | x2rust | Python 到 Rust 的迁移与验收；TypeScript、Go、Java 的范围与风险分析 | 通用迁移框架、语言注册表、Python 适配器、TypeScript/Go/Java 规划入口、验证/安全/证据/交付；Python Web Service Profile 按需加载 |
-| review-prs | 状态门禁、风险与证据、评论和收尾边界 | 保留 §0–§13 的协议分章、10 个 owner/repo 规则索引、诊断经验 |
+| review-prs | 状态门禁、风险与证据、评论和收尾边界 | 保留 §0–§13 的协议分章、10 个 owner/repo 规则索引、诊断经验；§2.0 可选调用已安装的 `best-rust` / `review-docs` 做领域协作 |
 
 `compress-wsl` 是后来新增的包，不属于上述三份转换材料；它由维护者提供的本机 WSL 磁盘压缩脚本改编而成（导入日期 2026-12-06，输入摘要与改编边界见 [compress-wsl 的 provenance](../compress-wsl/references/provenance.md) 与[仓库来源记录](provenance.md)），同样自带分发文件、按目录独立分发，入口与按需资料见 [compress-wsl/SKILL.md](../compress-wsl/SKILL.md)。当前全部包（包括后续新增的）以 README 包清单为准，本文档不重复维护计数。
 
