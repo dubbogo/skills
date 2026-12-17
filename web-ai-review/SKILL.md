@@ -14,6 +14,8 @@ license: Apache-2.0
 
 用宿主提供的浏览器控制能力枚举通道（Codex 上是 computer-use 通道）：`extension` 类型的 Chromium 浏览器才是可驱动的网页账号；每个浏览器实例是独立通道，浏览器 id 与标签页 id 每轮可能变化，必须每次重新枚举。
 
+选择浏览器时按固定降级顺序执行：优先使用 Chrome；Chrome 通道缺失、无法启动、站点访问失败或该路评审失败时，改用 Edge；Edge 也失败时改用 Brave。三台浏览器都不成功才把该账号记为不可用，不要在同级浏览器之间随机挑选。
+
 | 账号 | 拉 live PR / diff / head SHA | 贴 diff 评审 | 提问 / 追问 | 入口 |
 |---|---|---|---|---|
 | ChatGPT（挂 GitHub 连接器） | 可以 | 可以 | 可以 | chatgpt.com |
