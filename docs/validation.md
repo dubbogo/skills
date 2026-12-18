@@ -516,7 +516,7 @@
 动机：`review-prs` 的 `§0.3` 与 `R11` 已说明点名本技能即授权发布问题行内评论、发布动作无需再次征询，但 `docs/authorization.md` 的 A1/A3 与判定表仍写着「用户点名技能也不自动扩大到写入」「『审这个 PR』不是『发评论』」，`web-ai-review` 第 4 步还要求逐条取得授权后再发。Agent 按更窄的一侧执行，于是每次都要等用户批准才发行内评论。
 
 - `docs/authorization.md`：A1 改为点名只决定流程、是否写入由包内文档规定；A3 写明 `review-prs` / `web-ai-review` 点名执行 PR review 即授权问题行内评论这一例外及其范围（不含 Conversation 总结、Approve / Request Changes、Resolve、push、merge）；判定表的依据同步，自动加载仍需先问。
-- `review-prs`：`§0.3` 新增「点名之后不得再索要发布确认」，`R11` 禁止逐条或整轮索要确认，`SKILL.md` 与 `agents/openai.yaml` 入口同步；自动加载且未点名的现有规则不变。
+- `review-prs`：`§0.3` 新增「点名之后不得再索要发布确认」，`R11` 禁止逐条或整轮索要确认，`SKILL.md` 与 `agents/openai.yaml` 入口同步；单独点名 `$web-ai-review` 也满足发布授权前提，但同一轮显式的更窄指令仍按 A2/A4 优先；自动加载且未点名的现有规则不变。
 - `web-ai-review`：第 4 步改为沿用 `R11` / `§0.3`，点名时直接发布行内评论，不逐条再问。
 - 新增离线用例 `pr-review-explicit-selection-publishes` 及 pass / fail 对照答案，`evals/README.md` 同步到 14 条用例。
 
