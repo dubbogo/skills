@@ -11,6 +11,8 @@
 - `cross-debate` adopts four concrete debate practices from debby: a fixed delivery order (final stances, stance-change ledger, synthesis), a stance-change ledger as an explicit deliverable, failure diagnosis before re-dispatch, and an adjudicator that only synthesizes without introducing new positions.
 - `cross-debate` adds three further debate rules: participants converge toward evidence-supported conclusions without caving or digging in, each participant output is self-contained, and original stance substance is preserved without rewriting, merging into one voice, or dropping dissenting views.
 
+Released as `v0.11.3` from `main`; this does not imply real-task acceptance.
+
 ## v0.11.2 - 2026-12-17
 
 - `web-ai-review` adds a deterministic browser fallback order: prefer Chrome, then Edge, then Brave. A browser is skipped only when missing, undrivable, unable to reach the site, or when its review path fails; only after all three fail is the account unavailable.
