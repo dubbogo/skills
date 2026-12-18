@@ -47,7 +47,7 @@
 | best-rust | [SKILL.md](../best-rust/SKILL.md) | `本包自动发现不授予执行破坏性操作、修改共享资源、推送、合并或发布的权限；这些动作必须由当前用户指令或有效既有授权明确覆盖。` |
 | review-prs | [00-scope.md](../review-prs/references/protocol/00-scope.md) | `Approve、Request Changes 等正式审查状态` |
 | compress-wsl | [SKILL.md](../compress-wsl/SKILL.md) | `用户明确授权后才动手` |
-| cross-debate | [SKILL.md](../cross-debate/SKILL.md) | `技能发现不授予派发、联网或外部写入权限` |
+| cross-debate | [SKILL.md](../cross-debate/SKILL.md) | `普通比较可直接回答，否则在宿主支持时使用多个 agent 或模型以及联网` |
 | review-docs | [SKILL.md](../review-docs/SKILL.md) | `文档工作不自动授权修改产品代码、发布、推送或向外部发送内容` |
 | web-ai-review | [SKILL.md](../web-ai-review/SKILL.md) | `网页账号即使带 write 或 publish 能力，也只当作读取通道` |
 
