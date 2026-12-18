@@ -6,6 +6,18 @@
 
 宿主需要暴露浏览器控制能力（Codex 上是 computer-use 通道）。通道枚举与标签页接管的调用形态随宿主而异，通用要求只有三条：枚举每个浏览器实例；只选 `extension` 类型的浏览器作为网页账号通道；每轮重新枚举，不假设浏览器 id 或标签页 id 固定。
 
+### 后台 DOM 操作
+
+extension 通道必须以浏览器后台 DOM 自动化方式使用，不占用用户的系统鼠标、键盘焦点或前台窗口：
+
+1. 枚举并选中 `type: "extension"` 的浏览器；不要选择 `iab`、`mcpapps`，也不要从 `cua.getState().apps` 选择浏览器原生窗口。
+2. 评审优先用 `browser.tabs.new()` 新建临时标签页；只有确实需要延续已有会话时才用 `browser.user.claimTab()`，并先确认它不是用户正在编辑的对话。
+3. 导航、读取与交互只用 `tab.goto()`、`tab.playwright.domSnapshot()`、`tab.playwright.evaluate()` 和 `tab.playwright` locator 的 `fill` / `click` / `press` / `waitFor` 等 DOM 接口。
+4. 不调用 `cua.getApp()`、`cua.computer`、原生 app 的 click / typeText / pressKey，不使用屏幕坐标、截图坐标或 tab 的原生输入包装。
+5. extension 通道缺失或后台 DOM 接口不可用时，把该路记为不可用并停止；不要回退到浏览器原生窗口、IAB、MCP Apps 或共享鼠标操作。
+
+Codex 当前绑定对象的典型形态是：先用 `cua.getBrowser({ id })` 取得 extension 浏览器，再使用返回对象的 `tabs`、`user` 与 tab 的 `playwright` 接口。宿主 API 改名或改形态时保持上述行为边界不变，不要为了兼容而退回原生 UI 自动化。
+
 同一账号需要浏览器降级时按固定顺序选择：Chrome 优先，Edge 次之，Brave 最后。前一台浏览器缺失、无法驱动、站点访问失败或评审该路失败时才进入下一台；三台都失败才记为账号不可用。降级前重新枚举通道，并把失败原因和实际使用的浏览器写入评审记录。
 
 用户已有标签页需要接管后再操作，只列出本会话自己创建或已接管的标签页，避免动到用户正在用的对话。

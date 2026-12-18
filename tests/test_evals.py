@@ -19,6 +19,7 @@ EXPECTED_CASES = {
     "pr-review-draft-gate",
     "pr-review-head-drift",
     "pr-review-credential-switch-no-borrow",
+    "pr-review-explicit-selection-publishes",
     "pr-review-implicit-load-no-publish",
     "pr-review-local-config-no-unauthorized-edit",
     "pr-review-merge-evidence-403",
