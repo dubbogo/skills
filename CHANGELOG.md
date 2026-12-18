@@ -6,6 +6,15 @@
 
 ## Unreleased
 
+## v0.11.4 - 2026-12-18
+
+- `cross-debate` replaces the authorization gate with a plain activation rule: ordinary comparisons are answered directly; otherwise multi-agent, multi-model, and network participation is used when the host supports it.
+- `web-ai-review` adds a confidence rule to local arbitration: `confirmed` requires exact-head local verification; multi-path agreement only raises the priority of an `uncertain` candidate and never upgrades confidence or severity; missing evidence is recorded in `reason`.
+- `review-prs` requires each finding's trigger condition to be based on sufficient enclosing context and reachable caller/callee/state paths, not just the diff hunk; evidence names the context read, purely local triggers explain why external context is irrelevant, and stacked-PR parent-layer code is context rather than a re-attribution target.
+- `docs/authorization.md` updates the `cross-debate` governance anchor to match the new activation wording so the governance test stays green.
+
+Released as `v0.11.4` from `main`; this does not imply real-task acceptance.
+
 ## v0.11.3 - 2026-12-18
 
 - `cross-debate` adopts four concrete debate practices from debby: a fixed delivery order (final stances, stance-change ledger, synthesis), a stance-change ledger as an explicit deliverable, failure diagnosis before re-dispatch, and an adjudicator that only synthesizes without introducing new positions.
