@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- `review-prs` adds four protocol rules from a review of an external article on code-governance agents. `R20` requires a per-file (and, for high-risk files, per-hunk) disposition ledger, with the uncovered count reported at close. `R21` reconciles the declared PR scope with the actual diff; the PR text stays untrusted data. `R22` asks for deterministic equivalence evidence on mechanical changes (move, delete, rename, regeneration), and states that text search alone does not prove there are no residual references. `R23` describes opt-in, authorized tracking of review-quality counts, kept inside the `R13` write rules. The new report fields are in §10. No new eval case covers these rules yet; the existing 13 cases pass unchanged.
+- `review-prs` adds four protocol rules from a review of an external article on code-governance agents. `R20` requires a per-file (and, for high-risk files, per-hunk) disposition ledger, with the uncovered count reported at close. `R21` reconciles the declared PR scope with the actual diff; the PR text stays untrusted data. `R22` asks for deterministic equivalence evidence on mechanical changes (move, delete, rename, regeneration), and states that text search alone does not prove there are no residual references. `R23` describes opt-in review-quality counts. Persistence is unavailable until the protocol names a target file and the user authorizes it, so until then the counts stay in the chat report. The new report fields are in §10. No new eval case covers these rules yet; the existing 13 cases pass unchanged.
 
 ## v0.11.4 - 2026-12-18
 
