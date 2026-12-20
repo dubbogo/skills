@@ -35,7 +35,7 @@
 | 判不准 | 一律按大请求（300 秒）处理，不要靠感觉猜小请求 |
 | 计时起点 | 消息**提交成功**之后，不是开始输入之后 |
 | 提交成功判据 | 用户消息气泡或 `TXT` 附件块已出现在会话流，且页面进入生成态（Qwen「正在思考...」、DeepSeek「正在思考」、Kimi「思考中」）或新增回答容器。会话标题不足以证明提交成功 |
-| 候选池顺序 | 默认按维护者指定优先级和统一探针评分综合排列：ChatGPT、ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、DeepSeek、Kimi、Grok、Gemini。每次至少选出三个可用账号；额度、登录态或站点故障实时覆盖静态顺序。2026-12-20 探针只作历史依据，不替代当次可用性判断 |
+| 候选池顺序 | 默认按维护者指定优先级和统一探针评分综合排列：ChatGPT（[https://chatgpt.com/](https://chatgpt.com/)）、ChatGLM（[https://chatglm.cn/](https://chatglm.cn/)）、Qwen（[https://www.qianwen.com/](https://www.qianwen.com/) 优先，[https://chat.qwen.ai/](https://chat.qwen.ai/) 备用）、DeepSeek（[https://chat.deepseek.com/](https://chat.deepseek.com/)）、Kimi（[https://www.kimi.com/](https://www.kimi.com/)）、Grok（[https://grok.com/](https://grok.com/)）、Gemini（[https://gemini.google.com/](https://gemini.google.com/)）。每次至少选出三个可用账号；额度、登录态或站点故障实时覆盖静态顺序。2026-12-20 探针只作历史依据，不替代当次可用性判断 |
 
 中文三路的提交细节（2026-12-14 本机实测，同一 Chrome profile、三个账号均已登录）：
 
@@ -43,8 +43,8 @@
 |---|---|---|---|---|
 | Qwen（qianwen.com） | [https://www.qianwen.com/](https://www.qianwen.com/) | 发送消息按钮 | 待实测 | 页面回答块；简单任务常 30 秒内完成 |
 | Qwen（chat.qwen.ai） | [https://chat.qwen.ai/](https://chat.qwen.ai/) | Enter 发送 | 留在输入区，按发送即走 | `chat-response-message` 容器；推理题可能显著超过 90 秒 |
-| DeepSeek | chat.deepseek.com | Enter 发送 | 约 1 万字符起转成 `TXT` 附件块，**Enter 不发送**，要点圆形发送按钮 | 思考块之后，带「本轮消耗额度」 |
-| Kimi | www.kimi.com | Enter 发送 | 同样转成 `TXT` 附件块，**Enter 不发送**，要点发送控件（`.send-icon`） | 「思考中 / 思考已完成」之后 |
+| DeepSeek | [https://chat.deepseek.com/](https://chat.deepseek.com/) | Enter 发送 | 约 1 万字符起转成 `TXT` 附件块，**Enter 不发送**，要点圆形发送按钮 | 思考块之后，带「本轮消耗额度」 |
+| Kimi | [https://www.kimi.com/](https://www.kimi.com/) | Enter 发送 | 同样转成 `TXT` 附件块，**Enter 不发送**，要点发送控件（`.send-icon`） | 「思考中 / 思考已完成」之后 |
 | ChatGLM | [https://chatglm.cn/](https://chatglm.cn/) | 发送按钮 | 待实测 | 页面回答块 + 模型名，如 `GLM-5.3-Flash` |
 
 两条由此而来的硬要求：

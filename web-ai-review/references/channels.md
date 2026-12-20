@@ -73,7 +73,7 @@ Firefox 既没有该扩展通道，也没有可用的原生窗口通道（Window
 
 | 项 | Qwen（qianwen.com） | Qwen（chat.qwen.ai） | DeepSeek | Kimi |
 |---|---|---|---|
-| 入口 | [https://www.qianwen.com/](https://www.qianwen.com/) | [https://chat.qwen.ai/](https://chat.qwen.ai/) | chat.deepseek.com | www.kimi.com |
+| 入口 | [https://www.qianwen.com/](https://www.qianwen.com/) | [https://chat.qwen.ai/](https://chat.qwen.ai/) | [https://chat.deepseek.com/](https://chat.deepseek.com/) | [https://www.kimi.com/](https://www.kimi.com/) |
 | 登录态标志 | 左侧用户菜单 | 侧栏底部账号名 + `Free` 档位 | 侧栏底部脱敏手机号 | 右上角头像昵称 + `升级` 入口 |
 | 输入框 | `textbox`，可选「思考研究」开关 | AX 角色 `text entry area` | AX 角色 `text entry area` | AX 角色 `text field` |
 | 短文本提交 | 发送消息按钮或 Enter | Enter | Enter | Enter |

@@ -1,6 +1,6 @@
 ---
 name: web-ai-review
-description: Use when the user asks for a pull-request or code review to be run through browser-hosted AI accounts (ChatGPT with a GitHub connector, Gemini, Grok, Qwen, DeepSeek, Kimi), including multi-account cross-checking and exact-head verification. 适用于「用网页版 AI 账号评审 PR/代码并做交叉复核」；本地代码审查、或本地已有可用真实模型接入时不自动触发。
+description: Use when the user asks for a pull-request or code review to be run through browser-hosted AI accounts (ChatGPT with a GitHub connector, ChatGLM, Qwen, DeepSeek, Kimi, Grok, Gemini), including multi-account cross-checking and exact-head verification. 适用于「用网页版 AI 账号评审 PR/代码并做交叉复核」；本地代码审查、或本地已有可用真实模型接入时不自动触发。
 license: Apache-2.0
 ---
 
@@ -20,18 +20,18 @@ license: Apache-2.0
 
 | 账号 | 拉 live PR / diff / head SHA | 贴 diff 评审 | 提问 / 追问 | 入口 |
 |---|---|---|---|---|
-| ChatGPT（挂 GitHub 连接器） | 可以 | 可以 | 可以 | chatgpt.com |
-| Gemini | 不行 | 可以 | 可以 | gemini.google.com |
-| Grok | 不行 | 可以 | 可以 | grok.com |
+| ChatGPT（挂 GitHub 连接器） | 可以 | 可以 | 可以 | [https://chatgpt.com/](https://chatgpt.com/) |
+| Gemini | 不行 | 可以 | 可以 | [https://gemini.google.com/](https://gemini.google.com/) |
+| Grok | 不行 | 可以 | 可以 | [https://grok.com/](https://grok.com/) |
 | Qwen（qianwen.com 主入口） | 不行 | 可以 | 可以 | [https://www.qianwen.com/](https://www.qianwen.com/) |
 | Qwen（chat.qwen.ai 备用入口） | 不行 | 可以 | 可以 | [https://chat.qwen.ai/](https://chat.qwen.ai/) |
-| DeepSeek | 不行 | 可以 | 可以 | chat.deepseek.com |
-| Kimi | 不行 | 可以 | 可以 | www.kimi.com |
+| DeepSeek | 不行 | 可以 | 可以 | [https://chat.deepseek.com/](https://chat.deepseek.com/) |
+| Kimi | 不行 | 可以 | 可以 | [https://www.kimi.com/](https://www.kimi.com/) |
 | ChatGLM | 不行 | 可以 | 可以 | [https://chatglm.cn/](https://chatglm.cn/) |
 
 结论：**只有 ChatGPT 连接器能读到 live 仓库**。其余各路（含 Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
 
-多账号候选池的默认尝试顺序按维护者指定优先级和统一探针评分综合排列：ChatGPT、ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、DeepSeek、Kimi、Grok、Gemini。每次评审至少选出三个可用账号；按顺序尝试到满足数量后停止，登录缺失、额度耗尽、站点错误或提交未确认的站点跳过并记录。可用账号不足三个时如实说明缺口，不得把同一模型家族的不同入口计成多个独立评审者，也不得把未参与路径写成已参与。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
+多账号候选池的默认尝试顺序按维护者指定优先级和统一探针评分综合排列，完整 URL 以上表为准：ChatGPT（[https://chatgpt.com/](https://chatgpt.com/)）、ChatGLM（[https://chatglm.cn/](https://chatglm.cn/)）、Qwen（[https://www.qianwen.com/](https://www.qianwen.com/) 优先，[https://chat.qwen.ai/](https://chat.qwen.ai/) 备用）、DeepSeek（[https://chat.deepseek.com/](https://chat.deepseek.com/)）、Kimi（[https://www.kimi.com/](https://www.kimi.com/)）、Grok（[https://grok.com/](https://grok.com/)）、Gemini（[https://gemini.google.com/](https://gemini.google.com/)）。每次评审至少选出三个可用账号；按顺序尝试到满足数量后停止，登录缺失、额度耗尽、站点错误或提交未确认的站点跳过并记录。可用账号不足三个时如实说明缺口，不得把同一模型家族的不同入口计成多个独立评审者，也不得把未参与路径写成已参与。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
 
 通道缺失、扩展缺失、宿主侧登记缺失与不可用浏览器的成因与修复见 [references/channels.md](references/channels.md)。
 
