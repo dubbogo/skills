@@ -81,6 +81,16 @@
 
 同日同步调整 `web-ai-review` 的网页通道预算与引用说明，使两个 skill 的超时口径一致。两个 skill 的 provenance 都记录本次口径变更；Qwen 入口在两个 skill 中补全为 `https://chat.qwen.ai/`。
 
+## 2026-12-20 网页候选池扩容
+
+实现：按维护者指定把 ChatGLM 加入 `cross-debate` 与 `web-ai-review` 的网页候选池，入口为 `https://chatglm.cn/`；MiniMax 一度加入后，因探针触发周额度且维护者要求排除，最终从候选池移除。降级顺序、通道矩阵、中文通道标题、提示词通道清单与 README 同步。ChatGLM 按无 GitHub 连接器的网页账号处理，只能接收自足文本；提交方式与站点控件尚未实测，站点表记为“待实测”。
+
+同日完成统一短探针并据其更新候选池默认顺序：ChatGLM、Qwen、ChatGPT、DeepSeek、Kimi、Grok、Gemini。ChatGLM 约 15 秒，Qwen 约 20 秒，ChatGPT 约 21 秒，DeepSeek / Kimi / Grok 约 35 秒，Gemini 约 40 秒；除 Grok 多一句英文外均精确回答。MiniMax 提交成功但周额度耗尽，未产出回答。该排序只反映本次速度与质量，不替代按次的登录态、额度与站点可用性检查。
+
+## 2026-12-20 Qwen 双入口对照
+
+实现：对照 `https://chat.qwen.ai/` 与 `https://www.qianwen.com/` 后保留两个 Qwen 入口。`qianwen.com` 作为短任务主入口，四轮约 30 秒；首轮违反严格 JSON 约束。`chat.qwen.ai` 作为备用入口，四轮正确；首轮输出畸形 JSON，一道中文推理题超过 420 秒。两个入口可能同属 Qwen 模型家族，同轮不得计为独立模型家族；协议敏感结论仍必须本地仲裁。
+
 ## 2026-12-17 `best-rust` 验证方法改编
 
 按维护者决策新增原创 `best-rust` 包，用于普通 Rust 工程、审计、严格生产交付和迁移验收路由。维护者本地 Rust 工作流实验和 marketplace 草稿没有清晰独立许可证或贡献授权，未复制其源文本、脚本、模板、图标或元数据；只复用任务分解、路由概念和工程教训，包内来源记录见 [best-rust 的 provenance](../best-rust/references/provenance.md)。

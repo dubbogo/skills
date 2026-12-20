@@ -545,6 +545,12 @@
 
 同日同步调整 `web-ai-review` 的网页通道预算与引用说明，使两个 skill 的超时口径一致；两个 skill 的 provenance 都记录本次口径变更，Qwen 入口补全为 `https://chat.qwen.ai/`。源码审读确认两套规则的判定标准、计时起点和收口语义一致。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
 
+同日按维护者指定先加入 ChatGLM 与 MiniMax，随后排除 MiniMax。源码审读确认降级顺序、通道矩阵、中文通道标题、提示词通道清单与 README 同步；当前候选池只含 ChatGLM，入口为 `https://chatglm.cn/`，按无 GitHub 连接器的网页账号处理。站点提交方式与控件尚未实测，站点表记为“待实测”。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+同日对候选池执行统一短探针「请只回答：就绪」。ChatGLM 约 15 秒精确，Qwen 约 20 秒精确，ChatGPT 约 21 秒精确，DeepSeek 约 35 秒精确，Kimi 约 35 秒精确，Grok 约 35 秒含多余英文，Gemini 约 40 秒精确；MiniMax 提交成功但显示周用量上限，未产出回答，随后排除。两个 skill 的默认尝试顺序同步为 ChatGLM、Qwen、ChatGPT、DeepSeek、Kimi、Grok、Gemini。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+同日对 Qwen 双入口执行五轮对照：中文推理、标题压缩、JSON 合法性、数组排序和关键词条件判断。`qianwen.com` 四轮约 30 秒，首轮违反只输出 JSON；`chat.qwen.ai` 四轮正确，首轮畸形 JSON，推理题超过 420 秒。结论保留双入口，`qianwen.com` 优先、`chat.qwen.ai` 备用；两者同轮不得计为独立模型家族。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
 边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
 
 ## 点名后的评论发布授权不再重复询问（2026-12-18）

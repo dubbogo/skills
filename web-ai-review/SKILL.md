@@ -23,11 +23,15 @@ license: Apache-2.0
 | ChatGPT（挂 GitHub 连接器） | 可以 | 可以 | 可以 | chatgpt.com |
 | Gemini | 不行 | 可以 | 可以 | gemini.google.com |
 | Grok | 不行 | 可以 | 可以 | grok.com |
-| Qwen | 不行 | 可以 | 可以 | [https://chat.qwen.ai/](https://chat.qwen.ai/) |
+| Qwen（qianwen.com 主入口） | 不行 | 可以 | 可以 | [https://www.qianwen.com/](https://www.qianwen.com/) |
+| Qwen（chat.qwen.ai 备用入口） | 不行 | 可以 | 可以 | [https://chat.qwen.ai/](https://chat.qwen.ai/) |
 | DeepSeek | 不行 | 可以 | 可以 | chat.deepseek.com |
 | Kimi | 不行 | 可以 | 可以 | www.kimi.com |
+| ChatGLM | 不行 | 可以 | 可以 | [https://chatglm.cn/](https://chatglm.cn/) |
 
-结论：**只有 ChatGPT 连接器能读到 live 仓库**。其余各路（含 Qwen / DeepSeek / Kimi）只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
+结论：**只有 ChatGPT 连接器能读到 live 仓库**。其余各路（含 Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
+
+多账号候选池的默认尝试顺序按统一探针评分降序：ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、ChatGPT、DeepSeek、Kimi、Grok、Gemini。该顺序综合完成耗时与回答是否只给所需结果；当次登录缺失、额度耗尽、站点错误或用户明确指定账号时实时调整，不把静态顺序当成可用性保证。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
 
 通道缺失、扩展缺失、宿主侧登记缺失与不可用浏览器的成因与修复见 [references/channels.md](references/channels.md)。
 

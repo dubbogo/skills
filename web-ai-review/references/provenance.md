@@ -43,3 +43,11 @@
 ## 预算调宽与 Qwen 入口补全（2026-12-20 增补）
 
 维护者要求把网页通道预算统一调宽：小请求 90 秒，大请求 300 秒，判不准仍按大请求处理。计时起点、提交成功判据与收口语义不变。通道矩阵和中文站点入口表把 Qwen 地址补全为 `https://chat.qwen.ai/`。上一节记录的 30 秒 / 120 秒只表示当时的实测依据与旧口径，不表示当前生效值。
+
+## 网页候选池扩容（2026-12-20 增补）
+
+维护者指定把 ChatGLM（`https://chatglm.cn/`）与 MiniMax（`https://agent.minimax.cn/`）加入网页账号候选池。通道矩阵、中文通道标题与提示词通道清单同步；两者与 Qwen / DeepSeek / Kimi 一样只能贴自足文本。提交方式、生成标志、回答落点与长输入行为尚未实测，站点表先记为“待实测”；按次使用前仍需确认登录态、控件与额度。
+
+同日完成统一短探针「请只回答：就绪」：ChatGLM 约 15 秒，Qwen 约 20 秒，ChatGPT 约 21 秒，DeepSeek 约 35 秒，Kimi 约 35 秒，Grok 约 35 秒，Gemini 约 40 秒；MiniMax 提交成功但周额度耗尽。除 Grok 多一句英文外，其余可评路径均精确回答。MiniMax 已由维护者排除，当前候选池默认顺序为 ChatGLM、Qwen、ChatGPT、DeepSeek、Kimi、Grok、Gemini；评分只用于排序，不代替当次登录态与额度检查。ChatGLM 的长输入、生成中标志与回答容器仍需真实评审复测。
+
+同日对 Qwen 的 `chat.qwen.ai` 与 `qianwen.com` 做五轮对照。`qianwen.com` 四轮约 30 秒，首轮违反严格 JSON；`chat.qwen.ai` 四轮正确，首轮畸形 JSON，推理题超过 420 秒。结论是保留双入口：`qianwen.com` 为短任务主入口，`chat.qwen.ai` 为备用。两者可能同属 Qwen 模型家族，同轮不得计为独立模型家族；协议敏感输出仍必须本地仲裁。

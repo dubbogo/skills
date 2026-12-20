@@ -68,9 +68,9 @@ JSON 是机器可读账本，不是证据本身：`head` 必须再次与 `gh` �
 
 给 Gemini/Grok 时不要只贴 PR 链接——它们无法直接访问 GitHub PR 页，会回「无法访问该网址」。
 
-## 中文通道（Qwen / DeepSeek / Kimi）
+## 中文通道（Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）
 
-这三路拿不到 live 仓库，提示词必须自足：带上 PR 号、exact head、评审要求和 diff 原文。不要贴 PR 链接——它们同样打不开 GitHub 的 PR 页。
+这几路拿不到 live 仓库，提示词必须自足：带上 PR 号、exact head、评审要求和 diff 原文。不要贴 PR 链接——它们同样打不开 GitHub 的 PR 页。
 
 单片模板（固定字段，便于本地逐条解析与仲裁）：
 
