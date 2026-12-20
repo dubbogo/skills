@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import builtins
+import os
 import re
 import subprocess
 import sys
@@ -294,6 +295,91 @@ def space_requirements(backup_root: Path, import_target: Path, need_gb: float,
     return {key: round(value, 1) for key, value in requirements.items()}
 
 
+def is_fixed_drive(root: str) -> bool:
+    """判断盘符是否为固定盘（DRIVE_FIXED=3），排除映射盘与可移动盘。
+
+    Windows 上用 GetDriveTypeW 判定；非 Windows 或 ctypes 不可用时返回 True，
+    让调用方按存在性判断（测试环境在非 Windows 上用普通目录模拟盘符）。
+    """
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        drive_type = ctypes.windll.kernel32.GetDriveTypeW(root)
+        return drive_type == 3
+    except (AttributeError, OSError):
+        return True
+
+
+def drive_roots() -> list[str]:
+    """枚举当前存在的固定盘根，用于空间不足时建议换一个备份盘。
+
+    映射盘与可移动盘即使存在且空间足够也不是稳定备份目标，排除在外。
+    """
+    roots: list[str] = []
+    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        root = f"{letter}:\\"
+        try:
+            if Path(root).exists() and is_fixed_drive(root):
+                roots.append(root)
+        except OSError:
+            continue
+    return roots
+
+
+def alternative_backup_dirs(import_path: str | Path, need_gb: float,
+                            freed_volume: str | None = None,
+                            excluded_volume: str | None = None,
+                            roots: list[str] | None = None) -> list[tuple[Path, float]]:
+    """空间不足时，只读地找出能满足全部空间需求的其他备份目录候选。
+
+    返回 [(候选目录, 该卷可用 GB)]；候选必须是仍在导入需求之外的盘（排除当前
+    空间不足的卷），并同时满足换盘后的备份卷与导入卷空间需求。只做查询，不创建
+    目录、不改配置。
+    """
+    candidates: list[tuple[Path, float]] = []
+    seen: set[str] = set()
+    for root in (drive_roots() if roots is None else roots):
+        candidate = Path(root) / "wsl-backup"
+        # 已存在的普通文件不能当目录用：跟随建议会在 validate_backup_dir 失败。
+        # 不存在的路径仍允许（由后续流程创建），此处只做只读查询、不创建目录。
+        if candidate.exists() and not candidate.is_dir():
+            continue
+        located = volume_of(candidate)
+        if located is None:
+            continue
+        volume = located[0]
+        if volume == excluded_volume or volume in seen:
+            continue
+        seen.add(volume)
+        try:
+            requirements = space_requirements(
+                candidate, Path(import_path), need_gb, freed_volume=freed_volume
+            )
+            frees = {vol: disk_usage(vol).free / (1024 ** 3) for vol in requirements}
+        except OSError:
+            continue
+        if all(frees[vol] >= required for vol, required in requirements.items()):
+            candidates.append((candidate, round(frees[volume], 1)))
+    candidates.sort(key=lambda item: item[1], reverse=True)
+    return candidates
+
+
+def backup_dir_suggestion(import_path: str | Path, need_gb: float,
+                          freed_volume: str | None = None,
+                          excluded_volume: str | None = None) -> str:
+    """为空间不足的 fail 生成恢复提示：能换盘时给出可直接照抄的 --backup-dir。"""
+    candidates = alternative_backup_dirs(
+        import_path, need_gb, freed_volume=freed_volume, excluded_volume=excluded_volume
+    )
+    if not candidates:
+        return "清理该卷空间后重跑，或用 --backup-dir 指向空间更充裕的盘"
+    options = "；".join(
+        f'--backup-dir "{path}"（该盘可用 {free} GB）' for path, free in candidates
+    )
+    return f"其他盘空间足够，可改用：{options}"
+
+
 def quote_windows_arg(value: str) -> str:
     """按 Windows 命令行习惯给参数加引号，使含空格的路径保持单个参数。
 
@@ -322,9 +408,14 @@ def recovery_command(distro: str, import_path: str, backup_tar: str) -> str:
     return " ".join(parts)
 
 
+def wsl_env() -> dict[str, str]:
+    """让 wsl.exe 以 UTF-8 输出，避免非英文系统下进度与报错乱码。"""
+    return {**os.environ, "WSL_UTF8": "1"}
+
+
 def run_wsl(args: list[str], capture: bool = False) -> tuple[int, list[str]]:
     """运行 wsl 命令；capture 时解码输出行。返回 (exit_code, lines)。"""
-    proc = subprocess.run(["wsl", *args], capture_output=capture)
+    proc = subprocess.run(["wsl", *args], capture_output=capture, env=wsl_env())
     return proc.returncode, (decode_wsl_output(proc.stdout) if capture else [])
 
 
@@ -387,6 +478,7 @@ def read_wsl_conf(distro: str) -> str | None:
     proc = subprocess.run(
         ["wsl", "-d", distro, "-u", "root", "--", "bash", "-c", CONF_PROBE_SCRIPT],
         capture_output=True,
+        env=wsl_env(),
     )
     if proc.returncode != 0:
         return None
@@ -404,14 +496,31 @@ def write_wsl_conf(distro: str, content: str) -> None:
         ["wsl", "-d", distro, "-u", "root", "--", "tee", "/etc/wsl.conf"],
         input=content.encode("utf-8"),
         capture_output=True,
+        env=wsl_env(),
     )
     if proc.returncode != 0:
         fail("写入 /etc/wsl.conf 失败")
 
 
+def run_bash_capture(distro: str, script: str) -> tuple[int, list[str]]:
+    """以 root 在发行版内执行 bash 脚本，返回解码后的输出行。
+
+    脚本经 stdin 传给 `bash -s`：wsl.exe 会把 `-- bash -c <脚本>` 的命令行再交给
+    shell 解析一次，脚本里的 $变量 / $1 在到达 bash 前会被外层展开丢失（$$、$(...)
+    还会真的执行），经 stdin 传入才原样到达。
+    """
+    proc = subprocess.run(
+        ["wsl", "-d", distro, "-u", "root", "--", "bash", "-s"],
+        input=script.encode("utf-8"),
+        capture_output=True,
+        env=wsl_env(),
+    )
+    return proc.returncode, decode_wsl_output(proc.stdout)
+
+
 def run_bash(distro: str, script: str) -> None:
     """以 root 在发行版内执行一段 bash 脚本。"""
-    code, _ = run_wsl(["-d", distro, "-u", "root", "--", "bash", "-c", script])
+    code, _ = run_bash_capture(distro, script)
     if code != 0:
         fail(f"发行版内命令执行失败（退出码 {code}）")
 
@@ -433,6 +542,114 @@ def ensure_default_user(distro: str, conf_text: str, default_user: str | None) -
         return
     write_wsl_conf(distro, append_default_user(conf_text, default_user))
     print(f"已写入 [user] default={default_user}")
+
+
+# 导入前后对比的关键数据目录：只统计文件数与文件总字节（不受目录块分配差异影响）。
+# 用 POSIX 的 find -exec wc -c，不依赖 GNU 专有的 -printf；find 的 stderr 合并进输出，
+# 失败时打 __SNAPSHOT_DIAG__ 标记行让 Python 侧把整份快照判为 None 并把诊断显示出来，
+# 绝不返回全零假快照。wc 多文件时的 "total" 行由 awk 过滤，避免重复计数。
+# 空目录是合法快照（0 文件），只有读取失败才让整份快照作废。
+DATA_SNAPSHOT_SCRIPT = (
+    'fail=0; '
+    'for p in /home /root; do '
+    'if [ -d "$p" ]; then '
+    'if ! out=$(find "$p" -type f -exec wc -c {} + 2>&1); then '
+    'fail=1; printf \'__SNAPSHOT_DIAG__\\t%s\\t%s\\n\' "$p" "$out"; '
+    'continue; '
+    'fi; '
+    'printf \'%s\\t\' "$p"; '
+    'printf \'%s\\n\' "$out" | '
+    'awk \'$1 ~ /^[0-9]+$/ && $2 != "total" { n += 1; s += $1 } '
+    'END { printf "%d\\t%.0f\\n", n + 0, s + 0 }\'; '
+    'fi; done; exit "$fail"'
+)
+
+
+def parse_data_snapshot(lines: list[str]) -> dict[str, tuple[int, int]] | None:
+    """把快照输出解析成 {路径: (文件数, 总字节)}；无有效行时返回 None。"""
+    snapshot: dict[str, tuple[int, int]] = {}
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 3 or not parts[0].startswith("/"):
+            continue
+        try:
+            snapshot[parts[0]] = (int(parts[1]), int(parts[2]))
+        except ValueError:
+            continue
+    return snapshot or None
+
+
+def data_snapshot(distro: str) -> dict[str, tuple[int, int]] | None:
+    """读取发行版内 /home 与 /root 的文件数/字节快照，用于导入前后对比。
+
+    任一目录扫描失败时脚本以非零码退出，这里返回 None（绝不返回部分或全零快照），
+    并把脚本打出的失败诊断转发给用户，便于定位是哪个目录、什么错误。
+    """
+    code, lines = run_bash_capture(distro, DATA_SNAPSHOT_SCRIPT)
+    if code != 0:
+        for line in lines:
+            if line.startswith("__SNAPSHOT_DIAG__"):
+                print(f"[警告] 数据快照读取失败：{line.split(chr(9), 2)[-1]}", file=sys.stderr)
+        return None
+    return parse_data_snapshot(lines)
+
+
+def verify_after_import(distro: str, expected_user: str | None,
+                        before_snapshot: dict[str, tuple[int, int]] | None) -> bool:
+    """导入后自动验收：默认登录用户 + /home、/root 数据快照，返回是否全部通过。
+
+    只有在用户与数据快照两项都真实核对通过时才打印「可安全删除备份 tar」；
+    任何一项不符或被跳过都提示保留 tar 并人工核对——注销后 tar 是数据唯一副本。
+    """
+    passed = True
+    skipped: list[str] = []
+
+    # 期望用户缺失时无法核对，记为跳过而不是放行。
+    if not expected_user:
+        skipped.append("默认用户")
+        print("[警告] 无法确定期望的默认用户（wsl.conf 读取失败且未配置），"
+              "跳过默认用户核对；请人工确认后再删除 tar")
+    else:
+        code, lines = run_wsl(["-d", distro, "-e", "whoami"], capture=True)
+        actual_user = lines[0].strip() if code == 0 and lines else ""
+        if actual_user == expected_user:
+            print(f"[验收] 默认用户: {actual_user}")
+        else:
+            passed = False
+            print(f"[警告] 默认用户不符：期望 {expected_user}，实际 {actual_user or '(读取失败)'}")
+
+    # 没有导出前基线时无法对比，记为跳过而不是放行。
+    if before_snapshot is None:
+        skipped.append("数据快照")
+        print("[警告] 未取得导出前数据快照，跳过数据对比；请人工确认数据完好后再删除 tar")
+    else:
+        after = data_snapshot(distro)
+        if after is None:
+            passed = False
+            print("[警告] 导入后数据快照读取失败，无法自动核对；请人工确认后再删除 tar")
+        elif after == before_snapshot:
+            files = sum(item[0] for item in after.values())
+            size_gb = sum(item[1] for item in after.values()) / (1024 ** 3)
+            print(f"[验收] 数据快照一致：{files} 个文件 / {size_gb:.2f} GB（/home、/root）")
+            if files == 0:
+                print("[警告] 快照统计到 0 个文件；请确认 /home 与 /root 确实为空，"
+                      "或统计在发行版内未能枚举到文件")
+        else:
+            passed = False
+            for path in sorted(set(before_snapshot) | set(after)):
+                if before_snapshot.get(path) != after.get(path):
+                    print(f"[警告] 数据快照不一致 {path}: 导出前 {before_snapshot.get(path)} "
+                          f"-> 导入后 {after.get(path)}")
+
+    if skipped:
+        print(f"[验收未通过] {len(skipped)} 项未能核对（{'、'.join(skipped)}）；"
+              "请人工确认后再删除 tar")
+        return False
+    if passed:
+        print("[验收通过] 可安全删除备份 tar")
+        return True
+    print("[警告] 自动验收未通过：请先人工核对数据，暂时保留备份 tar")
+    return False
 
 
 def validate_import_dir(import_path: str, original_path: str | None = None) -> Path:
@@ -501,6 +718,11 @@ def shutdown_wsl(step: str, fatal: bool = True) -> None:
 def main(argv: list[str] | None = None) -> None:
     if sys.platform != "win32":
         fail("本脚本只能在 Windows 上运行（依赖 wsl.exe）")
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(line_buffering=True)
+        except (OSError, ValueError):
+            pass
 
     parser = argparse.ArgumentParser(description="WSL 磁盘压缩：export -> unregister -> import")
     parser.add_argument("--distro", required=True, help="目标发行版名（见 wsl -l -q）")
@@ -581,7 +803,10 @@ def main(argv: list[str] | None = None) -> None:
             fail(f"无法读取 {volume} 的可用空间：{exc}")
         print(f"{volume} 可用 {free_gb} GB；需 >= {round(required_gb, 1)} GB")
         if free_gb < required_gb:
-            fail(f"{volume} 可用不足 {round(required_gb, 1)} GB，终止")
+            fail(
+                f"{volume} 可用不足 {round(required_gb, 1)} GB，终止",
+                backup_dir_suggestion(import_path, need_gb, freed, excluded_volume=volume),
+            )
 
     if args.preflight_only:
         print("=== 预检通过（--preflight-only）：未创建目录，未读写 wsl.conf，未清理、导出或注销 ===")
@@ -589,6 +814,9 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     prepare_import_dir(import_path, original_path)
+    before_snapshot = data_snapshot(distro)
+    if before_snapshot is None:
+        print("[提示] 未取得导出前数据快照，导入后将跳过数据自动对比")
 
     print("=== 步骤 2: 备份 /etc/wsl.conf ===")
     conf_text = read_wsl_conf(distro)
@@ -637,12 +865,13 @@ def main(argv: list[str] | None = None) -> None:
     shutdown_wsl("关闭 WSL")
     time.sleep(2)
 
-    print(f"=== 步骤 6: 导出发行版到 {backup_tar} ===")
+    print(f"=== 步骤 6: 导出发行版到 {backup_tar}（{datetime.now():%H:%M:%S} 开始） ===")
+    export_started = time.monotonic()
     code, _ = run_wsl(["--export", distro, str(backup_tar)])
     if code != 0 or not backup_tar.is_file():
         fail("导出失败：tar 不存在，尚未注销发行版（清理已删除的缓存与旧日志不可恢复）")
     tar_gb = builtins.round(backup_tar.stat().st_size / (1024**3), 2)
-    print(f"导出完成: {tar_gb} GB")
+    print(f"导出完成: {tar_gb} GB，耗时 {round(time.monotonic() - export_started)} 秒")
     if tar_gb < floor_gb:
         fail(f"tar {tar_gb} GB 小于下限 {floor_gb} GB（实际用量 {used_gb} GB），"
              "明显异常，终止（保留 tar 供排查）")
@@ -653,7 +882,8 @@ def main(argv: list[str] | None = None) -> None:
     if code != 0:
         fail("注销失败", f"保留 tar：{quote_windows_arg(str(backup_tar))}")
 
-    print(f"=== 步骤 8: 重新导入到 {import_path} ===")
+    print(f"=== 步骤 8: 重新导入到 {import_path}（{datetime.now():%H:%M:%S} 开始） ===")
+    import_started = time.monotonic()
     try:
         code, _ = run_wsl(["--import", distro, import_path, str(backup_tar), "--version", "2"])
     except BaseException:
@@ -665,25 +895,34 @@ def main(argv: list[str] | None = None) -> None:
         raise
     if code != 0:
         fail("导入失败！", f"恢复命令：{recovery_command(distro, import_path, str(backup_tar))}")
+    print(f"导入完成，耗时 {round(time.monotonic() - import_started)} 秒")
 
     print("=== 步骤 9: 核对 wsl.conf 与默认用户 ===")
     actual_conf = read_wsl_conf(distro)
     if actual_conf is None:
         print("[警告] 导入后读取 /etc/wsl.conf 失败，跳过默认用户补写；请手动核对 [user] 段")
+        expected_user = configured_user or args.default_user or None
     else:
         ensure_default_user(distro, actual_conf, args.default_user or None)
+        refreshed_conf = read_wsl_conf(distro)
+        expected_user = parse_default_user(refreshed_conf) if refreshed_conf is not None else None
+        if not expected_user:
+            expected_user = configured_user or args.default_user or "root"
     shutdown_wsl("关闭 WSL", fatal=False)
 
+    print("=== 步骤 10: 导入后自动验收 ===")
+    verify_after_import(distro, expected_user, before_snapshot)
+
     print("=== 完成 ===")
-    expected = configured_user or args.default_user or "root（未配置默认用户）"
+    expected = expected_user or configured_user or args.default_user or "root（未配置默认用户）"
     print(f"备份 tar      : {backup_tar} ({tar_gb} GB)")
     print(f"wsl.conf 备份 : {wsl_conf_backup if conf_backup_written else '（无 wsl.conf，未生成）'}")
     print(f"导入路径      : {import_path}")
     print()
-    print("请手动验证：")
+    print("自动验收结果见上方步骤 10；可再手动复核：")
     print(f"  1. wsl -d {quote_windows_arg(distro)} -- whoami    （应为 {expected}）")
     print(f"  2. wsl -d {quote_windows_arg(distro)} -- df -h /")
-    print("  3. 确认项目数据完好后，再删除 tar 释放空间")
+    print("  3. 确认数据完好后，再删除 tar 释放空间")
 
 
 if __name__ == "__main__":
