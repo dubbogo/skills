@@ -29,7 +29,7 @@ When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Win
 
 `web-ai-review` is an execution channel, not a second review protocol. It distributes one live snapshot to several browser-hosted accounts and arbitrates every finding locally against the exact head; grading, inline comments and the merge verdict stay with [`review-prs`](review-prs/SKILL.md). It needs a host that exposes browser control, and it degrades to a paste-diff mode when only text models are reachable.
 
-`cross-debate` accepts any authorized execution path, including browser-hosted AI accounts. An account is a participant, not a shortcut around the protocol: the same rules on independence, evidence and honest degradation apply, and several accounts of one model family are multiple viewpoints rather than a multi-model consensus. The channel mechanics live in [`web-ai-review`](web-ai-review/SKILL.md); both packages stay independently installable.
+`cross-debate` accepts any authorized execution path, including browser-hosted AI accounts. Sending material to the user's logged-in accounts is the user's own session, not third-party disclosure. If local agents, CLI models or APIs are missing or exhausted, it first enumerates the host's extension browser channel and tries logged-in ChatGPT, Gemini, Grok, Qwen, DeepSeek and Kimi before falling back to a self-check. An account is a participant, not a shortcut around the protocol: the same rules on independence, evidence and honest degradation apply, and several accounts of one model family are multiple viewpoints rather than a multi-model consensus. The channel mechanics live in [`web-ai-review`](web-ai-review/SKILL.md); both packages stay independently installable.
 
 ## Installation
 
