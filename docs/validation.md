@@ -576,3 +576,5 @@
 2026-12-20 复审确认 cross-debate/SKILL.md 内联降级列表与权威候选池顺序不一致，改为引用网页版参与路径中的默认顺序；演进记录中的旧列表保持原样。.\.venv\Scripts\python.exe scripts/validate.py、.\.venv\Scripts\python.exe -m unittest discover -s tests 与 .\.venv\Scripts\python.exe -m scripts.package --output-dir dist 均通过。
 
 2026-12-20 二次复审把 provenance 中两段旧实现显式标注为当时口径，避免与后续候选池扩容和敏感数据修正矛盾；同时把 web-ai-review 的切片预算改为按切片体积与范围共同判定。.\.venv\Scripts\python.exe scripts/validate.py、.\.venv\Scripts\python.exe -m unittest discover -s tests 与 .\.venv\Scripts\python.exe -m scripts.package --output-dir dist 均通过。
+
+2026-12-20 按“维护者指定优先级和统一探针评分综合排列”改写候选池默认顺序：ChatGPT 首位，ChatGLM 次位，随后是 Qwen 双入口、DeepSeek、Kimi、Grok 与 Gemini；每次至少选出三个可用账号。源码审读确认 cross-debate 与 web-ai-review 的默认顺序、最少账号数、不可用跳过和不足三个时的记录口径一致。

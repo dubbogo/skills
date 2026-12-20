@@ -31,7 +31,7 @@ license: Apache-2.0
 
 结论：**只有 ChatGPT 连接器能读到 live 仓库**。其余各路（含 Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
 
-多账号候选池的默认尝试顺序按统一探针评分降序：ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、ChatGPT、DeepSeek、Kimi、Grok、Gemini。该顺序综合完成耗时与回答是否只给所需结果；当次登录缺失、额度耗尽、站点错误或用户明确指定账号时实时调整，不把静态顺序当成可用性保证。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
+多账号候选池的默认尝试顺序按维护者指定优先级和统一探针评分综合排列：ChatGPT、ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、DeepSeek、Kimi、Grok、Gemini。每次评审至少选出三个可用账号；按顺序尝试到满足数量后停止，登录缺失、额度耗尽、站点错误或提交未确认的站点跳过并记录。可用账号不足三个时如实说明缺口，不得把同一模型家族的不同入口计成多个独立评审者，也不得把未参与路径写成已参与。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
 
 通道缺失、扩展缺失、宿主侧登记缺失与不可用浏览器的成因与修复见 [references/channels.md](references/channels.md)。
 

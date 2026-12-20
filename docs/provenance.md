@@ -87,6 +87,8 @@
 
 同日完成统一短探针并据其更新候选池默认顺序：ChatGLM、Qwen、ChatGPT、DeepSeek、Kimi、Grok、Gemini。ChatGLM 约 15 秒，Qwen 约 20 秒，ChatGPT 约 21 秒，DeepSeek / Kimi / Grok 约 35 秒，Gemini 约 40 秒；除 Grok 多一句英文外均精确回答。MiniMax 提交成功但周额度耗尽，未产出回答。该排序只反映本次速度与质量，不替代按次的登录态、额度与站点可用性检查。
 
+同日按维护者要求调整选路规则：ChatGPT 固定排到候选池首位，后续按 ChatGLM、Qwen 双入口、DeepSeek、Kimi、Grok 与 Gemini 排列；每次评审至少选出三个可用账号，不可用站点跳过并记录，不足三个时如实说明缺口。
+
 ## 2026-12-20 Qwen 双入口对照
 
 实现：对照 `https://chat.qwen.ai/` 与 `https://www.qianwen.com/` 后保留两个 Qwen 入口。`qianwen.com` 作为短任务主入口，四轮约 30 秒；首轮违反严格 JSON 约束。`chat.qwen.ai` 作为备用入口，四轮正确；首轮输出畸形 JSON，一道中文推理题超过 420 秒。两个入口可能同属 Qwen 模型家族，同轮不得计为独立模型家族；协议敏感结论仍必须本地仲裁。

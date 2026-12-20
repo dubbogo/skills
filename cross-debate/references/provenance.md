@@ -33,3 +33,5 @@
 维护者要求对照 `https://chat.qwen.ai/` 与 `https://www.qianwen.com/` 后决定单用还是双用。五轮探针覆盖中文推理、标题压缩、JSON 合法性、数组排序和关键词条件判断。`qianwen.com` 四轮约 30 秒完成，首轮违反只输出 JSON 的约束；`chat.qwen.ai` 四轮正确，首轮输出畸形 JSON，中文推理题超过 420 秒。结论是两个入口都保留：`qianwen.com` 作为短任务主入口，`chat.qwen.ai` 作为备用；两者可能同属 Qwen 模型家族，同轮不得计为独立模型家族。
 
 同日用统一短探针对候选池排序：ChatGLM 约 15 秒且精确，Qwen 约 20 秒且精确，ChatGPT 约 21 秒且精确，DeepSeek 约 35 秒且精确，Kimi 约 35 秒且精确，Grok 约 35 秒但多一句英文，Gemini 约 40 秒且精确；MiniMax 提交成功但周额度耗尽。默认尝试顺序据此记录为 ChatGLM、Qwen、ChatGPT、DeepSeek、Kimi、Grok、Gemini；实际使用必须按当次登录态、额度与站点错误调整，长输入能力仍待真实任务复测。
+
+同日把选路规则改为 ChatGPT 固定首位，随后按 ChatGLM、Qwen 双入口、DeepSeek、Kimi、Grok 与 Gemini 排列；每次至少选出三个可用账号。不可用站点跳过并记录，可用账号不足三个时必须说明缺口。
