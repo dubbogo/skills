@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 SCRIPT = REPOSITORY / "compress-wsl" / "assets" / "compress_wsl.py"
@@ -332,6 +333,47 @@ class RejectDockerDesktopTest(unittest.TestCase):
         self.module.sys.platform = "linux"
         with self.assertRaises(SystemExit):
             self.module.main(["--distro", "Ubuntu"])
+
+
+class FixedDriveTest(unittest.TestCase):
+    """换盘建议只应枚举固定盘，映射盘与可移动盘要排除。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_non_windows_falls_back_to_existence(self):
+        with mock.patch.object(self.module.sys, "platform", "linux"):
+            self.assertTrue(self.module.is_fixed_drive("C:\\"))
+
+    def test_fixed_drive_is_accepted(self):
+        fake = mock.MagicMock()
+        fake.windll.kernel32.GetDriveTypeW.return_value = 3  # DRIVE_FIXED
+        with (
+            mock.patch.object(self.module.sys, "platform", "win32"),
+            mock.patch.dict("sys.modules", {"ctypes": fake}),
+        ):
+            self.assertTrue(self.module.is_fixed_drive("D:\\"))
+        fake.windll.kernel32.GetDriveTypeW.assert_called_once_with("D:\\")
+
+    def test_removable_and_mapped_drives_are_rejected(self):
+        fake = mock.MagicMock()
+        for drive_type in (2, 4):  # DRIVE_REMOVABLE, DRIVE_REMOTE
+            fake.windll.kernel32.GetDriveTypeW.return_value = drive_type
+            with (
+                mock.patch.object(self.module.sys, "platform", "win32"),
+                mock.patch.dict("sys.modules", {"ctypes": fake}),
+            ):
+                self.assertFalse(self.module.is_fixed_drive("E:\\"))
+
+    def test_drive_roots_filters_non_fixed(self):
+        with (
+            mock.patch.object(
+                self.module, "is_fixed_drive", side_effect=lambda root: root in ("C:\\", "D:\\")
+            ),
+            mock.patch.object(self.module, "Path") as path_cls,
+        ):
+            path_cls.side_effect = lambda value: mock.MagicMock(**{"exists.return_value": True})
+            self.assertEqual(self.module.drive_roots(), ["C:\\", "D:\\"])
 
 
 class VolumeKeyTest(unittest.TestCase):
@@ -776,6 +818,16 @@ class AlternativeBackupDirsTest(unittest.TestCase):
         )
         self.assertEqual(candidates, [])
 
+    def test_existing_file_candidate_is_skipped(self):
+        """候选位置若已是普通文件，跟随建议会失败， discovery 阶段就应跳过。"""
+        self.module.disk_usage = lambda volume: type("Usage", (), {"free": 100 * 1024**3})()
+        file_candidate = self.alt_root / "wsl-backup"
+        file_candidate.write_text("not a directory", encoding="utf-8")
+        candidates = self.module.alternative_backup_dirs(
+            self.root / "import", 10.0, roots=[str(self.alt_root)]
+        )
+        self.assertEqual(candidates, [])
+
     def test_suggestion_lists_copyable_backup_dir(self):
         self.module.alternative_backup_dirs = lambda *args, **kwargs: [
             (Path(r"E:\wsl-backup"), 99.0)
@@ -859,6 +911,31 @@ class DataSnapshotTest(unittest.TestCase):
         self.assertEqual(seen["distro"], "Ubuntu")
         self.assertIn("awk", seen["script"])
 
+    def test_snapshot_script_is_posix_and_checks_find_status(self):
+        """不能用 GNU 专有 -printf，且要在 find 失败时打诊断并让脚本非零退出。"""
+        script = self.module.DATA_SNAPSHOT_SCRIPT
+        self.assertNotIn("-printf", script)
+        self.assertIn("-exec wc -c", script)
+        self.assertIn("fail=1", script)
+        self.assertIn("__SNAPSHOT_DIAG__", script)
+        self.assertIn('exit "$fail"', script)
+
+    def test_snapshot_script_filters_wc_total_line(self):
+        """wc -c 多文件会输出 total 行，awk 必须过滤，否则文件数/字节翻倍。"""
+        script = self.module.DATA_SNAPSHOT_SCRIPT
+        self.assertIn('$2 != "total"', script)
+
+    def test_failed_scan_yields_none_not_all_zero(self):
+        """find 失败时脚本非零退出，data_snapshot 必须返回 None 而非全零快照。"""
+        self.module.run_bash_capture = lambda distro, script: (
+            1,
+            ["__SNAPSHOT_DIAG__\t/home\tfind: permission denied"],
+        )
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertIsNone(self.module.data_snapshot("Ubuntu"))
+        self.assertIn("permission denied", stderr.getvalue())
+
     def test_wsl_env_forces_utf8_output(self):
         self.assertEqual(self.module.wsl_env().get("WSL_UTF8"), "1")
 
@@ -897,6 +974,44 @@ class VerifyAfterImportTest(unittest.TestCase):
             ok = self.module.verify_after_import("Ubuntu", "alex", {"/home": (1, 10)})
         self.assertFalse(ok)
         self.assertIn("默认用户不符", stdout.getvalue())
+
+    def test_missing_user_expectation_never_approves_tar(self):
+        """期望用户缺失时跳过 whoami 核对，不能给出可删 tar 结论。"""
+        self.module.run_wsl = lambda args, capture=False: (0, ["alex"])
+        self.module.data_snapshot = lambda distro: {"/home": (1, 10)}
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            ok = self.module.verify_after_import("Ubuntu", None, {"/home": (1, 10)})
+        self.assertFalse(ok)
+        out = stdout.getvalue()
+        self.assertNotIn("可安全删除备份 tar", out)
+        self.assertIn("跳过默认用户核对", out)
+        self.assertIn("未能核对", out)
+
+    def test_missing_snapshot_never_approves_tar(self):
+        """导出前快照缺失时跳过数据对比，不能给出可删 tar 结论。"""
+        self.module.run_wsl = lambda args, capture=False: (0, ["alex"])
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            ok = self.module.verify_after_import("Ubuntu", "alex", None)
+        self.assertFalse(ok)
+        out = stdout.getvalue()
+        self.assertNotIn("可安全删除备份 tar", out)
+        self.assertIn("跳过数据对比", out)
+        self.assertIn("未能核对", out)
+
+    def test_both_missing_never_approves_tar(self):
+        """用户与快照都缺失时列出两项未核对，仍不可删 tar。"""
+        self.module.run_wsl = lambda args, capture=False: (0, ["root"])
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            ok = self.module.verify_after_import("Ubuntu", None, None)
+        self.assertFalse(ok)
+        out = stdout.getvalue()
+        self.assertNotIn("可安全删除备份 tar", out)
+        self.assertIn("2 项未能核对", out)
+        self.assertIn("默认用户", out)
+        self.assertIn("数据快照", out)
 
 
 if __name__ == "__main__":

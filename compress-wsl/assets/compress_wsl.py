@@ -295,13 +295,32 @@ def space_requirements(backup_root: Path, import_target: Path, need_gb: float,
     return {key: round(value, 1) for key, value in requirements.items()}
 
 
+def is_fixed_drive(root: str) -> bool:
+    """判断盘符是否为固定盘（DRIVE_FIXED=3），排除映射盘与可移动盘。
+
+    Windows 上用 GetDriveTypeW 判定；非 Windows 或 ctypes 不可用时返回 True，
+    让调用方按存在性判断（测试环境在非 Windows 上用普通目录模拟盘符）。
+    """
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        drive_type = ctypes.windll.kernel32.GetDriveTypeW(root)
+        return drive_type == 3
+    except (AttributeError, OSError):
+        return True
+
+
 def drive_roots() -> list[str]:
-    """枚举当前存在的盘符根，用于空间不足时建议换一个备份盘。"""
+    """枚举当前存在的固定盘根，用于空间不足时建议换一个备份盘。
+
+    映射盘与可移动盘即使存在且空间足够也不是稳定备份目标，排除在外。
+    """
     roots: list[str] = []
     for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
         root = f"{letter}:\\"
         try:
-            if Path(root).exists():
+            if Path(root).exists() and is_fixed_drive(root):
                 roots.append(root)
         except OSError:
             continue
@@ -322,6 +341,10 @@ def alternative_backup_dirs(import_path: str | Path, need_gb: float,
     seen: set[str] = set()
     for root in (drive_roots() if roots is None else roots):
         candidate = Path(root) / "wsl-backup"
+        # 已存在的普通文件不能当目录用：跟随建议会在 validate_backup_dir 失败。
+        # 不存在的路径仍允许（由后续流程创建），此处只做只读查询、不创建目录。
+        if candidate.exists() and not candidate.is_dir():
+            continue
         located = volume_of(candidate)
         if located is None:
             continue
@@ -521,14 +544,24 @@ def ensure_default_user(distro: str, conf_text: str, default_user: str | None) -
     print(f"已写入 [user] default={default_user}")
 
 
-# 导入前后对比的关键数据目录：只统计文件数与文件总字节（不受目录块分配差异影响）
+# 导入前后对比的关键数据目录：只统计文件数与文件总字节（不受目录块分配差异影响）。
+# 用 POSIX 的 find -exec wc -c，不依赖 GNU 专有的 -printf；find 的 stderr 合并进输出，
+# 失败时打 __SNAPSHOT_DIAG__ 标记行让 Python 侧把整份快照判为 None 并把诊断显示出来，
+# 绝不返回全零假快照。wc 多文件时的 "total" 行由 awk 过滤，避免重复计数。
+# 空目录是合法快照（0 文件），只有读取失败才让整份快照作废。
 DATA_SNAPSHOT_SCRIPT = (
+    'fail=0; '
     'for p in /home /root; do '
     'if [ -d "$p" ]; then '
+    'if ! out=$(find "$p" -type f -exec wc -c {} + 2>&1); then '
+    'fail=1; printf \'__SNAPSHOT_DIAG__\\t%s\\t%s\\n\' "$p" "$out"; '
+    'continue; '
+    'fi; '
     'printf \'%s\\t\' "$p"; '
-    'find "$p" -type f -printf \'%s\\n\' 2>/dev/null | '
-    'awk \'{ n += 1; s += $1 } END { printf "%d\\t%.0f\\n", n, s }\'; '
-    'fi; done'
+    'printf \'%s\\n\' "$out" | '
+    'awk \'$1 ~ /^[0-9]+$/ && $2 != "total" { n += 1; s += $1 } '
+    'END { printf "%d\\t%.0f\\n", n + 0, s + 0 }\'; '
+    'fi; done; exit "$fail"'
 )
 
 
@@ -547,9 +580,16 @@ def parse_data_snapshot(lines: list[str]) -> dict[str, tuple[int, int]] | None:
 
 
 def data_snapshot(distro: str) -> dict[str, tuple[int, int]] | None:
-    """读取发行版内 /home 与 /root 的文件数/字节快照，用于导入前后对比。"""
+    """读取发行版内 /home 与 /root 的文件数/字节快照，用于导入前后对比。
+
+    任一目录扫描失败时脚本以非零码退出，这里返回 None（绝不返回部分或全零快照），
+    并把脚本打出的失败诊断转发给用户，便于定位是哪个目录、什么错误。
+    """
     code, lines = run_bash_capture(distro, DATA_SNAPSHOT_SCRIPT)
     if code != 0:
+        for line in lines:
+            if line.startswith("__SNAPSHOT_DIAG__"):
+                print(f"[警告] 数据快照读取失败：{line.split(chr(9), 2)[-1]}", file=sys.stderr)
         return None
     return parse_data_snapshot(lines)
 
@@ -558,18 +598,30 @@ def verify_after_import(distro: str, expected_user: str | None,
                         before_snapshot: dict[str, tuple[int, int]] | None) -> bool:
     """导入后自动验收：默认登录用户 + /home、/root 数据快照，返回是否全部通过。
 
-    全部通过才打印「可安全删除备份 tar」；任何一项不符都提示保留 tar 并人工核对。
+    只有在用户与数据快照两项都真实核对通过时才打印「可安全删除备份 tar」；
+    任何一项不符或被跳过都提示保留 tar 并人工核对——注销后 tar 是数据唯一副本。
     """
     passed = True
-    code, lines = run_wsl(["-d", distro, "-e", "whoami"], capture=True)
-    actual_user = lines[0].strip() if code == 0 and lines else ""
-    if expected_user and actual_user == expected_user:
-        print(f"[验收] 默认用户: {actual_user}")
-    elif expected_user:
-        passed = False
-        print(f"[警告] 默认用户不符：期望 {expected_user}，实际 {actual_user or '(读取失败)'}")
+    skipped: list[str] = []
+
+    # 期望用户缺失时无法核对，记为跳过而不是放行。
+    if not expected_user:
+        skipped.append("默认用户")
+        print("[警告] 无法确定期望的默认用户（wsl.conf 读取失败且未配置），"
+              "跳过默认用户核对；请人工确认后再删除 tar")
+    else:
+        code, lines = run_wsl(["-d", distro, "-e", "whoami"], capture=True)
+        actual_user = lines[0].strip() if code == 0 and lines else ""
+        if actual_user == expected_user:
+            print(f"[验收] 默认用户: {actual_user}")
+        else:
+            passed = False
+            print(f"[警告] 默认用户不符：期望 {expected_user}，实际 {actual_user or '(读取失败)'}")
+
+    # 没有导出前基线时无法对比，记为跳过而不是放行。
     if before_snapshot is None:
-        print("[提示] 未取得导出前数据快照，跳过数据对比；请人工确认数据完好后再删除 tar")
+        skipped.append("数据快照")
+        print("[警告] 未取得导出前数据快照，跳过数据对比；请人工确认数据完好后再删除 tar")
     else:
         after = data_snapshot(distro)
         if after is None:
@@ -579,17 +631,25 @@ def verify_after_import(distro: str, expected_user: str | None,
             files = sum(item[0] for item in after.values())
             size_gb = sum(item[1] for item in after.values()) / (1024 ** 3)
             print(f"[验收] 数据快照一致：{files} 个文件 / {size_gb:.2f} GB（/home、/root）")
+            if files == 0:
+                print("[警告] 快照统计到 0 个文件；请确认 /home 与 /root 确实为空，"
+                      "或统计在发行版内未能枚举到文件")
         else:
             passed = False
             for path in sorted(set(before_snapshot) | set(after)):
                 if before_snapshot.get(path) != after.get(path):
                     print(f"[警告] 数据快照不一致 {path}: 导出前 {before_snapshot.get(path)} "
                           f"-> 导入后 {after.get(path)}")
+
+    if skipped:
+        print(f"[验收未通过] {len(skipped)} 项未能核对（{'、'.join(skipped)}）；"
+              "请人工确认后再删除 tar")
+        return False
     if passed:
         print("[验收通过] 可安全删除备份 tar")
-    else:
-        print("[警告] 自动验收未通过：请先人工核对数据，暂时保留备份 tar")
-    return passed
+        return True
+    print("[警告] 自动验收未通过：请先人工核对数据，暂时保留备份 tar")
+    return False
 
 
 def validate_import_dir(import_path: str, original_path: str | None = None) -> Path:
@@ -841,13 +901,13 @@ def main(argv: list[str] | None = None) -> None:
     actual_conf = read_wsl_conf(distro)
     if actual_conf is None:
         print("[警告] 导入后读取 /etc/wsl.conf 失败，跳过默认用户补写；请手动核对 [user] 段")
-        expected_user = args.default_user or configured_user or None
+        expected_user = configured_user or args.default_user or None
     else:
         ensure_default_user(distro, actual_conf, args.default_user or None)
         refreshed_conf = read_wsl_conf(distro)
         expected_user = parse_default_user(refreshed_conf) if refreshed_conf is not None else None
         if not expected_user:
-            expected_user = args.default_user or configured_user or "root"
+            expected_user = configured_user or args.default_user or "root"
     shutdown_wsl("关闭 WSL", fatal=False)
 
     print("=== 步骤 10: 导入后自动验收 ===")
