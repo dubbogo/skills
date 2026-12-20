@@ -6,7 +6,12 @@
 
 ## Unreleased
 
+## v0.13.0 - 2026-12-20
+
+- `cross-debate` and `web-ai-review` unify the browser-hosted candidate pool: ChatGPT, ChatGLM, Qwen (`qianwen.com` primary and `chat.qwen.ai` backup), DeepSeek, Kimi, Grok and Gemini, with full web URLs in both skills. Each review selects at least three available accounts, skips unavailable sites with a recorded reason, and reports the gap when fewer than three remain. Web budgets are 90 seconds for small submissions and 300 seconds for large ones; slice budgets are judged by each slice's size and scope. Sensitive material remains redacted or explicitly authorized, two Qwen entries do not count as independent model families, and bilingual READMEs use the same pool order.
 - `compress-wsl` preflight no longer only fails when the backup volume is short: it read-only scans the other fixed drives and prints copyable `--backup-dir` suggestions whose volumes have enough space for the backup and import requirements. After import a new step 10 auto-verifies the default login user and compares `/home`/`/root` file-count and total-byte snapshots taken before export; only on full match does it print that the backup tar can be deleted, otherwise it warns to keep the tar. Internal bash scripts now pass through stdin (`bash -s`) so wsl.exe does not re-parse `$variables` in them (which also silently executed `$$`/`$(...)`), wsl child processes set `WSL_UTF8=1` to avoid garbled progress/errors, and export/import print start time and elapsed seconds. The post-import check now fails closed: a skipped user or snapshot comparison (missing baseline/expected user) no longer prints the safe-to-delete message, and the snapshot uses POSIX `find -exec wc -c` instead of GNU `-printf` with find failures invalidating the whole snapshot. Drive discovery only offers fixed drives and skips existing non-directory candidates.
+
+Released as `v0.13.0` from `main`; this does not imply real-task acceptance.
 
 ## v0.12.0 - 2026-12-19
 
