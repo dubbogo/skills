@@ -574,3 +574,5 @@
 
 另一独立上下文只读检查了包路由、自包含性、根双语文档、许可证归属、校验脚本与 CI，未发现阻止本地提交的问题。它独立核对了 `docs/source-manifest.json` 记录的 3 份来源的工作区摘要，以及三个包的许可证副本，并提示校验器不支持带标题/引用式链接；该边界已由 CommonMark 解析器和当前文档更新。此前 `56fb3ee3` 阶段的复跑只有 9 项；当前 `e9abc30d` 增加的 8 项由 CI 在 Linux/Windows × Python 3.11/3.14 四个组合上执行。
 2026-12-20 复审确认 cross-debate/SKILL.md 内联降级列表与权威候选池顺序不一致，改为引用网页版参与路径中的默认顺序；演进记录中的旧列表保持原样。.\.venv\Scripts\python.exe scripts/validate.py、.\.venv\Scripts\python.exe -m unittest discover -s tests 与 .\.venv\Scripts\python.exe -m scripts.package --output-dir dist 均通过。
+
+2026-12-20 二次复审把 provenance 中两段旧实现显式标注为当时口径，避免与后续候选池扩容和敏感数据修正矛盾；同时把 web-ai-review 的切片预算改为按切片体积与范围共同判定。.\.venv\Scripts\python.exe scripts/validate.py、.\.venv\Scripts\python.exe -m unittest discover -s tests 与 .\.venv\Scripts\python.exe -m scripts.package --output-dir dist 均通过。
