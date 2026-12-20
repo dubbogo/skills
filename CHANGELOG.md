@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `compress-wsl` preflight no longer only fails when the backup volume is short: it read-only scans the other fixed drives and prints copyable `--backup-dir` suggestions whose volumes have enough space for the backup and import requirements. After import a new step 10 auto-verifies the default login user and compares `/home`/`/root` file-count and total-byte snapshots taken before export; only on full match does it print that the backup tar can be deleted, otherwise it warns to keep the tar. Internal bash scripts now pass through stdin (`bash -s`) so wsl.exe does not re-parse `$variables` in them (which also silently executed `$$`/`$(...)`), wsl child processes set `WSL_UTF8=1` to avoid garbled progress/errors, and export/import print start time and elapsed seconds.
+
 ## v0.12.0 - 2026-12-19
 
 - `review-prs` adds `R24` for idempotent external reads. Successful reads persist under `evidence/` and are reused instead of re-requested. Every external read is tracked in the append-only `evidence/external-reads.jsonl` ledger, initialized before the `R02` state gate; `read_key` is the SHA-256 of a canonical `{resource, operation, params, generation}` tuple with a fixed operation vocabulary, and one identical retry is allowed only after a recorded failure, with a third identical read blocked. `R02`/`R11`/`R12` review reads (snapshot rechecks, comment/thread/diff-hunk rereads, checks refresh, comment readback) use the separate `review.*` vocabulary, are counted separately and do not consume the attempt budget; `generation` transitions are recorded as `generation-advanced` events for interrupted-turn recovery. §10 gains the ledger path, per-key counts and the current generation.

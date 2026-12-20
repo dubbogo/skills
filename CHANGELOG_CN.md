@@ -6,6 +6,8 @@
 
 ## 未发布
 
+- `compress-wsl` 预检在默认备份盘空间不足时不再只报错：只读扫描其他盘，给出空间足够、可直接照抄的 `--backup-dir` 建议。导入后新增步骤 10 自动验收：核对默认登录用户，并把 `/home`、`/root` 的文件数与总字节与导出前快照对比；全部一致才提示可删除备份 tar，否则告警并保留 tar。内部 bash 脚本改经 stdin（`bash -s`）传入，避免 wsl.exe 外层再解析把 `$变量` 展开丢失（`$$`/`$(...)` 还会被执行）；wsl 子进程设置 `WSL_UTF8=1` 避免进度/报错乱码；导出与导入步骤打印开始时间与耗时。
+
 ## v0.12.0 - 2026-12-19
 
 - `review-prs` 新增 `R24` 幂等外部读取。读取成功后把证据落盘到 `evidence/` 并复用，不重复请求。每次外部读取都记入 append-only 的 `evidence/external-reads.jsonl` 账本，账本在 `R02` 状态门禁之前初始化；`read_key` 是规范化 `{resource, operation, params, generation}` 四元组的 SHA-256，`operation` 使用固定词表，仅在已记录失败后允许一次同参重试，第三次同参读取直接阻断。`R02`/`R11`/`R12` 复核读取（快照复检、comments/threads/Diff hunk 复读、checks 刷新、评论回读）使用独立的 `review.*` 词表单独计数，不占用尝试额度；`generation` 变更以 `generation-advanced` 事件落账，用于跨 turn 中断恢复。§10 新增账本路径、按键计数与当前 `generation`。

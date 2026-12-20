@@ -443,6 +443,7 @@ class PreflightOnlyTest(unittest.TestCase):
             "prepare_import_dir",
             "run_wsl",
             "run_bash",
+            "run_bash_capture",
             "read_wsl_conf",
             "shutdown_wsl",
             "ensure_default_user",
@@ -550,6 +551,7 @@ class InterruptedImportTest(unittest.TestCase):
         self.module.used_kb_of_root = lambda distro: 1_000_000
         self.module.read_wsl_conf = lambda distro: "[user]\ndefault=alex\n"
         self.module.run_bash = lambda distro, script: None
+        self.module.run_bash_capture = lambda distro, script: (0, [])
         self.module.shutdown_wsl = lambda step, fatal=True: None
 
         def run_wsl(args, capture=False):
@@ -627,6 +629,7 @@ class SkipCleanTest(unittest.TestCase):
             run_bash_calls.append(script)
 
         self.module.run_bash = run_bash
+        self.module.run_bash_capture = lambda distro, script: (0, [])
 
         def run_wsl(args, capture=False):
             if args[:1] == ["--export"]:
@@ -736,6 +739,164 @@ class VerifyTarTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.module.verify_tar(path, "Ubuntu")
         self.assertIn("结束块", stderr.getvalue())
+
+
+class AlternativeBackupDirsTest(unittest.TestCase):
+    """空间不足时只读地给出可换的 --backup-dir 建议，且候选盘必须真的够。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.alt_root = self.root / "alt-drive"
+        self.alt_root.mkdir()
+
+    def test_suggests_candidate_when_space_is_enough(self):
+        self.module.disk_usage = lambda volume: type("Usage", (), {"free": 100 * 1024**3})()
+        candidates = self.module.alternative_backup_dirs(
+            self.root / "import", 10.0, roots=[str(self.alt_root)]
+        )
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0][0], self.alt_root / "wsl-backup")
+        self.assertEqual(candidates[0][1], 100.0)
+
+    def test_candidate_on_excluded_volume_is_skipped(self):
+        self.module.disk_usage = lambda volume: type("Usage", (), {"free": 100 * 1024**3})()
+        volume = self.module.volume_of(self.alt_root)[0]
+        candidates = self.module.alternative_backup_dirs(
+            self.root / "import", 10.0, excluded_volume=volume, roots=[str(self.alt_root)]
+        )
+        self.assertEqual(candidates, [])
+
+    def test_candidate_with_insufficient_space_is_not_suggested(self):
+        self.module.disk_usage = lambda volume: type("Usage", (), {"free": 5 * 1024**3})()
+        candidates = self.module.alternative_backup_dirs(
+            self.root / "import", 10.0, roots=[str(self.alt_root)]
+        )
+        self.assertEqual(candidates, [])
+
+    def test_suggestion_lists_copyable_backup_dir(self):
+        self.module.alternative_backup_dirs = lambda *args, **kwargs: [
+            (Path(r"E:\wsl-backup"), 99.0)
+        ]
+        hint = self.module.backup_dir_suggestion(self.root / "import", 10.0)
+        self.assertIn("--backup-dir", hint)
+        self.assertIn(r"E:\wsl-backup", hint)
+        self.assertIn("99.0 GB", hint)
+
+    def test_suggestion_falls_back_to_cleanup_advice(self):
+        self.module.alternative_backup_dirs = lambda *args, **kwargs: []
+        hint = self.module.backup_dir_suggestion(self.root / "import", 10.0)
+        self.assertIn("清理该卷空间", hint)
+
+
+class PreflightSpaceHintTest(unittest.TestCase):
+    """预检空间不足时，报错要带上可直接照抄的换盘建议。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+        self.original_platform = self.module.sys.platform
+        self.module.sys.platform = "win32"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.module.list_distros = lambda: ["Ubuntu"]
+        self.module.detect_import_path = lambda distro: None
+        self.module.used_kb_of_root = lambda distro: 10 * 1024 * 1024  # 10 GB -> 需 13 GB
+        self.module.disk_usage = lambda volume: type("Usage", (), {"free": 1024**3})()
+        self.module.alternative_backup_dirs = lambda *args, **kwargs: [
+            (Path(r"E:\wsl-backup"), 99.0)
+        ]
+
+    def tearDown(self):
+        self.module.sys.platform = self.original_platform
+
+    def test_insufficient_space_hint_lists_backup_dir(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as raised:
+                self.module.main(
+                    [
+                        "--distro",
+                        "Ubuntu",
+                        "--import-path",
+                        str(self.root / "target"),
+                        "--backup-dir",
+                        str(self.root / "backup"),
+                        "--preflight-only",
+                    ]
+                )
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("--backup-dir", stderr.getvalue())
+        self.assertIn(r"E:\wsl-backup", stderr.getvalue())
+
+
+class DataSnapshotTest(unittest.TestCase):
+    """导入前后数据对比只用文件数与字节数，解析要忽略非快照行。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_parses_file_count_and_bytes(self):
+        snapshot = self.module.parse_data_snapshot(["/home\t2\t150", "/root\t0\t0"])
+        self.assertEqual(snapshot, {"/home": (2, 150), "/root": (0, 0)})
+
+    def test_empty_or_malformed_lines_yield_none(self):
+        self.assertIsNone(self.module.parse_data_snapshot([]))
+        self.assertIsNone(self.module.parse_data_snapshot(["garbage"]))
+
+    def test_data_snapshot_uses_run_bash_capture(self):
+        seen = {}
+
+        def run_bash_capture(distro, script):
+            seen["distro"] = distro
+            seen["script"] = script
+            return 0, ["/home\t3\t300"]
+
+        self.module.run_bash_capture = run_bash_capture
+        self.assertEqual(self.module.data_snapshot("Ubuntu"), {"/home": (3, 300)})
+        self.assertEqual(seen["distro"], "Ubuntu")
+        self.assertIn("awk", seen["script"])
+
+    def test_wsl_env_forces_utf8_output(self):
+        self.assertEqual(self.module.wsl_env().get("WSL_UTF8"), "1")
+
+
+class VerifyAfterImportTest(unittest.TestCase):
+    """导入后自动验收：默认用户与数据快照一致才算通过并提示可删 tar。"""
+
+    def setUp(self):
+        self.module = load_compress_wsl()
+
+    def test_passes_with_matching_user_and_snapshot(self):
+        self.module.run_wsl = lambda args, capture=False: (0, ["alex"])
+        self.module.data_snapshot = lambda distro: {"/home": (1, 10)}
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            ok = self.module.verify_after_import("Ubuntu", "alex", {"/home": (1, 10)})
+        self.assertTrue(ok)
+        self.assertIn("验收通过", stdout.getvalue())
+        self.assertIn("可安全删除备份 tar", stdout.getvalue())
+
+    def test_mismatched_snapshot_keeps_the_tar_warning(self):
+        self.module.run_wsl = lambda args, capture=False: (0, ["alex"])
+        self.module.data_snapshot = lambda distro: {"/home": (1, 9)}
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            ok = self.module.verify_after_import("Ubuntu", "alex", {"/home": (1, 10)})
+        self.assertFalse(ok)
+        self.assertIn("数据快照不一致", stdout.getvalue())
+        self.assertIn("保留备份 tar", stdout.getvalue())
+
+    def test_wrong_default_user_fails_verification(self):
+        self.module.run_wsl = lambda args, capture=False: (0, ["root"])
+        self.module.data_snapshot = lambda distro: {"/home": (1, 10)}
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            ok = self.module.verify_after_import("Ubuntu", "alex", {"/home": (1, 10)})
+        self.assertFalse(ok)
+        self.assertIn("默认用户不符", stdout.getvalue())
 
 
 if __name__ == "__main__":
