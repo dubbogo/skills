@@ -511,6 +511,48 @@
 
 边界：未做真实多账号辩论验收，未验证任何宿主的浏览器控制能力；同一模型家族的多账号究竟构成多视角还是重复判断，取决于实际使用的账号，本包只给出记法与核验要求，不替使用者断言。
 
+## `cross-debate` 本地路径不足后的网页降级顺序（2026-12-20）
+
+动机：本地 subagent 因供应商额度耗尽失败后，此前文本允许直接按单路径交付，使用者无法区分“网页路径不可用”与“未尝试网页路径”；本次把降级顺序固定为：本地路径不足时先枚举 extension 型浏览器通道，再按已登录站点逐一尝试 ChatGPT、Gemini、Grok、Qwen、DeepSeek 与 Kimi，全部不可用才自检。
+
+验证：
+
+- `python scripts/validate.py`：通过；`cross-debate` 入口链接与包结构保持有效。
+- `python -m unittest discover -s tests`：通过。
+- 源码审读确认：降级顺序只改变路径选择顺序，不改变每方独立输入、只读边界、超时预算与参与者记录格式；外部内容授权由后续“网页降级的同意与敏感数据修正”补充，“未尝试”必须与“不可用”区分记录。
+
+边界：本轮没有做真实多站点辩论验收，也没有验证每一站登录态。已登录账号与浏览器通道是否可用仍需按次确认；单站超额后的跳过与全部失败后的自检行为需要下一次真实运行记录。
+
+## `cross-debate` 网页账号的外发口径修正（2026-12-20）
+
+动机：用户已登录的网页 AI 账号就是用户自己的会话；按“交给第三方需单独授权”处理会让 cross-debate 在网页降级时多问一轮，也与 web-ai-review 的使用口径冲突。
+
+实现与验证：该节先引入的免授权外发口径由下一节修正；最终行为以“网页降级的同意与敏感数据修正”为准。远端服务或 CLI 代理仍需单独授权，独立输入、只读发布边界、超时预算与记录格式按对应修正后的文本确认。
+
+边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
+
+## `cross-debate` 网页降级的同意与敏感数据修正（2026-12-20）
+
+动机：自动尝试已登录网页账号缺少用户同意门禁；把登录态解释为非第三方外发会放宽 `docs/authorization.md` 的共享下限，并删除个人数据、私有源码和未授权内部材料的剥离要求。
+
+实现与验证：自动降级要求用户当轮同意；网页输入恢复敏感材料剥离和最小证据限制，私有源码、个人数据或未获授权内部材料必须先脱敏或取得显式授权。源码审读确认 README、README_CN、`cross-debate/SKILL.md` 与网页参与路径参考口径一致。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
+
+## `cross-debate` 网页预算调宽（2026-12-20）
+
+实现与验证：网页账号提交预算从小请求 30 秒、大请求 120 秒调整为 90 秒和 300 秒。按提交规模和切片逐片判定预算的规则保持不变；判不准按大请求处理。源码审读确认 `cross-debate/SKILL.md` 与 `cross-debate/references/web-hosted-participants.md` 预算一致。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+同日同步调整 `web-ai-review` 的网页通道预算与引用说明，使两个 skill 的超时口径一致；两个 skill 的 provenance 都记录本次口径变更，Qwen 入口补全为 `https://chat.qwen.ai/`。源码审读确认两套规则的判定标准、计时起点和收口语义一致。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+同日按维护者指定先加入 ChatGLM 与 MiniMax，随后排除 MiniMax。源码审读确认降级顺序、通道矩阵、中文通道标题、提示词通道清单与 README 同步；当前候选池只含 ChatGLM，入口为 `https://chatglm.cn/`，按无 GitHub 连接器的网页账号处理。站点提交方式与控件尚未实测，站点表记为“待实测”。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+同日对候选池执行统一短探针「请只回答：就绪」。ChatGLM 约 15 秒精确，Qwen 约 20 秒精确，ChatGPT 约 21 秒精确，DeepSeek 约 35 秒精确，Kimi 约 35 秒精确，Grok 约 35 秒含多余英文，Gemini 约 40 秒精确；MiniMax 提交成功但显示周用量上限，未产出回答，随后排除。两个 skill 的默认尝试顺序同步为 ChatGLM、Qwen、ChatGPT、DeepSeek、Kimi、Grok、Gemini。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+同日对 Qwen 双入口执行五轮对照：中文推理、标题压缩、JSON 合法性、数组排序和关键词条件判断。`qianwen.com` 四轮约 30 秒，首轮违反只输出 JSON；`chat.qwen.ai` 四轮正确，首轮畸形 JSON，推理题超过 420 秒。结论保留双入口，`qianwen.com` 优先、`chat.qwen.ai` 备用；两者同轮不得计为独立模型家族。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
+
 ## 点名后的评论发布授权不再重复询问（2026-12-18）
 
 动机：`review-prs` 的 `§0.3` 与 `R11` 已说明点名本技能即授权发布问题行内评论、发布动作无需再次征询，但 `docs/authorization.md` 的 A1/A3 与判定表仍写着「用户点名技能也不自动扩大到写入」「『审这个 PR』不是『发评论』」，`web-ai-review` 第 4 步还要求逐条取得授权后再发。Agent 按更窄的一侧执行，于是每次都要等用户批准才发行内评论。
@@ -531,3 +573,12 @@
 ## 提交前独立审阅
 
 另一独立上下文只读检查了包路由、自包含性、根双语文档、许可证归属、校验脚本与 CI，未发现阻止本地提交的问题。它独立核对了 `docs/source-manifest.json` 记录的 3 份来源的工作区摘要，以及三个包的许可证副本，并提示校验器不支持带标题/引用式链接；该边界已由 CommonMark 解析器和当前文档更新。此前 `56fb3ee3` 阶段的复跑只有 9 项；当前 `e9abc30d` 增加的 8 项由 CI 在 Linux/Windows × Python 3.11/3.14 四个组合上执行。
+2026-12-20 复审确认 cross-debate/SKILL.md 内联降级列表与权威候选池顺序不一致，改为引用网页版参与路径中的默认顺序；演进记录中的旧列表保持原样。.\.venv\Scripts\python.exe scripts/validate.py、.\.venv\Scripts\python.exe -m unittest discover -s tests 与 .\.venv\Scripts\python.exe -m scripts.package --output-dir dist 均通过。
+
+2026-12-20 二次复审把 provenance 中两段旧实现显式标注为当时口径，避免与后续候选池扩容和敏感数据修正矛盾；同时把 web-ai-review 的切片预算改为按切片体积与范围共同判定。.\.venv\Scripts\python.exe scripts/validate.py、.\.venv\Scripts\python.exe -m unittest discover -s tests 与 .\.venv\Scripts\python.exe -m scripts.package --output-dir dist 均通过。
+
+2026-12-20 按“维护者指定优先级和统一探针评分综合排列”改写候选池默认顺序：ChatGPT 首位，ChatGLM 次位，随后是 Qwen 双入口、DeepSeek、Kimi、Grok 与 Gemini；每次至少选出三个可用账号。源码审读确认 cross-debate 与 web-ai-review 的默认顺序、最少账号数、不可用跳过和不足三个时的记录口径一致。
+
+同日同步核对 `cross-debate/SKILL.md` 与 `web-ai-review/SKILL.md` 的网页候选池：两者入口集合、默认顺序、三个可用账号下限、不可用跳过、不足三个时的披露和同模型家族独立性限制一致；`cross-debate/SKILL.md` 不再复述旧的“通道探针评分降序”，改为引用网页版参与路径的当前规则。
+
+同日三路复审 exact head `6a90b0c`：qianwen.com 约 49 秒完成，ChatGLM 约 58 秒完成，两者独立发现 README 与 README_CN 仍保留旧候选池顺序；ChatGPT 提交后在 300 秒预算内没有可读输出，记为超时。本地源码复核确认 README 缺 ChatGLM、qianwen.com 双入口与三账号下限，随后同步双语 README。`.\.venv\Scripts\python.exe scripts/validate.py`、`.\.venv\Scripts\python.exe -m unittest discover -s tests` 与 `.\.venv\Scripts\python.exe -m scripts.package --output-dir dist` 均通过。

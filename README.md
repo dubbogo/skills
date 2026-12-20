@@ -19,7 +19,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with an export tar checked for structure and size and a default-user check |
 | [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate, including browser-hosted AI accounts as participants | Attributed viewpoints and evidence-based synthesis |
 | [review-docs](review-docs/SKILL.md) | Writing source-backed release, migration or API documentation | Evidence-checked technical documentation |
-| [web-ai-review](web-ai-review/SKILL.md) | Running a PR review through browser-hosted AI accounts (ChatGPT with a GitHub connector, Gemini, Grok, Qwen, DeepSeek, Kimi) | Multi-account findings arbitrated locally against the exact head |
+| [web-ai-review](web-ai-review/SKILL.md) | Running a PR review through browser-hosted AI accounts (ChatGPT with a GitHub connector, ChatGLM, Qwen, DeepSeek, Kimi, Grok, Gemini) | Multi-account findings arbitrated locally against the exact head |
 
 The review package indexes 10 repository profiles and historical diagnostic material. Fork identities remain separate. Diagnostic experience does not automatically add mandatory checks.
 
@@ -29,7 +29,7 @@ When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Win
 
 `web-ai-review` is an execution channel, not a second review protocol. It distributes one live snapshot to several browser-hosted accounts and arbitrates every finding locally against the exact head; grading, inline comments and the merge verdict stay with [`review-prs`](review-prs/SKILL.md). It needs a host that exposes browser control, and it degrades to a paste-diff mode when only text models are reachable.
 
-`cross-debate` accepts any authorized execution path, including browser-hosted AI accounts. An account is a participant, not a shortcut around the protocol: the same rules on independence, evidence and honest degradation apply, and several accounts of one model family are multiple viewpoints rather than a multi-model consensus. The channel mechanics live in [`web-ai-review`](web-ai-review/SKILL.md); both packages stay independently installable.
+`cross-debate` accepts any authorized execution path, including browser-hosted AI accounts. A logged-in account identifies the user's session, but the model provider still receives submitted material; sensitive data is redacted or explicitly authorized first. If local agents, CLI models or APIs are missing or exhausted, and the user consents in the current turn, it enumerates the host's extension browser channel and tries at least three logged-in accounts in the pool order: ChatGPT, ChatGLM, Qwen (qianwen.com primary and chat.qwen.ai backup), DeepSeek, Kimi, Grok and Gemini. An account is a participant, not a shortcut around the protocol: the same rules on independence, evidence and honest degradation apply, and several accounts of one model family are multiple viewpoints rather than a multi-model consensus. The channel mechanics live in [`web-ai-review`](web-ai-review/SKILL.md); both packages stay independently installable.
 
 ## Installation
 

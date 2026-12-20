@@ -1,6 +1,6 @@
 ---
 name: web-ai-review
-description: Use when the user asks for a pull-request or code review to be run through browser-hosted AI accounts (ChatGPT with a GitHub connector, Gemini, Grok, Qwen, DeepSeek, Kimi), including multi-account cross-checking and exact-head verification. 适用于「用网页版 AI 账号评审 PR/代码并做交叉复核」；本地代码审查、或本地已有可用真实模型接入时不自动触发。
+description: Use when the user asks for a pull-request or code review to be run through browser-hosted AI accounts (ChatGPT with a GitHub connector, ChatGLM, Qwen, DeepSeek, Kimi, Grok, Gemini), including multi-account cross-checking and exact-head verification. 适用于「用网页版 AI 账号评审 PR/代码并做交叉复核」；本地代码审查、或本地已有可用真实模型接入时不自动触发。
 license: Apache-2.0
 ---
 
@@ -20,14 +20,18 @@ license: Apache-2.0
 
 | 账号 | 拉 live PR / diff / head SHA | 贴 diff 评审 | 提问 / 追问 | 入口 |
 |---|---|---|---|---|
-| ChatGPT（挂 GitHub 连接器） | 可以 | 可以 | 可以 | chatgpt.com |
-| Gemini | 不行 | 可以 | 可以 | gemini.google.com |
-| Grok | 不行 | 可以 | 可以 | grok.com |
-| Qwen | 不行 | 可以 | 可以 | chat.qwen.ai |
-| DeepSeek | 不行 | 可以 | 可以 | chat.deepseek.com |
-| Kimi | 不行 | 可以 | 可以 | www.kimi.com |
+| ChatGPT（挂 GitHub 连接器） | 可以 | 可以 | 可以 | [https://chatgpt.com/](https://chatgpt.com/) |
+| Gemini | 不行 | 可以 | 可以 | [https://gemini.google.com/](https://gemini.google.com/) |
+| Grok | 不行 | 可以 | 可以 | [https://grok.com/](https://grok.com/) |
+| Qwen（qianwen.com 主入口） | 不行 | 可以 | 可以 | [https://www.qianwen.com/](https://www.qianwen.com/) |
+| Qwen（chat.qwen.ai 备用入口） | 不行 | 可以 | 可以 | [https://chat.qwen.ai/](https://chat.qwen.ai/) |
+| DeepSeek | 不行 | 可以 | 可以 | [https://chat.deepseek.com/](https://chat.deepseek.com/) |
+| Kimi | 不行 | 可以 | 可以 | [https://www.kimi.com/](https://www.kimi.com/) |
+| ChatGLM | 不行 | 可以 | 可以 | [https://chatglm.cn/](https://chatglm.cn/) |
 
-结论：**只有 ChatGPT 连接器能读到 live 仓库**。其余各路（含 Qwen / DeepSeek / Kimi）只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
+结论：**只有 ChatGPT 连接器能读到 live 仓库**。其余各路（含 Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
+
+多账号候选池的默认尝试顺序按维护者指定优先级和统一探针评分综合排列，完整 URL 以上表为准：ChatGPT（[https://chatgpt.com/](https://chatgpt.com/)）、ChatGLM（[https://chatglm.cn/](https://chatglm.cn/)）、Qwen（[https://www.qianwen.com/](https://www.qianwen.com/) 优先，[https://chat.qwen.ai/](https://chat.qwen.ai/) 备用）、DeepSeek（[https://chat.deepseek.com/](https://chat.deepseek.com/)）、Kimi（[https://www.kimi.com/](https://www.kimi.com/)）、Grok（[https://grok.com/](https://grok.com/)）、Gemini（[https://gemini.google.com/](https://gemini.google.com/)）。每次评审至少选出三个可用账号；按顺序尝试到满足数量后停止，登录缺失、额度耗尽、站点错误或提交未确认的站点跳过并记录。可用账号不足三个时如实说明缺口，不得把同一模型家族的不同入口计成多个独立评审者，也不得把未参与路径写成已参与。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
 
 通道缺失、扩展缺失、宿主侧登记缺失与不可用浏览器的成因与修复见 [references/channels.md](references/channels.md)。
 
@@ -44,14 +48,14 @@ license: Apache-2.0
 
 | 请求规模 | 可判定的判据（满足任一即算大请求） | 超时上限 |
 |---|---|---|
-| 小请求 | 单条消息输入 ≤ 10,000 字符，且只涉及单个文件 / 单个函数 / 单一事实点 | 30 秒 |
-| 大请求 | 输入 > 10,000 字符；或跨文件 / 跨模块 / 整份 diff；或需要对照多份材料 | 120 秒 |
+| 小请求 | 单条消息输入 ≤ 10,000 字符，且只涉及单个文件 / 单个函数 / 单一事实点 | 90 秒 |
+| 大请求 | 输入 > 10,000 字符；或跨文件 / 跨模块 / 整份 diff；或需要对照多份材料 | 300 秒 |
 
-口径是「输入体积 + 涉及范围」，不看问题措辞：判不准时一律按大请求（120 秒）处理，不要靠感觉猜小请求。
+口径是「输入体积 + 涉及范围」，不看问题措辞：判不准时一律按大请求（300 秒）处理，不要靠感觉猜小请求。
 
 到点就收口并继续其余各路，不要无限等待，也不要用其他路的结论代替它。记录分三档：到点仍在生成且没有可读输出，记为**未参与（超时）**；已经产出部分内容但没写完，记为**部分结论（未完成）**，保留原文并标注缺哪一段，不并入完整结论；正常结束才是正常结论。
 
-实测：把约 58K 字符的整份 diff 交给 Qwen 或 DeepSeek，90 秒内都没有收尾；DeepSeek 在 98 秒给出的那份评审里有 3 条可核验的具体缺陷。大请求上限因此定在 120 秒，给 98 秒这类慢答留出余量。硬切会连这类结论一起丢掉，所以预算只决定「还等不等」，不改变「已有输出要保留」。
+实测：把约 58K 字符的整份 diff 交给 Qwen 或 DeepSeek，90 秒内都没有收尾；DeepSeek 在 98 秒给出的那份评审里有 3 条可核验的具体缺陷。当前小请求上限取 90 秒，大请求上限取 300 秒，给慢答留出更多余量。硬切会连这类结论一起丢掉，所以预算只决定「还等不等」，不改变「已有输出要保留」。
 
 ## 硬约束
 
