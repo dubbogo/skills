@@ -519,7 +519,7 @@
 
 - `python scripts/validate.py`：通过；`cross-debate` 入口链接与包结构保持有效。
 - `python -m unittest discover -s tests`：通过。
-- 源码审读确认：降级顺序只改变路径选择顺序，不改变每方独立输入、外部内容授权、只读边界、超时预算与参与者记录格式；“未尝试”必须与“不可用”区分记录。
+- 源码审读确认：降级顺序只改变路径选择顺序，不改变每方独立输入、只读边界、超时预算与参与者记录格式；外部内容授权由后续“网页降级的同意与敏感数据修正”补充，“未尝试”必须与“不可用”区分记录。
 
 边界：本轮没有做真实多站点辩论验收，也没有验证每一站登录态。已登录账号与浏览器通道是否可用仍需按次确认；单站超额后的跳过与全部失败后的自检行为需要下一次真实运行记录。
 
@@ -527,7 +527,23 @@
 
 动机：用户已登录的网页 AI 账号就是用户自己的会话；按“交给第三方需单独授权”处理会让 cross-debate 在网页降级时多问一轮，也与 web-ai-review 的使用口径冲突。
 
-实现与验证：`cross-debate/SKILL.md` 与其网页参与路径参考改为——使用网页参与路径时，向用户已登录账号发送问题、约束与必要的代码或证据不属于第三方外发；凭据与令牌仍禁止进入输入；远端服务或 CLI 代理仍需单独授权。源码审读确认独立输入、只读发布边界、超时预算与记录格式未变。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+实现与验证：该节先引入的免授权外发口径由下一节修正；最终行为以“网页降级的同意与敏感数据修正”为准。远端服务或 CLI 代理仍需单独授权，独立输入、只读发布边界、超时预算与记录格式按对应修正后的文本确认。
+
+边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
+
+## `cross-debate` 网页降级的同意与敏感数据修正（2026-12-20）
+
+动机：自动尝试已登录网页账号缺少用户同意门禁；把登录态解释为非第三方外发会放宽 `docs/authorization.md` 的共享下限，并删除个人数据、私有源码和未授权内部材料的剥离要求。
+
+实现与验证：自动降级要求用户当轮同意；网页输入恢复敏感材料剥离和最小证据限制，私有源码、个人数据或未获授权内部材料必须先脱敏或取得显式授权。源码审读确认 README、README_CN、`cross-debate/SKILL.md` 与网页参与路径参考口径一致。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
+
+## `cross-debate` 网页预算调宽（2026-12-20）
+
+实现与验证：网页账号提交预算从小请求 30 秒、大请求 120 秒调整为 90 秒和 300 秒。按提交规模和切片逐片判定预算的规则保持不变；判不准按大请求处理。源码审读确认 `cross-debate/SKILL.md` 与 `cross-debate/references/web-hosted-participants.md` 预算一致。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
+
+同日同步调整 `web-ai-review` 的网页通道预算与引用说明，使两个 skill 的超时口径一致；两个 skill 的 provenance 都记录本次口径变更，Qwen 入口补全为 `https://chat.qwen.ai/`。源码审读确认两套规则的判定标准、计时起点和收口语义一致。`python scripts/validate.py`、`python -m unittest discover -s tests` 与 `python -m scripts.package --output-dir dist` 均通过。
 
 边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
 
