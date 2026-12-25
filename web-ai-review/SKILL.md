@@ -31,7 +31,7 @@ license: Apache-2.0
 
 结论：**只有 ChatGPT 连接器能读到 live 仓库**。其余各路（含 Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）只能拿到粘给它的文本，因此给它们的输入必须自足（diff、相关文件片段、规格条款）。
 
-多账号候选池的默认尝试顺序按维护者指定优先级和统一探针评分综合排列，完整 URL 以上表为准：ChatGPT（[https://chatgpt.com/](https://chatgpt.com/)）、ChatGLM（[https://chatglm.cn/](https://chatglm.cn/)）、Qwen（[https://www.qianwen.com/](https://www.qianwen.com/) 优先，[https://chat.qwen.ai/](https://chat.qwen.ai/) 备用）、DeepSeek（[https://chat.deepseek.com/](https://chat.deepseek.com/)）、Kimi（[https://www.kimi.com/](https://www.kimi.com/)）、Grok（[https://grok.com/](https://grok.com/)）、Gemini（[https://gemini.google.com/](https://gemini.google.com/)）。每次评审至少选出三个可用账号；按顺序尝试到满足数量后停止，登录缺失、额度耗尽、站点错误或提交未确认的站点跳过并记录。可用账号不足三个时如实说明缺口，不得把同一模型家族的不同入口计成多个独立评审者，也不得把未参与路径写成已参与。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
+多账号候选池的默认尝试顺序按维护者指定优先级和统一探针评分综合排列，完整 URL 以上表为准：ChatGPT（[https://chatgpt.com/](https://chatgpt.com/)）、ChatGLM（[https://chatglm.cn/](https://chatglm.cn/)）、Qwen（[https://www.qianwen.com/](https://www.qianwen.com/) 优先，[https://chat.qwen.ai/](https://chat.qwen.ai/) 备用）、DeepSeek（[https://chat.deepseek.com/](https://chat.deepseek.com/)）、Kimi（[https://www.kimi.com/](https://www.kimi.com/)）、Grok（[https://grok.com/](https://grok.com/)）、Gemini（[https://gemini.google.com/](https://gemini.google.com/)）。每次评审至少选出三个可用账号；按顺序尝试到满足数量后停止，登录缺失、额度耗尽、站点错误、提交未确认，或正常返回但未按输出契约给出可解析 JSON（例如把 diff 附件当作文件解读）的站点跳过并记录。可用账号不足三个时如实说明缺口，不得把同一模型家族的不同入口计成多个独立评审者，也不得把未参与路径写成已参与。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
 
 通道缺失、扩展缺失、宿主侧登记缺失与不可用浏览器的成因与修复见 [references/channels.md](references/channels.md)。
 
@@ -53,7 +53,7 @@ license: Apache-2.0
 
 口径是「输入体积 + 涉及范围」，不看问题措辞：判不准时一律按大请求（300 秒）处理，不要靠感觉猜小请求。
 
-到点就收口并继续其余各路，不要无限等待，也不要用其他路的结论代替它。记录分三档：到点仍在生成且没有可读输出，记为**未参与（超时）**；已经产出部分内容但没写完，记为**部分结论（未完成）**，保留原文并标注缺哪一段，不并入完整结论；正常结束才是正常结论。
+到点就收口并继续其余各路，不要无限等待，也不要用其他路的结论代替它。记录分三档：到点仍在生成且没有可读输出，记为**未参与（超时）**；已经产出部分内容但没写完，记为**部分结论（未完成）**，保留原文并标注缺哪一段，不并入完整结论；正常结束且按契约给出可解析 JSON 才是正常结论，正常结束但把输入当作文档解读或未给出可解析账本的，记为**未参与（契约失败）**。
 
 实测：把约 58K 字符的整份 diff 交给 Qwen 或 DeepSeek，90 秒内都没有收尾；DeepSeek 在 98 秒给出的那份评审里有 3 条可核验的具体缺陷。当前小请求上限取 90 秒，大请求上限取 300 秒，给慢答留出更多余量。硬切会连这类结论一起丢掉，所以预算只决定「还等不等」，不改变「已有输出要保留」。
 
