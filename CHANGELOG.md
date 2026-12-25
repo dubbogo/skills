@@ -6,6 +6,14 @@
 
 ## Unreleased
 
+## v0.14.0 - 2026-12-25
+
+- `web-ai-review` records the long-input behavior retested against `octog/octog#69`: Qwen, DeepSeek and ChatGLM submissions are driven by the live page state rather than a fixed attachment threshold, including `TXT` attachment detection, the appropriate send control and submission confirmation before timeout accounting starts.
+- `web-ai-review` now distinguishes completed-response contract failures from unfinished output. Only a normally completed reply that summarizes the input, omits the required parseable JSON ledger, or places the JSON after explanatory text is excluded as a contract failure; output still generating at the time limit remains a timeout or partial result. These unsuccessful paths do not count toward the three-available-account minimum.
+- Bilingual `CHANGELOG` entries for v0.14.0 are added.
+
+Released as `v0.14.0` from `main`; this does not imply real-task acceptance.
+
 ## v0.13.0 - 2026-12-20
 
 - `cross-debate` and `web-ai-review` unify the browser-hosted candidate pool: ChatGPT, ChatGLM, Qwen (`qianwen.com` primary and `chat.qwen.ai` backup), DeepSeek, Kimi, Grok and Gemini, with full web URLs in both skills. Each review selects at least three available accounts, skips unavailable sites with a recorded reason, and reports the gap when fewer than three remain. Web budgets are 90 seconds for small submissions and 300 seconds for large ones; slice budgets are judged by each slice's size and scope. Sensitive material remains redacted or explicitly authorized, two Qwen entries do not count as independent model families, and bilingual READMEs use the same pool order.
