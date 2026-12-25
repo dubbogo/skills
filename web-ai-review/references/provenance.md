@@ -53,3 +53,14 @@
 同日把选路规则改为 ChatGPT 固定首位，随后按 ChatGLM、Qwen 双入口、DeepSeek、Kimi、Grok 与 Gemini 排列；每次至少选出三个可用账号。不可用站点跳过并记录，可用账号不足三个时必须说明缺口。
 
 同日对 Qwen 的 `chat.qwen.ai` 与 `qianwen.com` 做五轮对照。`qianwen.com` 四轮约 30 秒，首轮违反严格 JSON；`chat.qwen.ai` 四轮正确，首轮畸形 JSON，推理题超过 420 秒。结论是保留双入口：`qianwen.com` 为短任务主入口，`chat.qwen.ai` 为备用。两者可能同属 Qwen 模型家族，同轮不得计为独立模型家族；协议敏感输出仍必须本地仲裁。
+
+## 长输入通道复测（2026-12-25 增补）
+
+本节是在本机 Chrome extension 通道上，用 `octog/octog` PR #69（head `dfec2595b7a0e113d8dccc0d83b5eacafb1a5018`）的 exact-head 分片 diff 复测后补写的。该 diff 为 14,091 字符、3 个文件，按文件与 hunk 切成 4 片；ChatGPT 连接器自检列出的 5 个开放 PR 与 `gh` 的编号、分支和 SHA 逐条一致。
+
+- **ChatGPT**：连接器读取完整 PR，返回契约 JSON，`findings=[]`、`status=complete`。
+- **DeepSeek**：约 1.7K 字符的分片仍内联并由 Enter 提交；`TXT 2.56KB` 与 `TXT 6.79KB` 已转附件，Enter 不发送，必须点圆形发送按钮。按此提交后 4 片均返回契约 JSON，`findings=[]`、`status=complete`。
+- **Qwen（qianwen.com）**：4 片均返回 JSON；1 片 `partial`，其余 `complete`，合计 4 条 `uncertain` 候选，未给出 `confirmed` 候选。`fill` 后直接点发送按钮未提交，按 Enter 才进入 `/chat/...`。
+- **ChatGLM**：分片粘贴均转为 `TXT` 附件（`2.08KB` / `2.55KB` / `6.79KB`）。回复多次把输入当作「文件内容解读」，出现正文开头无 JSON、90 秒超时无 JSON、或 JSON 只在解释文字末尾的情况，不能计为可用评审路；此类结果按契约失败处理。
+
+本地回到 exact head 仲裁后，Qwen 与 ChatGLM 的 `uncertain` 候选均被源码排除：过期查询只选择 `requested` 审批并在同事务更新为 `expired`；事务失败时 `?` 直接返回错误，不会返回已累积的 `expired` 向量；每个测试使用独立临时数据库；`now` 是固定的小常量而非接近 `u64::MAX`。因此本次没有可发布的 confirmed finding，未写入 GitHub 评论。
