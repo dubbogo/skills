@@ -6,6 +6,12 @@
 
 ## Unreleased
 
+## v0.14.1 - 2026-12-25
+
+- `web-ai-review` fixes the ChatGPT connector selection order in the browser workflow: fill the complete prompt first, then open the add-files menu and select GitHub, and read the composer to confirm both the full prompt and the GitHub icon/label are present before sending. Selecting GitHub before `fill()` replaces the connector label, so a vanished label requires re-selecting GitHub rather than treating the earlier selection as still attached.
+
+Released as `v0.14.1` from `main`; this does not imply real-task acceptance.
+
 ## v0.14.0 - 2026-12-25
 
 - `web-ai-review` records the long-input behavior retested against `octog/octog#69`: Qwen, DeepSeek and ChatGLM submissions are driven by the live page state rather than a fixed attachment threshold, including `TXT` attachment detection, the appropriate send control and submission confirmation before timeout accounting starts.
