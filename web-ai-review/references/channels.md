@@ -26,6 +26,8 @@ Codex 当前绑定对象的典型形态是：先用 `cua.getBrowser({ id })` 取
 
 composer 的「添加文件等内容」菜单里列有 GitHub（英文描述形如 `GitHub — Triage PRs, issues, CI, and publish flows`）。**带「连接」标记表示未授权，不带表示已授权**。授权后挂上即可读到 live PR、diff 与 head SHA。
 
+实际操作顺序必须固定为：先用 `locator.fill()` 填好完整提示词，再打开「添加文件等内容」并选择 GitHub，最后读取 composer，确认完整提示词与 GitHub 图标 / 标签同时存在后再发送。当前 ChatGPT composer 中，先选择 GitHub 再调用 `fill()` 会把连接器标签一起替换掉；此时直接发送不会走 GitHub 连接器。若标签已消失，重新选择 GitHub，不要把「之前选择过」当作发送时仍已附加的证据。
+
 回答里的链接带 `utm_source=chatgpt.com` 只能当作**提示**，不能单独作为连接器取数的证据：模型也可能写出这种链接。判定通道是否真的取回了 live 数据，看它能否按自检要求列出仓库当前开放 PR 的编号与 head SHA，再与 `gh` 的结果逐条比对。
 
 ## 通道缺失时
