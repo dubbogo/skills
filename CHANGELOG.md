@@ -6,6 +6,14 @@
 
 ## Unreleased
 
+## v0.14.2 - 2026-12-28
+
+- `cross-debate` registers the CodeBuddy CLI as a candidate external participant: invoke the detected `codebuddy` or `cbc` executable with a PowerShell or Bash example, probe login state and free-model availability before relying on the run, check the JSON `result` / `is_error` ledger instead of the exit code, and treat cwd-injected long-term memory as a contamination risk that gates independent participation. `--setting-sources none` only disables settings sources; the user-, project- and cwd-level `CODEBUDDY.md` / `CODEBUDDY.local.md` memory files still load and must be checked before a run counts as independent.
+- `review-docs` and `task-issue` accept CodeBuddy as a candidate independent checker / verifier only with explicit authorization and the same cwd-memory isolation gate.
+- `review-prs` may use CodeBuddy as a lead-only candidate review path on explicit user request; it never replaces protocol arbitration, grading, evidence or snapshot accounting and never authorizes publishing GitHub comments from its output.
+
+Released as `v0.14.2` from `main`; this does not imply real-task acceptance.
+
 ## v0.14.1 - 2026-12-25
 
 - `web-ai-review` fixes the ChatGPT connector selection order in the browser workflow: fill the complete prompt first, then open the add-files menu and select GitHub, and read the composer to confirm both the full prompt and the GitHub icon/label are present before sending. Selecting GitHub before `fill()` replaces the connector label, so a vanished label requires re-selecting GitHub rather than treating the earlier selection as still attached.
