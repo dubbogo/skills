@@ -44,7 +44,7 @@ license: Apache-2.0
 - 发布前复核状态、Head、Finding 前提、当前 Diff 锚点及完整线程；Head 漂移先停止发布并复核，不能只替换 `commit_id`。按根因去重，已有同根因线程只补实质证据。HTTP 响应中断按 `R12` 先查是否落库，不盲目重发。
 - 复审建立当前 Head 处置账本：逐条实质反馈记录当前适用性、处置动作和证据；push 后依赖旧 Head 的证据失效并重建受影响项。收据只证明覆盖，不证明判断正确。
 - 只用具体问题行内通道；无线程且无相关可评论行时保留聊天报告。禁止 Conversation 总结、文件级凑锚点、Approve、Request Changes；Resolve/Unresolve、push、merge 等需用户对该动作的授权。
-- 本机 `codebuddy`/`cbc` 且用户明确要求时，只可用作候选审查线索路径；本协议不自动调用它。默认禁用工具、持久会话和项目设置来源，`--setting-sources none` 防止文本输出回显按 cwd 注入的长期记忆。输入限定为 `R03` 独立镜像的 exact Head 快照或已脱敏的自足材料；不把零退出码当作成功，检查 JSON `result` 与 `is_error`。其结论不替代本协议的归因、分级、证据与快照对账，也不授权据此发布 GitHub 评论。
+- 本机 `codebuddy`/`cbc` 且用户明确要求时，只可用作候选审查线索路径；本协议不自动调用它，优先使用免费模型（当前默认 `hy4.1-flash`）。默认禁用工具、持久会话和项目设置来源，`--setting-sources none` 防止文本输出回显按 cwd 注入的长期记忆。输入限定为 `R03` 独立镜像的exact Head 快照或已脱敏的自足材料；不把零退出码当作成功，检查 JSON `result` 与 `is_error`。其结论不替代本协议的归因、分级、证据与快照对账，也不授权据此发布 GitHub 评论。
 - Rust 和文档类改动可按 §2.0 调用已安装的 `best-rust`、`review-docs` 作为领域协作者。它们只提供候选 findings 或事实核查线索；`review-prs` 保留定级、发布和合并结论的唯一责任。技能不存在时回退本协议矩阵并记录覆盖缺口。
 
 ## 收尾和时效
