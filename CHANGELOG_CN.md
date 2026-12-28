@@ -6,6 +6,14 @@
 
 ## 未发布
 
+## v0.14.2 - 2026-12-28
+
+- `cross-debate` 将 CodeBuddy CLI 注册为候选外部参与方：调用实际检测到的 `codebuddy` 或 `cbc` 可执行文件，给出 PowerShell 与 Bash 等价示例，先探测登录态和免费模型可用性，检查 JSON `result` / `is_error` 而非零退出码，并把按 cwd 注入的长期记忆作为独立参与资格的污染门槛。`--setting-sources none` 只关闭设置来源；用户级、项目级和 cwd 的 `CODEBUDDY.md` / `CODEBUDDY.local.md` 记忆文件仍会加载，必须核查后才能计为独立。
+- `review-docs` 与 `task-issue` 在显式授权和同样的 cwd 记忆隔离门槛下接受 CodeBuddy 作为候选独立核查者 / 验证者。
+- `review-prs` 在用户明确要求时只把 CodeBuddy 用作候选审查线索路径；其结论不替代协议归因、分级、证据与快照对账，也不授权据此发布 GitHub 评论。
+
+已从 `main` 发布为 `v0.14.2`；这不表示已完成真实任务验收。
+
 ## v0.14.1 - 2026-12-25
 
 - `web-ai-review` 固定 ChatGPT 通道的连接器选择顺序：先用 `fill()` 填好完整提示词，再打开「添加文件等内容」并选择 GitHub，最后读取 composer，确认完整提示词与 GitHub 图标 / 标签同时存在后再发送。先选 GitHub 再 `fill()` 会替换掉连接器标签；标签消失时应重新选择 GitHub，不要把之前选择过当作发送时仍已附加的证据。
