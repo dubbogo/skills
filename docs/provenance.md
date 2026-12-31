@@ -100,3 +100,9 @@
 `best-rust/references/verification.md` 改编自 `x2rust` 通用验证参考中的一般性证据、负控、门禁、兼容性和报告概念，许可为 Apache-2.0；迁移专属 Oracle 记录、语言适配器、bridge 所有权和验证台账保留在 `x2rust`。
 
 TypeScript、Go、Java 的 Planned 分析参考见 [x2rust 的 provenance](../x2rust/references/provenance.md)。TypeScript、Go、Java 保持 `Planned`：仅新增分析与规划参考，不新增可执行迁移器、运行时依赖或语言状态升级。
+
+## 2026-12-31 `cross-debate` 网页降级的同意改为任务内有效
+
+动机：上一节加的“当轮同意”让本地路径不足后的降级每轮都要重新确认。2026-12-27 的一次运行里本地只剩 2 个参与方（GLM-5.3-Flash 额度耗尽），组织者据此停在 2 个并报告“未使用网页账号”，没有尝试任何已登录账号。Issue #202 指出这一点，并主张点名即授权。`docs/authorization.md` 的 A2 规定授权只来自用户在当前对话或任务中的表达，技能文档不能自行扩权，所以没有采用“点名即授权”的原方案，而是把同意的粒度从“当轮”改为“当前对话或任务”。
+
+实现：`cross-debate/SKILL.md` 与 `references/web-hosted-participants.md` 改为——用户点名 cross-debate 即给出自动尝试已登录网页账号的同意，当前对话或任务内持续有效，后续降级不再重复询问；用户说“不要用网页账号”或只允许本地路径时以更窄指令为准。数据边界句同步改为不再以“已获用户同意”为前置条件，并写明同意只覆盖已脱敏的问题、约束与最小证据。敏感材料剥离、最小证据、记录格式、三账号下限与只读发布边界不变；远端服务与 CLI 代理仍需单独授权。README 与 README_CN 同步。
