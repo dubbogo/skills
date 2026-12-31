@@ -87,4 +87,5 @@
 - **页面文本探针的教训**：登录态不能只靠页面可见文案判断。qianwen.com 的可见文本里没有「登录/用户」字样，但 SSO cookie 与带数字 ID 的会话缓存都在；DeepSeek 首页可见文案含「登录方式询问」，那只是推荐问题文案，不是登录按钮，实际 `userToken` 存在。skill 的核对规则因此写成「用户菜单 / 账号标识**或**令牌是否存在」，不写单一文案匹配。
 - **DOM 工具可用性**：`browser_navigate` / `browser_find` / `browser_snapshot` / `browser_run_code_unsafe` 在该通道上可读可操作；`browser_close` 后 `Open tabs` 列表仍显示旧页，是 MCP 响应快照滞后，以 `browser_navigate` 后的实际页面为准。
 - **未验证**：Playwright 通道下各站的长输入转附件行为、发送控件、生成中标志尚未像 extension 通道那样实测；`--browser msedge` 未测；固定 `web-ai-review` 目录本身尚未创建（本次登录落在默认目录）。站点级操作细节首次使用时按当次页面状态确认，再回填 `channels.md`。
+- **配置生效需要新会话**：写入 `--user-data-dir` 后重启 Orca，但仍在重启前就存在的旧会话里操作时，该会话的 MCP 子进程仍以旧参数运行，Chrome 继续用 `mcp-chrome-1c7fdd8`，固定目录未被创建；同一时刻由新会话拉起的 MCP 进程命令行已带 `--browser chrome --user-data-dir ...\web-ai-review`。结论：MCP 配置改动对已存在的会话不生效，核实方式是看 Chrome 根进程的 `--user-data-dir=`，不是看 Orca 是否重启过。
 - **边界**：以上只覆盖这一台 Windows 主机、这一个 MCP 版本与当日的站点结构。登录由用户手动完成，skill 不读取、不填写凭据；持久化 profile 是独立 cookie jar，不共享用户日常 Chrome 的登录。

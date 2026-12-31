@@ -48,6 +48,7 @@ args = [
 - 不要加 `--isolated`：它让 profile 只存在于内存，关闭即丢失登录态。已经加了 `--isolated` 的配置视为该通道不可用。
 - `--browser` 按宿主已装的 Chromium 选 `chrome` / `msedge`；记录里写明实际值。该通道只有一个浏览器实例，没有 extension 通道的 Chrome → Edge → Brave 降级层。
 - 该配置是对宿主 MCP 配置的修改，属于 `docs/authorization.md` A5 的「修改本机配置」：由用户本人写入或明确授权后写入；skill 文档只给出内容，不替用户改配置文件。
+- **改完配置必须新开会话**：MCP 子进程随会话启动并缓存启动参数，修改 `config.toml` 后，已存在的会话（包括 Orca 里仍开着的旧对话）继续用旧参数拉起 MCP，`--user-data-dir` 不会生效；用 `chrome.exe` 的 `--user-data-dir=` 命令行或 profile 目录是否存在来核实，不信任「已经重启过 Orca」。本机实测：重启 Orca 后旧会话的 MCP 仍落在 `mcp-chrome-<hash>`，新会话的 MCP 才带固定目录。
 
 **首次启用：登录**。新 profile 没有任何登录态。首次使用时把候选池各站入口逐个 `browser_navigate` 打开，停在登录页，由用户在受控窗口里逐站手动登录；skill 不读取、不填写任何密码、验证码或 Cookie，也不把登录动作自动化，登录期间不切换、刷新或关闭这些标签页。用户确认登录完成后，逐站核对登录态：看用户菜单 / 头像 / 账号标识，或站点写到 `localStorage` / cookie 的令牌**是否存在**（只判断存在，不读取、不记录值）。核对后关闭全部标签页，再重新打开核对一次，确认登录态在浏览器重启后仍保留。把核对结果（站点、登录态判定依据、日期）写进评审记录或 `provenance.md`。
 
