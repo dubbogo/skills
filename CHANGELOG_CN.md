@@ -4,6 +4,12 @@
 
 中文 | [English](CHANGELOG.md)
 
+## v0.14.3 - 2026-12-31
+
+- `cross-debate` 网页降级同意改为当前对话或任务内有效：用户点名本技能即给出同意，后续降级不再重复询问，更窄的用户指令优先。`docs/authorization.md` 将其登记为第二处「点名即授权」例外（仅覆盖已脱敏辩论输入，自动加载仍需先问）。数据边界、三账号下限、记录格式与只读发布边界不变。
+
+Released as `v0.14.3` from `main`; this does not imply real-task acceptance.
+
 ## 未发布
 
 ## v0.14.2 - 2026-12-28
