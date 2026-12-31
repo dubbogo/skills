@@ -42,7 +42,7 @@ extension 通道下选择浏览器时按固定降级顺序执行：优先使用 
 
 1. **取快照**：用 [scripts/pr_snapshot.py](scripts/pr_snapshot.py) 落地精确 head 与 diff 文件；脚本按 head 与 base 的不可变 SHA 取 diff，head 在取快照期间被推走时直接报错退出，不写出文件。同时用 `gh` 记录 head SHA、状态、是否 Draft。
 2. **数据边界**：快照脚本在任何 diff 落地前先做两道检查，命中即退出、不取 diff、不写文件：
-   - **仓库可见性**：`base.repo.private` 为 `true` 或缺失（未知）时停止，只有用户已明确同意「把这个 PR 的 diff 发给这些网页服务商」后才以 `--allow-private` 重跑。私有仓库的同意必须点名接收服务商（如「可以发给 ChatGPT 和 DeepSeek」），未点名即停；同意在当前对话或任务内对该 PR 有效，复审同一 PR 的新 head 不重复询问。公开仓库（`repositoryPrivate: false`）在用户点名本技能时视为已同意向本技能候选池中的账号发送该 diff；技能是被自动加载而非点名时，先问一次再发。
+   - **仓库可见性**：同时检查 `base.repo` 与 `head.repo`（head 来自私有 fork 时 base 公开也不够；GitHub 对无权限的私有 fork 返回 `head.repo: null`，按未知处理）。任一侧 `private` 为 `true` 或缺失（未知）时停止，只有用户已明确同意「把这个 PR 的 diff 发给这些网页服务商」后才以 `--allow-private` 重跑。私有仓库的同意必须点名接收服务商（如「可以发给 ChatGPT 和 DeepSeek」），未点名即停；同意在当前对话或任务内对该 PR 有效，复审同一 PR 的新 head 不重复询问。两侧都公开（`repositoryPrivate: false`）且用户点名本技能时，视为已同意向本技能候选池中的账号发送该 diff；技能是被自动加载而非点名时，先问一次再发。
    - **敏感内容**：diff 新增行命中凭据或个人数据模式（私钥块、AWS / GitHub / Slack / OpenAI / Google 令牌、JWT、`password=` / `token=` 等带值赋值、手机号、身份证号、邮箱）时停止，并把命中的 `文件:行号: 模式名` 列出来——不含命中的值。让用户选择脱敏后重跑，或明确同意把这些内容发给已点名的服务商；`--allow-private` 不绕过这一道。扫描是粗筛：`sensitiveFindings: []` 只说明没有命中已知模式，发送前仍要读一遍 diff；PR 描述、评论线程和分片上下文同样不得带凭据或个人数据。
    - **记录**：发送前记下 head SHA、接收账号、diff 文件路径与 `sensitiveFindings` 结果；发送后按第 5 步在收尾里逐路说明。ChatGPT 连接器路只收到 PR 链接，但连接器会读取整个 PR 内容，同样受本步约束。
 3. **独立评审**：把同一份快照分发给各路账号。**任一路给出结论之前不把其他路的结论传给它**，否则交叉复核退化为互相背书。整份 diff 超出各路的输入容量时，先按文件切成小片分片评审（见 [references/prompts.md](references/prompts.md)），再把各片结论合并。

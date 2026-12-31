@@ -24,7 +24,8 @@ Before the diff is handed to a browser-hosted account, the snapshot reports
 two facts the data-boundary gate needs: whether the base repository is private
 (``repositoryPrivate`` is ``null`` when the API did not say) and whether the
 diff text matches a credential or personal-data pattern (``sensitiveFindings``).
-A private or unknown-visibility repository stops the script unless
+The base repository and the head repository (a fork) are both checked: when
+either is private or of unknown visibility the script stops unless
 ``--allow-private`` is passed, which the caller may only do after the user
 has agreed to send this pull request's diff to the named services. The scan
 is a coarse filter, not a secret detector: a clean result lowers the risk and
@@ -53,7 +54,7 @@ REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 # The regexes deliberately match only well-known, high-signal shapes so that
 # ordinary code does not trip them; they are a gate, not a complete scanner.
 SENSITIVE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("private-key", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")),
+    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----")),
     ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
     ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
@@ -165,34 +166,58 @@ def write_private(path: Path, text: str) -> None:
         raise SystemExit(f"could not write the diff file privately: {error}")
 
 
-def scan_sensitive(diff: str) -> list[dict]:
+def scan_sensitive(diff: str, files: list[dict] | None = None) -> list[dict]:
     """Return the credential or personal-data patterns that the diff text matches.
 
     Only added lines are scanned: a removal of a leaked value does not send
     anything new to an external service, and a context line is not part of
     what this pull request introduces. Each hit records the pattern name and
     the file and line it was found on, never the matched text.
+
+    A ``+++ `` line is a file header only when the previous line was a ``---``
+    header; an added line whose content starts with ``+++`` is scanned. Paths
+    are taken from ``files`` (the API's structured file list, in diff order)
+    when given, so a quoted non-ASCII path is reported with its real name.
     """
     findings: list[dict] = []
     path = ""
     line_number = 0
+    file_index = -1
+    path_is_structured = False
+    previous_was_minus_header = False
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            match = re.search(r" b/(.+)$", line)
-            path = match.group(1) if match else ""
+            file_index += 1
+            path = (
+                str(files[file_index].get("filename", ""))
+                if files is not None and file_index < len(files)
+                else ""
+            )
+            path_is_structured = bool(path)
+            if not path_is_structured:
+                match = re.search(r" b/(.+)$", line)
+                path = match.group(1) if match else ""
+            line_number = 0
+            previous_was_minus_header = False
+            continue
+        if line.startswith("--- ") and not line.startswith("----"):
+            previous_was_minus_header = True
             line_number = 0
             continue
-        if line.startswith("+++ "):
-            path = line[4:].split("\t", 1)[0]
-            if path.startswith("b/"):
-                path = path[2:]
+        if line.startswith("+++ ") and previous_was_minus_header:
+            if not path_is_structured:
+                path = line[4:].split("\t", 1)[0]
+                if path.startswith("b/"):
+                    path = path[2:]
             line_number = 0
+            previous_was_minus_header = False
             continue
+        previous_was_minus_header = False
         if line.startswith("@@"):
             match = re.search(r"\+(\d+)", line)
             line_number = int(match.group(1)) - 1 if match else 0
             continue
-        if line.startswith("+") and not line.startswith("+++"):
+        if line.startswith("+"):
             line_number += 1
             for name, pattern in SENSITIVE_PATTERNS:
                 if pattern.search(line[1:]):
@@ -203,11 +228,22 @@ def scan_sensitive(diff: str) -> list[dict]:
     return findings
 
 
-def repository_private(meta: dict) -> bool | None:
-    """Return whether the base repository is private, or ``None`` when unknown."""
-    repo = meta.get("base", {}).get("repo")
+def repository_private(meta: dict, side: str = "base") -> bool | None:
+    """Return whether the ``base`` or ``head`` repository is private, or ``None`` when unknown."""
+    repo = meta.get(side, {}).get("repo")
     value = repo.get("private") if isinstance(repo, dict) else None
     return value if isinstance(value, bool) else None
+
+
+def visibility_problem(meta: dict) -> str | None:
+    """Return why the pull request's repositories stop the gate, or ``None`` when both are public."""
+    for side in ("base", "head"):
+        is_private = repository_private(meta, side)
+        if is_private is True:
+            return f"{side} repository is private"
+        if is_private is None:
+            return f"{side} repository is of unknown visibility"
+    return None
 
 
 def snapshot(
@@ -235,11 +271,11 @@ def snapshot(
     updated_at = str(meta.get("updated_at", ""))
     if not head or not base:
         raise SystemExit(f"PR #{number} has no head/base SHA; cannot pin the snapshot.")
-    is_private = repository_private(meta)
-    if is_private is not False and not allow_private:
-        visibility = "private" if is_private else "of unknown visibility"
+    problem = visibility_problem(meta)
+    is_private = problem is not None
+    if problem is not None and not allow_private:
         raise SystemExit(
-            f"PR #{number} is in a {visibility} repository. Stop here: do not fetch the diff. "
+            f"PR #{number}: {problem}. Stop here: do not fetch the diff. "
             "Ask the user to agree to send this pull request's diff to the named web "
             "services, then re-run with --allow-private."
         )
@@ -247,7 +283,7 @@ def snapshot(
     diff = runner([f"repos/{repo}/compare/{base}...{head}"], accept=DIFF_MEDIA_TYPE)
     files, truncated = pull_files(repo, number, runner)
 
-    sensitive = scan_sensitive(diff)
+    sensitive = scan_sensitive(diff, files)
     if sensitive:
         for finding in sensitive:
             print(
@@ -266,9 +302,7 @@ def snapshot(
     moved_base = str(after.get("base", {}).get("sha", ""))
     after_updated_at = str(after.get("updated_at", ""))
     if after_state != "open":
-        raise SystemExit(
-            f"PR #{number} is {after_state} after the snapshot; do not review it."
-        )
+        raise SystemExit(f"PR #{number} is {after_state} after the snapshot; do not review it.")
     if moved != head or moved_base != base:
         raise SystemExit(
             f"PR #{number} head or base moved during the snapshot "

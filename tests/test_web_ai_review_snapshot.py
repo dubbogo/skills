@@ -21,7 +21,9 @@ PULL_REQUEST = {
     "state": "open",
     "draft": False,
     "updated_at": "2026-12-14T10:37:26Z",
-    "head": {"sha": "a" * 40, "ref": "feat/engines"},
+    # A same-repository pull request carries the repository on both sides; the
+    # visibility gate reads head.repo too, so the fixture must mirror that.
+    "head": {"sha": "a" * 40, "ref": "feat/engines", "repo": {"private": False}},
     "base": {"sha": "b" * 40, "ref": "main", "repo": {"private": False}},
 }
 
@@ -165,7 +167,10 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual([], list(self.out_dir.glob("**/*")))
 
     def test_head_moving_during_the_snapshot_is_reported_and_writes_nothing(self):
-        moved = dict(PULL_REQUEST, head={"sha": "c" * 40, "ref": "feat/engines"})
+        moved = dict(
+            PULL_REQUEST,
+            head={"sha": "c" * 40, "ref": "feat/engines", "repo": {"private": False}},
+        )
         fake = FakeGitHub(self.module, after=moved)
         with self.assertRaises(SystemExit) as caught:
             self.snapshot(fake)
@@ -325,7 +330,7 @@ class DataBoundaryTest(unittest.TestCase):
         fake = FakeGitHub(self.module, pull_request=private)
         with self.assertRaises(SystemExit) as caught:
             self.snapshot(fake)
-        self.assertIn("private repository", str(caught.exception))
+        self.assertIn("is private", str(caught.exception))
         self.assertIn("--allow-private", str(caught.exception))
         self.assertEqual([], fake.compare_calls())
         self.assertEqual([], list(self.out_dir.glob("**/*")))
@@ -345,6 +350,28 @@ class DataBoundaryTest(unittest.TestCase):
         report = self.snapshot(FakeGitHub(self.module, pull_request=private), allow_private=True)
         self.assertIs(True, report["repositoryPrivate"])
         self.assertTrue(Path(report["diffPath"]).exists())
+
+    def test_a_private_head_fork_stops_even_when_the_base_is_public(self):
+        forked = dict(
+            PULL_REQUEST,
+            head={"sha": "a" * 40, "ref": "feat/x", "repo": {"private": True}},
+        )
+        fake = FakeGitHub(self.module, pull_request=forked)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("private", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
+
+    def test_an_unknown_head_fork_stops_even_when_the_base_is_public(self):
+        forked = dict(
+            PULL_REQUEST,
+            head={"sha": "a" * 40, "ref": "feat/x", "repo": None},
+        )
+        fake = FakeGitHub(self.module, pull_request=forked)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("unknown visibility", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
 
     def test_allow_private_does_not_bypass_the_sensitive_scan(self):
         private = dict(
@@ -410,6 +437,7 @@ class DataBoundaryTest(unittest.TestCase):
 
     def test_a_prefixed_secret_assignment_is_caught(self):
         diff = (
+            "--- a/config/settings.py\n"
             "+++ b/config/settings.py\n"
             "@@ -3,0 +4,1 @@\n"
             '+DATABASE_PASSWORD = "hunter2hunter2hunter2"\n'
@@ -417,6 +445,47 @@ class DataBoundaryTest(unittest.TestCase):
         self.assertEqual(
             [{"pattern": "assigned-secret", "path": "config/settings.py", "line": 4}],
             self.module.scan_sensitive(diff),
+        )
+
+    def test_an_added_line_that_itself_starts_with_three_pluses_is_scanned(self):
+        diff = (
+            "diff --git a/notes.txt b/notes.txt\n"
+            "--- a/notes.txt\n"
+            "+++ b/notes.txt\n"
+            "@@ -0,0 +1,1 @@\n"
+            "+++ AKIAABCDEFGHIJKLMNOP\n"
+        )
+        self.assertEqual(
+            [{"pattern": "aws-access-key", "path": "notes.txt", "line": 1}],
+            self.module.scan_sensitive(diff),
+        )
+
+    def test_encrypted_and_pgp_private_key_blocks_are_caught(self):
+        for header in (
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+            "-----BEGIN RSA PRIVATE KEY-----",
+            "-----BEGIN PRIVATE KEY-----",
+        ):
+            with self.subTest(header=header):
+                diff = f"--- a/key.pem\n+++ b/key.pem\n@@ -0,0 +1,1 @@\n+{header}\n"
+                self.assertEqual(
+                    [{"pattern": "private-key", "path": "key.pem", "line": 1}],
+                    self.module.scan_sensitive(diff),
+                )
+
+    def test_quoted_paths_are_reported_with_the_real_file_name(self):
+        diff = (
+            'diff --git "a/\\346\\226\\207\\346\\241\\243.md" "b/\\346\\226\\207\\346\\241\\243.md"\n'
+            "--- a/\\346\\226\\207\\346\\241\\243.md\n"
+            '+++ "b/\\346\\226\\207\\346\\241\\243.md"\n'
+            "@@ -0,0 +1,1 @@\n"
+            "+contact = 'someone@example.com'\n"
+        )
+        files = [{"filename": "文档.md", "status": "modified"}]
+        self.assertEqual(
+            [{"pattern": "email", "path": "文档.md", "line": 1}],
+            self.module.scan_sensitive(diff, files),
         )
 
 
