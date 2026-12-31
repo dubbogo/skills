@@ -22,7 +22,7 @@ PULL_REQUEST = {
     "draft": False,
     "updated_at": "2026-12-14T10:37:26Z",
     "head": {"sha": "a" * 40, "ref": "feat/engines"},
-    "base": {"sha": "b" * 40, "ref": "main"},
+    "base": {"sha": "b" * 40, "ref": "main", "repo": {"private": False}},
 }
 
 FILES = [
@@ -299,6 +299,125 @@ class SnapshotTest(unittest.TestCase):
     def test_invalid_repository_is_rejected(self):
         with self.assertRaises(SystemExit):
             self.module.snapshot("not-a-repo", 14, self.out_dir, runner=FakeGitHub(self.module))
+
+
+class DataBoundaryTest(unittest.TestCase):
+    """The snapshot must stop before the diff leaves the machine when the gate says so."""
+
+    def setUp(self):
+        self.module = load_snapshot_module()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.out_dir = Path(self.temp.name)
+
+    def snapshot(self, fake, **options):
+        return self.module.snapshot("dubbogo/nature", 14, self.out_dir, runner=fake, **options)
+
+    def test_a_public_repository_reports_private_false_and_no_sensitive_findings(self):
+        report = self.snapshot(FakeGitHub(self.module))
+        self.assertIs(False, report["repositoryPrivate"])
+        self.assertEqual([], report["sensitiveFindings"])
+
+    def test_a_private_repository_stops_before_the_diff_is_fetched(self):
+        private = dict(
+            PULL_REQUEST, base={"sha": "b" * 40, "ref": "main", "repo": {"private": True}}
+        )
+        fake = FakeGitHub(self.module, pull_request=private)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("private repository", str(caught.exception))
+        self.assertIn("--allow-private", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
+
+    def test_an_unknown_visibility_stops_like_a_private_repository(self):
+        unknown = dict(PULL_REQUEST, base={"sha": "b" * 40, "ref": "main"})
+        fake = FakeGitHub(self.module, pull_request=unknown)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("unknown visibility", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
+
+    def test_allow_private_lifts_only_the_visibility_stop(self):
+        private = dict(
+            PULL_REQUEST, base={"sha": "b" * 40, "ref": "main", "repo": {"private": True}}
+        )
+        report = self.snapshot(FakeGitHub(self.module, pull_request=private), allow_private=True)
+        self.assertIs(True, report["repositoryPrivate"])
+        self.assertTrue(Path(report["diffPath"]).exists())
+
+    def test_allow_private_does_not_bypass_the_sensitive_scan(self):
+        private = dict(
+            PULL_REQUEST, base={"sha": "b" * 40, "ref": "main", "repo": {"private": True}}
+        )
+        fake = FakeGitHub(self.module, pull_request=private)
+
+        def runner(args, accept=None):
+            value = fake(args, accept)
+            return (
+                "diff --git a/.env b/.env\n@@ -0,0 +1,1 @@\n+AWS_SECRET=AKIAABCDEFGHIJKLMNOP\n"
+                if "/compare/" in args[0]
+                else value
+            )
+
+        with self.assertRaises(SystemExit) as caught:
+            self.module.snapshot(
+                "dubbogo/nature", 14, self.out_dir, runner=runner, allow_private=True
+            )
+        self.assertIn("credential or personal-data", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
+
+    def test_a_credential_in_an_added_line_stops_and_reports_the_location_only(self):
+        fake = FakeGitHub(self.module)
+        leaked = (
+            "diff --git a/config/settings.py b/config/settings.py\n"
+            "@@ -3,2 +3,3 @@\n"
+            " DEFAULT = 1\n"
+            '+ DATABASE_PASSWORD = "hunter2hunter2hunter2"\n'
+            "+# pragma: nope\n"
+        )
+
+        def runner(args, accept=None):
+            value = fake(args, accept)
+            return leaked if "/compare/" in args[0] else value
+
+        with self.assertRaises(SystemExit) as caught:
+            self.module.snapshot("dubbogo/nature", 14, self.out_dir, runner=runner)
+        self.assertIn("credential or personal-data", str(caught.exception))
+        self.assertNotIn("hunter2", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
+
+    def test_only_added_lines_are_scanned(self):
+        removed = "diff --git a/.env b/.env\n@@ -1,2 +1,1 @@\n-OLD=AKIAABCDEFGHIJKLMNOP\n KEEP=1\n"
+        self.assertEqual([], self.module.scan_sensitive(removed))
+
+    def test_scan_reports_pattern_path_and_line_without_the_value(self):
+        diff = (
+            "diff --git a/src/auth.py b/src/auth.py\n"
+            "@@ -10,0 +11,2 @@\n"
+            "+token = 'ghp_" + "a" * 36 + "'\n"
+            "+contact = 'someone@example.com'\n"
+        )
+        findings = self.module.scan_sensitive(diff)
+        self.assertEqual(
+            [
+                {"pattern": "github-token", "path": "src/auth.py", "line": 11},
+                {"pattern": "email", "path": "src/auth.py", "line": 12},
+            ],
+            findings,
+        )
+        self.assertNotIn("ghp_", json.dumps(findings))
+
+    def test_a_prefixed_secret_assignment_is_caught(self):
+        diff = (
+            "+++ b/config/settings.py\n"
+            "@@ -3,0 +4,1 @@\n"
+            '+DATABASE_PASSWORD = "hunter2hunter2hunter2"\n'
+        )
+        self.assertEqual(
+            [{"pattern": "assigned-secret", "path": "config/settings.py", "line": 4}],
+            self.module.scan_sensitive(diff),
+        )
 
 
 class MainTest(unittest.TestCase):

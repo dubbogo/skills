@@ -19,6 +19,16 @@ must not be reviewed and its diff must not be fetched. It also stops on a
 draft: the review protocol skips a draft by default and must not fetch its
 diff. Standard output is UTF-8 so that titles, branch names and file paths
 survive redirection on Windows hosts whose console code page cannot encode them.
+
+Before the diff is handed to a browser-hosted account, the snapshot reports
+two facts the data-boundary gate needs: whether the base repository is private
+(``repositoryPrivate`` is ``null`` when the API did not say) and whether the
+diff text matches a credential or personal-data pattern (``sensitiveFindings``).
+A private or unknown-visibility repository stops the script unless
+``--allow-private`` is passed, which the caller may only do after the user
+has agreed to send this pull request's diff to the named services. The scan
+is a coarse filter, not a secret detector: a clean result lowers the risk and
+does not replace reading the diff.
 """
 
 from __future__ import annotations
@@ -38,6 +48,29 @@ FILES_PER_PAGE = 100
 FILE_PAGE_LIMIT = 30
 DIFF_FILE_LIMIT = 300
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+# Coarse credential / personal-data patterns. Each entry is (name, regex).
+# The regexes deliberately match only well-known, high-signal shapes so that
+# ordinary code does not trip them; they are a gate, not a complete scanner.
+SENSITIVE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("private-key", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")),
+    ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
+    ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
+    ("openai-key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b")),
+    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
+    (
+        "assigned-secret",
+        re.compile(
+            r"(?i)\b[A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key|"
+            r"access[_-]?key|client[_-]?secret|private[_-]?key)\s*[:=]\s*['\"][^'\"\s]{8,}['\"]"
+        ),
+    ),
+    ("cn-phone", re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")),
+    ("cn-id", re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")),
+    ("email", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
+)
 
 
 def run_gh(args: list[str], accept: str | None = None) -> str:
@@ -132,8 +165,59 @@ def write_private(path: Path, text: str) -> None:
         raise SystemExit(f"could not write the diff file privately: {error}")
 
 
-def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
-    """Write the diff of one pull request and describe its exact head."""
+def scan_sensitive(diff: str) -> list[dict]:
+    """Return the credential or personal-data patterns that the diff text matches.
+
+    Only added lines are scanned: a removal of a leaked value does not send
+    anything new to an external service, and a context line is not part of
+    what this pull request introduces. Each hit records the pattern name and
+    the file and line it was found on, never the matched text.
+    """
+    findings: list[dict] = []
+    path = ""
+    line_number = 0
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            match = re.search(r" b/(.+)$", line)
+            path = match.group(1) if match else ""
+            line_number = 0
+            continue
+        if line.startswith("+++ "):
+            path = line[4:].split("\t", 1)[0]
+            if path.startswith("b/"):
+                path = path[2:]
+            line_number = 0
+            continue
+        if line.startswith("@@"):
+            match = re.search(r"\+(\d+)", line)
+            line_number = int(match.group(1)) - 1 if match else 0
+            continue
+        if line.startswith("+") and not line.startswith("+++"):
+            line_number += 1
+            for name, pattern in SENSITIVE_PATTERNS:
+                if pattern.search(line[1:]):
+                    findings.append({"pattern": name, "path": path, "line": line_number})
+                    break
+        elif line.startswith(" "):
+            line_number += 1
+    return findings
+
+
+def repository_private(meta: dict) -> bool | None:
+    """Return whether the base repository is private, or ``None`` when unknown."""
+    repo = meta.get("base", {}).get("repo")
+    value = repo.get("private") if isinstance(repo, dict) else None
+    return value if isinstance(value, bool) else None
+
+
+def snapshot(
+    repo: str, number: int, out_dir: Path, runner=run_gh, allow_private: bool = False
+) -> dict:
+    """Write the diff of one pull request and describe its exact head.
+
+    ``allow_private`` only lifts the private-repository stop; the sensitive
+    scan always runs and a hit always stops before the diff is written.
+    """
     repo = check_repo(repo)
     meta = pull_request(repo, number, runner)
     state = str(meta.get("state", ""))
@@ -151,9 +235,30 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
     updated_at = str(meta.get("updated_at", ""))
     if not head or not base:
         raise SystemExit(f"PR #{number} has no head/base SHA; cannot pin the snapshot.")
+    is_private = repository_private(meta)
+    if is_private is not False and not allow_private:
+        visibility = "private" if is_private else "of unknown visibility"
+        raise SystemExit(
+            f"PR #{number} is in a {visibility} repository. Stop here: do not fetch the diff. "
+            "Ask the user to agree to send this pull request's diff to the named web "
+            "services, then re-run with --allow-private."
+        )
 
     diff = runner([f"repos/{repo}/compare/{base}...{head}"], accept=DIFF_MEDIA_TYPE)
     files, truncated = pull_files(repo, number, runner)
+
+    sensitive = scan_sensitive(diff)
+    if sensitive:
+        for finding in sensitive:
+            print(
+                f"{finding['path']}:{finding['line']}: {finding['pattern']}",
+                file=sys.stderr,
+            )
+        raise SystemExit(
+            f"PR #{number} diff matches {len(sensitive)} credential or personal-data "
+            "pattern(s). Stop here: do not send this diff. Redact or remove the values "
+            "and re-run, or get the user's explicit agreement for this content."
+        )
 
     after = pull_request(repo, number, runner)
     after_state = str(after.get("state", ""))
@@ -203,6 +308,8 @@ def snapshot(repo: str, number: int, out_dir: Path, runner=run_gh) -> dict:
         "renamed": renamed,
         "fileCountCapped": truncated,
         "diffMayBeTruncated": len(files) > DIFF_FILE_LIMIT,
+        "repositoryPrivate": is_private,
+        "sensitiveFindings": sensitive,
         "diffPath": str(diff_path),
     }
 
@@ -243,6 +350,12 @@ def main() -> int:
         "--out-dir",
         help="directory the diff file is written to (default: a private temporary directory)",
     )
+    parser.add_argument(
+        "--allow-private",
+        action="store_true",
+        help="snapshot a private or unknown-visibility repository; pass only after the "
+        "user agreed to send this pull request's diff to the named web services",
+    )
     parser.add_argument("--limit", type=int, default=50, help="how many pull requests to list")
     args = parser.parse_args()
 
@@ -267,7 +380,9 @@ def main() -> int:
         return 0
 
     out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="pr-snapshot-"))
-    report = snapshot(args.repo, args.number, out_dir, runner=run_gh)
+    report = snapshot(
+        args.repo, args.number, out_dir, runner=run_gh, allow_private=args.allow_private
+    )
     if report["diffMayBeTruncated"]:
         print(
             f"warning: PR #{report['number']} changes {report['fileCount']} files; "
