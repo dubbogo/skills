@@ -4,6 +4,8 @@
 
 [中文](CHANGELOG_CN.md) | English
 
+## Unreleased
+
 ## v0.14.3 - 2026-12-31
 
 - `cross-debate` web fallback consent now lasts for the current conversation or task: naming the skill counts as consent, later fallbacks do not ask again, and a narrower user instruction still wins. `docs/authorization.md` registers this as the second naming-consent exception (de-identified debate input only; auto-loaded invocations still ask). Data boundaries, the three-account minimum, recording and the read-only boundary are unchanged.
