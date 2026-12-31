@@ -74,3 +74,17 @@
 - **Chrome 通道上的 Qwen**：同一 Qwen 账号在 Chrome extension 通道的 `chat.qwen.ai` 备用入口上 `fill` 13.9K 字符整段内联成功；该路走站点搜索（158 篇来源），超过 300 秒上限后记为超时，停止生成时已输出完整 JSON，两条候选经本地仲裁均剔除。Edge 上试的是 `qianwen.com`、Chrome 上试的是 `chat.qwen.ai`，浏览器与站点两个变量同时不同，因此这里只记录两个组合各自的结果，不比较“换浏览器”与“换站点”哪个更有效。
 - **未改变**：只读边界、提交成功判据、超时口径与本地仲裁规则不变；本次没有修改通道矩阵的能力列（仍只有 ChatGPT 连接器能读 live 仓库）。
 - **边界**：实测覆盖的是这一台 Windows 主机、Edge 与 Chrome 各一个 profile、上述三个站点的当日页面结构。Edge 与 Chrome 扩展通道的剪贴板路径为何不同未查证；换机器、换扩展版本或站点改版后需重测，不能据此断言 Edge 通道一律不可用。
+
+## Playwright MCP 持久化 profile 通道（2027-01-01 增补）
+
+本节是在 Orca 拉起的 `codex.exe` 会话里补写的。该宿主不注入 `BROWSER_USE_ACCESS_*` 与浏览器访问管道，`cua.getState()` 固定返回 `browsers: []` 与 `The browser access host is unavailable`；本机 Desktop 的 `codex-computer-use-*` 管道在线、ChatGPT 扩展已装，也接不上——这是宿主进程模型的限制，不是扩展或 skill 的问题。因此新增 Playwright MCP 持久化 profile 作为 extension 通道缺失时的次选，让 Orca 原生可跑网页评审。
+
+**实测环境**：Windows，Playwright MCP `0.0.88`（`@playwright/mcp@latest`），Chrome `159.0.8154.113`，有头模式，宿主配置 `npx @playwright/mcp@latest`（未传 `--user-data-dir`、未传 `--isolated`）。
+
+- **持久化目录按工作区隔离**：未传 `--user-data-dir` 时，MCP README 写明目录为 `%LOCALAPPDATA%\ms-playwright-mcp\mcp-{channel}-{workspace-hash}`，`workspace-hash` 来自客户端 workspace root。本机实测已有 6 个 `mcp-chrome-*` 目录（2026-12-17 至 2027-01-01），本次会话落在 `mcp-chrome-1c7fdd8`；换一个 Orca 工作区就是另一个 profile，登录态不会跟过去。因此 skill 要求显式固定 `--user-data-dir` 为 `%LOCALAPPDATA%\ms-playwright-mcp\web-ai-review`。
+- **登录态跨浏览器重启保留**：在 `mcp-chrome-1c7fdd8` 里由用户手动登录后，`browser_close()` 关闭整个浏览器、再次 `browser_navigate` 重开，同一目录复用；DeepSeek `userToken` + `__appKit_userInfo`、ChatGLM `chatglm_token` + `chatglm_refresh_token`、qianwen.com `tongyi_sso_ticket_hash` + 带数字 ID 的侧栏缓存、chat.qwen.ai `token` + `qwen_access_token_state`、Kimi `access_token` + `refresh_token` + `msh_user_id`、ChatGPT `oai-client-auth-info` + `_account` 均仍存在。只核对了令牌**是否存在**，未读取、未记录任何值。
+- **本次登录覆盖**：7/8 站已登录（ChatGPT、ChatGLM、qianwen.com、chat.qwen.ai、DeepSeek、Kimi、Grok）；Gemini 未登录，在候选池里按「登录缺失」跳过。Grok 首次打开卡在 Cloudflare 人机验证，用户手动通过并登录后，页面出现带账号标识的「账户菜单」，`x-userid` cookie 与 `grok-bot-ui-state:account` 存在；登录跳转会关掉受控标签页，之后重新 `browser_navigate` 即可读到登录态。这 7 站的登录态在 `mcp-chrome-1c7fdd8`，切到固定的 `web-ai-review` 目录后需要再登录一次。
+- **页面文本探针的教训**：登录态不能只靠页面可见文案判断。qianwen.com 的可见文本里没有「登录/用户」字样，但 SSO cookie 与带数字 ID 的会话缓存都在；DeepSeek 首页可见文案含「登录方式询问」，那只是推荐问题文案，不是登录按钮，实际 `userToken` 存在。skill 的核对规则因此写成「用户菜单 / 账号标识**或**令牌是否存在」，不写单一文案匹配。
+- **DOM 工具可用性**：`browser_navigate` / `browser_find` / `browser_snapshot` / `browser_run_code_unsafe` 在该通道上可读可操作；`browser_close` 后 `Open tabs` 列表仍显示旧页，是 MCP 响应快照滞后，以 `browser_navigate` 后的实际页面为准。
+- **未验证**：Playwright 通道下各站的长输入转附件行为、发送控件、生成中标志尚未像 extension 通道那样实测；`--browser msedge` 未测；固定 `web-ai-review` 目录本身尚未创建（本次登录落在默认目录）。站点级操作细节首次使用时按当次页面状态确认，再回填 `channels.md`。
+- **边界**：以上只覆盖这一台 Windows 主机、这一个 MCP 版本与当日的站点结构。登录由用户手动完成，skill 不读取、不填写凭据；持久化 profile 是独立 cookie jar，不共享用户日常 Chrome 的登录。

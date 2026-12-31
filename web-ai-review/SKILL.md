@@ -12,11 +12,14 @@ license: Apache-2.0
 
 ## 先确认通道与能力
 
-用宿主提供的浏览器控制能力枚举通道（Codex 上是 computer-use 通道）：`extension` 类型的 Chromium 浏览器才是可驱动的网页账号；每个浏览器实例是独立通道，浏览器 id 与标签页 id 每轮可能变化，必须每次重新枚举。选中 extension 浏览器后，只走它的后台 DOM 接口：新建标签页用 `browser.tabs.new()`，接管已有标签页用 `browser.user.claimTab()`，页面读取与操作统一用 `tab.playwright` 的 DOM snapshot、locator、`fill`、`click`、`press` 等接口。
+网页账号通道有两类，按固定顺序尝试，命中一类即停：
 
-**不得占用用户的系统鼠标或键盘焦点。** 禁止用 `cua.getApp()`、`cua.computer`、原生窗口、屏幕坐标、截图点击或 tab 的原生输入包装来操作浏览器；也禁止把 `iab`、`mcpapps` 或浏览器原生窗口当作 extension 通道缺失时的降级。extension 通道不可用时直接记为该路不可用并说明原因，不以共享鼠标的方式继续。
+1. **宿主 extension 通道**（Codex Desktop 等注入了浏览器访问宿主的环境）。用宿主提供的浏览器控制能力枚举通道（Codex 上是 computer-use 通道）：`extension` 类型的 Chromium 浏览器才是可驱动的网页账号；每个浏览器实例是独立通道，浏览器 id 与标签页 id 每轮可能变化，必须每次重新枚举。选中 extension 浏览器后，只走它的后台 DOM 接口：新建标签页用 `browser.tabs.new()`，接管已有标签页用 `browser.user.claimTab()`，页面读取与操作统一用 `tab.playwright` 的 DOM snapshot、locator、`fill`、`click`、`press` 等接口。`cua.getState()` 的 `browsers` 为空或报 `browser access host is unavailable` 时，视为该类通道缺失，转入下一类；不要在它上面反复重试。
+2. **Playwright MCP 持久化 profile**（Orca 等 未注入浏览器宿主的环境）。宿主配置了 `playwright` MCP 时，用它的 `browser_navigate` / `browser_snapshot` / `browser_find` / `browser_type` / `browser_click` / `browser_press_key` / `browser_run_code_unsafe` 等 DOM 工具驱动一个**有头、持久化**的 Chromium。profile 目录固定为 `%LOCALAPPDATA%\ms-playwright-mcp\web-ai-review`（通过 `--user-data-dir` 传入，见 [references/channels.md](references/channels.md)），与具体工作区无关，登录态跨 Orca / Codex Desktop 会话复用。该通道依赖 Playwright MCP 已在宿主配置且**未**使用 `--isolated`；未配置、用了 `--isolated`、或启动失败时记为该类通道缺失。
 
-选择浏览器时按固定降级顺序执行：优先使用 Chrome；Chrome 通道缺失、无法启动、站点访问失败或该路评审失败时，改用 Edge；Edge 也失败时改用 Brave。三台浏览器都不成功才把该账号记为不可用，不要在同级浏览器之间随机挑选。
+**不得占用用户的系统鼠标或键盘焦点。** 禁止用 `cua.getApp()`、`cua.computer`、原生窗口、屏幕坐标、截图点击或 tab 的原生输入包装来操作浏览器；也禁止把 `iab`、`mcpapps` 或浏览器原生窗口当作上述两类通道都缺失时的降级。两类通道都不可用时直接记为该路不可用并说明原因，不以共享鼠标的方式继续。
+
+extension 通道下选择浏览器时按固定降级顺序执行：优先使用 Chrome；Chrome 通道缺失、无法启动、站点访问失败或该路评审失败时，改用 Edge；Edge 也失败时改用 Brave。三台浏览器都不成功才把该账号记为不可用，不要在同级浏览器之间随机挑选。Playwright MCP 持久化 profile 只有一个浏览器实例，没有这一层降级；它的浏览器由 MCP 的 `--browser` 参数决定，评审记录里写明实际值。
 
 | 账号 | 拉 live PR / diff / head SHA | 贴 diff 评审 | 提问 / 追问 | 入口 |
 |---|---|---|---|---|
@@ -33,7 +36,7 @@ license: Apache-2.0
 
 多账号候选池的默认尝试顺序按维护者指定优先级和统一探针评分综合排列，完整 URL 以上表为准：ChatGPT（[https://chatgpt.com/](https://chatgpt.com/)）、ChatGLM（[https://chatglm.cn/](https://chatglm.cn/)）、Qwen（[https://www.qianwen.com/](https://www.qianwen.com/) 优先，[https://chat.qwen.ai/](https://chat.qwen.ai/) 备用）、DeepSeek（[https://chat.deepseek.com/](https://chat.deepseek.com/)）、Kimi（[https://www.kimi.com/](https://www.kimi.com/)）、Grok（[https://grok.com/](https://grok.com/)）、Gemini（[https://gemini.google.com/](https://gemini.google.com/)）。每次评审至少选出三个可用账号；按顺序尝试到满足数量后停止，登录缺失、额度耗尽、站点错误、提交未确认，或正常返回但未按输出契约给出可解析 JSON（例如把 diff 附件当作文件解读）的站点跳过并记录。可用账号不足三个时如实说明缺口，不得把同一模型家族的不同入口计成多个独立评审者，也不得把未参与路径写成已参与。两个 Qwen 入口可能属于同一模型家族，不得计为独立模型家族。
 
-通道缺失、扩展缺失、宿主侧登记缺失与不可用浏览器的成因与修复见 [references/channels.md](references/channels.md)。
+通道缺失、扩展缺失、宿主侧登记缺失、Playwright MCP 配置与首次登录步骤，以及不可用浏览器的成因与修复见 [references/channels.md](references/channels.md)。
 
 ## 流程
 
@@ -67,6 +70,8 @@ license: Apache-2.0
 
 ## 操作要点
 
+- **Playwright MCP 持久化 profile 是独立登录态，不共享用户日常 Chrome 的 cookie**。首次启用时由用户在受控的有头窗口里逐站手动登录一次，skill 不读取、不填写任何密码、验证码或 Cookie，也不把登录动作自动化；之后同一 profile 目录下的登录态跨会话复用。登录态以各站的用户菜单 / 账号标识或令牌存在为准，不以页面标题为准。受控窗口可见但不抢系统焦点：评审期间不要最小化或手动操作它。
+- **Playwright MCP 下默认目录按工作区隔离，不是跨工作区的同一份登录态**。未传 `--user-data-dir` 时，MCP 用 `%LOCALAPPDATA%\ms-playwright-mcp\mcp-{channel}-{workspace-hash}`，`workspace-hash` 来自客户端 workspace root，换一个 Orca 工作区就是另一个 profile。因此必须显式固定目录；只用默认目录会让“已经登录过”在下一个工作区失效。
 - 通道控制内核长时间空闲后会重置（报 `Kernel state was reset` 时重新初始化，先做一次只读调用建立上下文再继续）。
 - 标签页 id 不可跨轮复用：每轮重新枚举用户标签页，需要接管时用 `claimTab`；只列出本会话自己创建或已接管的标签，避免误用。
 - 用户正在使用的标签页不要当临时标签清理；自己开的临时标签用完即关。
