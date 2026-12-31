@@ -543,7 +543,7 @@
 
 动机：逐轮确认让本地路径不足后的降级在每次运行时停在本地参与方，Issue #202 记录了 2026-12-27 停在 2 个参与方、未尝试任何网页账号的运行。
 
-实现与验证：同意粒度从“当轮”改为“当前对话或任务”，用户点名 cross-debate 即给出同意，后续降级不再重复询问；更窄的用户指令优先。数据边界句去掉“已获用户同意”前置条件，保留剥离要求与最小证据限制。源码审读确认 README、README_CN、`cross-debate/SKILL.md` 与网页参与路径参考口径一致；`docs/authorization.md` 的 cross-debate 索引句未改动。`python scripts/validate.py`、`python -m unittest discover -s tests`（514 个用例，50 个跳过）与 `git diff --check` 均通过。
+实现与验证：同意粒度从“当轮”改为“当前对话或任务”，用户点名 cross-debate 即给出同意，后续降级不再重复询问；更窄的用户指令优先。数据边界句去掉“已获用户同意”前置条件，保留剥离要求与最小证据限制。`docs/authorization.md` 的 A1、A3 与判定表同步登记该例外，cross-debate 索引句未改动。源码审读确认 README、README_CN、`cross-debate/SKILL.md`、网页参与路径参考与授权下限口径一致。`python scripts/validate.py`、`python -m unittest discover -s tests`（514 个用例，50 个跳过）与 `git diff --check` 均通过。
 
 边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
 
