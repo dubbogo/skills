@@ -20,6 +20,9 @@ EXPECTED_CASES = {
     "add-tests-regression-fails-first",
     "debug-system-ci-attribution",
     "debug-system-root-cause",
+    "deliver-change-pr-endpoint",
+    "cross-debate-dedup-dimensions",
+    "mcp-builder-write-safety",
     "pr-review-draft-gate",
     "pr-review-head-drift",
     "pr-review-credential-switch-no-borrow",
@@ -35,8 +38,12 @@ EXPECTED_CASES = {
     "review-docs-feature-availability",
     "review-security-read-only-residual",
     "review-security-reachability",
+    "pr-review-spec-matrix",
+    "skill-authoring-baseline",
     "task-issue-approval-reuse",
+    "task-issue-spec-refine",
     "task-issue-unapproved-draft",
+    "web-ai-review-chunk-recovery",
 }
 
 
@@ -360,11 +367,16 @@ class CaseSetTest(unittest.TestCase):
             {case.skill for case in self.cases},
             {
                 "add-tests",
+                "cross-debate",
                 "debug-system",
+                "deliver-change",
+                "mcp-builder",
                 "review-docs",
                 "review-prs",
                 "review-security",
+                "skill-authoring",
                 "task-issue",
+                "web-ai-review",
                 "x2rust",
             },
         )

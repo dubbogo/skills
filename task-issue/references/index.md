@@ -16,5 +16,6 @@
 | 七、最短日常调用 | [daily.md](daily.md) |
 | 八、对 tack-harness 的参考范围 | [origins.md](origins.md) |
 | 附：启用前检查清单 | [readiness.md](readiness.md) |
+| 附：已有规格的对账与局部 refine | [specifications.md](specifications.md) |
 
 `review.md` 表示任务明确选择的审查协议，并非本技能的安装依赖。不执行正式 PR 审查时，使用本包[证据与隔离方法](evidence.md)；不由资料引用获得外部写入权限。任务明确要求完整协议时，落实其选定版本并读取相关要求。

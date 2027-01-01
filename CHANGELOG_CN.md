@@ -9,6 +9,8 @@
 - 新增可独立分发的 `add-tests`、`debug-system`、`review-security` 包，包含中英文触发词、独立参考资料、provenance 和授权边界；分别覆盖风险驱动测试与回归负控、可复现的根因与 CI 诊断、威胁建模与可达安全 Finding 分级。
 - 扩展 `review-docs` 到功能指南和可独立阅读的技术说明，加入文档影响清单、读者任务与内容设计、实现和公开可用性的证据区分、生成文档源头、视觉证据检查与读者走查。
 - 为新行为增加确定性的正负决策用例，并为包元数据、触发路由和文档约束增加契约测试。
+- 新增独立 `deliver-change`、`skill-authoring`、`mcp-builder` 包，分别覆盖按终点交付、基于 baseline 的技能评估，以及带客户端验证的最小 MCP 工具设计。
+- `task-issue` 增加规格追溯与局部 refine，`review-prs` 增加需求及 non-goal 证据矩阵，`web-ai-review` 增加逐账号分片 pilot 和可恢复账本，`cross-debate` 增加固定比较维度与重复产出去重。
 
 ## v0.14.6 - 2027-01-01
 

@@ -622,3 +622,17 @@
 - `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
 
 边界：正负控制是人工构造的确定性文本用例，不是模型 transcript；结构测试证明触发词、入口元数据和规则锚点存在，不证明宿主在真实 prompt 上一定选择目标技能。本轮未执行真实故障复现、产品安全测试、文档读者走查或宿主自动发现验收，也未宣称这些运行时行为已经通过。
+
+## 交付、技能评估、MCP 与工作流增强（2027-01-01）
+
+实现：新增 `deliver-change`、`skill-authoring`、`mcp-builder` 三个独立包，分别固定 local / PR / merge / verified-production 的交付停止条件、技能修改前后的 baseline 与失败归因、MCP 最小工具面及客户端验证边界。`task-issue` 增加规格双向追溯和局部 refine，`review-prs` 在 R21 内增加需求与 non-goal 证据矩阵，`web-ai-review` 增加逐账号 pilot 和可恢复分片账本，`cross-debate` 增加共享比较维度与重复产出去重。
+
+本地结果：
+
+- `python -m scripts.evals`：28/28 用例通过，0 problems；新增 7 条用例的正负控制均有区分力。
+- 7 个独立上下文只获得各新增场景的原始请求与夹具，未获得预期答案。它们分别返回了 PR 终点停止、最小 MCP 工具与未知结果处理、技能 baseline、本地规格 refine、规格矩阵、分片恢复及辩论去重结论；本地逐条复核未发现授权扩大或缺失必要证据的结论。独立评估记录不随仓库发布。
+- Python 3.14 全量 `unittest discover`：共运行 581 项，531 项通过，50 项按 POSIX、文件系统或可选依赖环境跳过。
+- `scripts/validate.py`：14 个包通过；独立打包生成并复验 14 个 zip。
+- `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
+
+边界：独立上下文执行的是离线指令场景，不证明真实宿主自动发现、跨会话恢复或工具调用已经运行。本轮未创建真实 MCP 服务、未执行交付写操作、未更新远端 Issue、未发送网页账号分片，也未做 live 多模型辩论；这些行为仍需在各自授权环境中验证。
