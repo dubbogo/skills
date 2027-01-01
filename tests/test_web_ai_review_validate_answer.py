@@ -117,6 +117,16 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual("ok", verdict["status"])
         self.assertEqual([], verdict["flags"])
 
+    def test_a_contract_json_object_followed_by_explanation_is_not_a_banner(self):
+        answer = (
+            '{"schema_version": 1, "findings": [{"id": "deepseek-1", '
+            '"evidence": "缺少限流分支"}], "status": "complete"}\n'
+            "说明：以上是本片的唯一缺陷。"
+        )
+        verdict = self.classify(answer)
+        self.assertEqual("ok", verdict["status"])
+        self.assertEqual([], verdict["flags"])
+
     def test_a_real_banner_is_still_blocked_next_to_a_contract_answer(self):
         verdict = self.module.classify(
             "Something went wrong. Please try again later.", prompt=self.prompt
@@ -157,6 +167,19 @@ class ClassifyTest(unittest.TestCase):
         verdict = self.module.classify(answer, prompt=prompt)
         self.assertEqual("ok", verdict["status"])
         self.assertEqual([], verdict["flags"])
+
+    def test_long_ordered_similarity_uses_bounded_windows(self):
+        prompt = "review this diff\n" + ("context line\n" * 5000)
+        answer = prompt.replace("review", "Review", 1)
+        with mock.patch.object(
+            self.module.difflib, "SequenceMatcher", wraps=self.module.difflib.SequenceMatcher
+        ) as matcher:
+            ratio = self.module._ordered_similarity(answer, prompt)
+        self.assertGreaterEqual(ratio, self.module.ECHO_ORDER_SIMILARITY)
+        self.assertEqual(self.module.ORDERED_SIMILARITY_WINDOWS, matcher.call_count)
+        for call in matcher.call_args_list:
+            self.assertLessEqual(len(call.args[1]), self.module.ORDERED_SIMILARITY_WINDOW)
+            self.assertLessEqual(len(call.args[2]), self.module.ORDERED_SIMILARITY_WINDOW)
 
     def test_a_genuine_user_bubble_is_still_an_echo_against_a_long_prompt(self):
         """The real bubble is the whole prompt, so it is never much shorter than it."""
@@ -199,11 +222,26 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual("suspicious", verdict["status"])
         self.assertIn("STILL_GENERATING", verdict["flags"])
 
+    def test_a_generating_banner_without_answer_text_is_empty(self):
+        verdict = self.classify("正在搜索", still_generating=r"^(正在搜索|运行 Python 代码)")
+        self.assertEqual("empty", verdict["status"])
+        self.assertEqual(["STILL_GENERATING"], verdict["flags"])
+
     def test_an_unanchored_generating_pattern_is_rejected(self):
         """An unanchored pattern would search the answer body, not the banner."""
         with self.assertRaises(ValueError) as caught:
             self.classify("正在搜索", still_generating=r"正在搜索")
         self.assertIn("anchored", str(caught.exception))
+
+    def test_every_top_level_generating_alternative_must_be_anchored(self):
+        text = (
+            '{"schema_version": 1, "findings": [{"id": "kimi-1", "evidence": '
+            '"执行 Python 代码时参数为空"}], "status": "complete"}'
+        )
+        with self.assertRaises(ValueError):
+            self.classify(text, still_generating=r"^正在搜索|执行 Python")
+        verdict = self.classify(text, still_generating=r"^(正在搜索|执行 Python)")
+        self.assertEqual("ok", verdict["status"])
 
     def test_anchored_generating_patterns_allow_inline_flags_and_start_escape(self):
         cases = {

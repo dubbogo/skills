@@ -451,7 +451,9 @@ def main() -> int:
             )
         return 0
 
-    out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="pr-snapshot-"))
+    out_dir = Path(args.out_dir) if args.out_dir else Path(".")
+    if not args.out_dir and not args.dry_run:
+        out_dir = Path(tempfile.mkdtemp(prefix="pr-snapshot-"))
     report = snapshot(
         args.repo,
         args.number,

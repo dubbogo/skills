@@ -122,6 +122,9 @@ ECHO_SIMILARITY = 0.5
 # rearrangement. The ordered ratio requires the whole-prompt sequence: restated
 # user bubble 0.951, prompt-with-JSON-example answer 0.508.
 ECHO_ORDER_SIMILARITY = 0.75
+ORDERED_SIMILARITY_MAX_CHARS = 10_000
+ORDERED_SIMILARITY_WINDOW = 1_000
+ORDERED_SIMILARITY_WINDOWS = 10
 # A site banner is short; a review that merely discusses login or quotas is not.
 BANNER_MAX_LENGTH = 400
 
@@ -146,7 +149,56 @@ def _similarity_ratio(a: str, b: str) -> float:
 
 def _ordered_similarity(a: str, b: str) -> float:
     """Sequence-aware similarity: 0 = unrelated, 1 = the same text in order."""
+    if max(len(a), len(b)) > ORDERED_SIMILARITY_MAX_CHARS:
+        ratios = []
+        for index in range(ORDERED_SIMILARITY_WINDOWS):
+            offset = index / (ORDERED_SIMILARITY_WINDOWS - 1)
+            left = _window_at(a, offset)
+            right = _window_at(b, offset)
+            ratios.append(difflib.SequenceMatcher(None, left, right, autojunk=False).ratio())
+        return sum(ratios) / len(ratios)
     return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def _window_at(text: str, offset: float) -> str:
+    """Return one bounded window at a relative position in ``text``."""
+    if len(text) <= ORDERED_SIMILARITY_WINDOW:
+        return text
+    start = round((len(text) - ORDERED_SIMILARITY_WINDOW) * offset)
+    return text[start : start + ORDERED_SIMILARITY_WINDOW]
+
+
+def _top_level_alternatives(pattern: str) -> list[str]:
+    """Split a regex on alternation bars that are not escaped or grouped."""
+    alternatives = []
+    start = 0
+    depth = 0
+    in_class = False
+    escaped = False
+    for index, character in enumerate(pattern):
+        if escaped:
+            escaped = False
+            continue
+        if character == "\\":
+            escaped = True
+            continue
+        if character == "[":
+            in_class = True
+            continue
+        if character == "]" and in_class:
+            in_class = False
+            continue
+        if in_class:
+            continue
+        if character == "(":
+            depth += 1
+        elif character == ")":
+            depth -= 1
+        elif character == "|" and depth == 0:
+            alternatives.append(pattern[start:index])
+            start = index + 1
+    alternatives.append(pattern[start:])
+    return alternatives
 
 
 def _is_anchored(pattern: str) -> bool:
@@ -154,12 +206,19 @@ def _is_anchored(pattern: str) -> bool:
 
     The multi-line flag ``m`` is rejected because it turns ``^`` into a
     per-line anchor, which would let the banner pattern match an answer line.
+    Every top-level alternative must be anchored, so ``^a|b`` is rejected.
     """
-    match = re.match(r"^(?:\(\?[aiLmsux]+\))*(?:\^|\\A)", pattern)
-    if match is None:
+    leading_flags = re.match(r"^(?:\(\?[aiLmsux]+\))*", pattern)
+    if leading_flags is None:
         return False
-    flags = "".join(re.findall(r"\(\?([aiLmsux]+)\)", match.group(0)))
-    return "m" not in flags
+    flags = re.findall(r"\(\?([aiLmsux]+)\)", leading_flags.group(0))
+    if any("m" in value for value in flags):
+        return False
+    body = pattern[leading_flags.end() :]
+    return all(
+        alternative.startswith("^") or alternative.startswith(r"\A")
+        for alternative in _top_level_alternatives(body)
+    )
 
 
 def _is_contract_json(text: str) -> bool:
@@ -172,7 +231,7 @@ def _is_contract_json(text: str) -> bool:
     if not stripped.startswith("{"):
         return False
     try:
-        payload = json.loads(stripped)
+        payload, _ = json.JSONDecoder().raw_decode(stripped)
     except ValueError:
         return False
     return isinstance(payload, dict) and any(
@@ -265,7 +324,14 @@ def classify(
             "a transition banner precedes the answer, and the same words inside a "
             "finding's evidence are not a transition"
         )
-    if still_generating and re.search(still_generating, text):
+    generating_match = re.search(still_generating, text) if still_generating else None
+    if generating_match and not text[generating_match.end() :].strip():
+        return {
+            "status": "empty",
+            "flags": ["STILL_GENERATING"],
+            "reason": "只有生成中标志，没有可读回答",
+        }
+    if generating_match:
         return {
             "status": "suspicious",
             "flags": ["STILL_GENERATING"],

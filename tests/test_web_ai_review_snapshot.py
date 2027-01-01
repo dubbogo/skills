@@ -580,6 +580,22 @@ class MainTest(unittest.TestCase):
         self.assertEqual(0, status)
         self.assertIn(pulls[0]["title"], output)
 
+    def test_dry_run_without_out_dir_does_not_create_a_temporary_directory(self):
+        fake = FakeGitHub(self.module)
+        with mock.patch.object(self.module.tempfile, "mkdtemp") as make_temp:
+            status, output = self._run_main(
+                "--repo",
+                "dubbogo/nature",
+                "--number",
+                "14",
+                "--dry-run",
+                runner=fake,
+                stream_encoding="utf-8",
+            )
+        self.assertEqual(0, status)
+        self.assertTrue(json.loads(output)["dryRun"])
+        make_temp.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
