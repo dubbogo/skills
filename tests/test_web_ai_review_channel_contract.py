@@ -34,6 +34,8 @@ class PlaywrightPersistentProfileContractTest(unittest.TestCase):
         self.assertIn("--user-data-dir", text)
         self.assertIn("browser access host is unavailable", text)
         self.assertIn("改完配置必须新开会话", text)
+        self.assertIn("`orca computer`", text)
+        self.assertIn("用户日常 profile", text)
 
     def test_extension_channel_is_tried_before_the_playwright_profile(self):
         for path in (SKILL, CHANNELS, CROSS_SKILL, CROSS_PARTICIPANTS):

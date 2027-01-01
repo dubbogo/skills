@@ -12,6 +12,8 @@
 2. 再看宿主是否配置了 `playwright` MCP（工具名形如 `browser_navigate` / `browser_snapshot` / `browser_run_code_unsafe`）。配置了就按下面的「Playwright MCP 持久化 profile」走；没配置、或启动后浏览器窗口起不来，记为该类通道缺失。
 3. 两类都缺失：账号记为不可用，评审记录写明两类通道各自的缺失原因。禁止退回原生窗口、IAB、MCP Apps 或共享鼠标操作。
 
+「原生窗口操作」包括 `cua.getApp()` / `cua.computer`、`orca computer`、操作系统级无障碍 `set-value` / `press-key`，以及任何直接驱动用户日常 Chrome 的手段，即使它声称「没有拉到前台」：新标签页 → 地址栏 → Enter 这类序列会短暂抢焦点，且登录态落在用户日常 profile 而不是受控 profile，评审记录无法归属账号。extension 缺失时唯一允许的降级是第 2 步的 Playwright MCP；没有配置它就记不可用，不要换别的通道凑。
+
 ### 后台 DOM 操作
 
 extension 通道必须以浏览器后台 DOM 自动化方式使用，不占用用户的系统鼠标、键盘焦点或前台窗口。以下是 Codex 上的形态；其他宿主保持同样的行为边界：
