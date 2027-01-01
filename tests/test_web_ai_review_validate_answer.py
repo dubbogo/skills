@@ -208,7 +208,7 @@ class ClassifyTest(unittest.TestCase):
     def test_anchored_generating_patterns_allow_inline_flags_and_start_escape(self):
         cases = {
             r"(?i)^(正在搜索|searching)": "正在搜索\n找到 12 个结果\npartial",
-            r"(?im)^searching": "Searching\npartial answer",
+            r"(?i)^searching": "Searching\npartial answer",
             r"\A正在搜索": "正在搜索\npartial answer",
             r"(?i)\A搜索": "搜索中\npartial answer",
         }
@@ -217,6 +217,19 @@ class ClassifyTest(unittest.TestCase):
                 verdict = self.classify(text, still_generating=pattern)
                 self.assertEqual("suspicious", verdict["status"])
                 self.assertIn("STILL_GENERATING", verdict["flags"])
+
+    def test_a_multiline_generating_pattern_is_rejected(self):
+        """(?m) makes ^ match every line, so it could hit the completed answer body."""
+        text = (
+            '{"schema_version": 1, "findings": [], "status": "complete"}'
+            "\nSearching in the answer body"
+        )
+        with self.assertRaises(ValueError) as caught:
+            self.classify(text, still_generating=r"(?im)^searching")
+        self.assertIn("anchored", str(caught.exception))
+        verdict = self.classify(text, still_generating=r"(?i)^searching")
+        self.assertEqual("ok", verdict["status"])
+        self.assertEqual([], verdict["flags"])
 
     def test_generating_words_inside_a_completed_review_body_are_not_a_banner(self):
         """The banner is at the start of the text; the same words inside evidence are not."""

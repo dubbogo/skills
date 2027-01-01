@@ -150,8 +150,16 @@ def _ordered_similarity(a: str, b: str) -> float:
 
 
 def _is_anchored(pattern: str) -> bool:
-    """True when the pattern can only match at the start of the text."""
-    return re.match(r"^(?:\(\?[aiLmsux]+\))*(?:\^|\\A)", pattern) is not None
+    """True when the pattern can only match at the start of the text.
+
+    The multi-line flag ``m`` is rejected because it turns ``^`` into a
+    per-line anchor, which would let the banner pattern match an answer line.
+    """
+    match = re.match(r"^(?:\(\?[aiLmsux]+\))*(?:\^|\\A)", pattern)
+    if match is None:
+        return False
+    flags = "".join(re.findall(r"\(\?([aiLmsux]+)\)", match.group(0)))
+    return "m" not in flags
 
 
 def _is_contract_json(text: str) -> bool:
@@ -231,10 +239,10 @@ def classify(
     prompt was sent; ``still_generating`` is a site-specific regex for the banner
     text that is stable while the answer is not finished (Kimi's search header,
     for example). The pattern must be anchored with ``^`` or ``\A`` (leading
-    inline flags such as ``(?i)`` are allowed): a transition banner is rendered
-    before the answer, so the same words inside a finding's evidence are not a
-    transition. An unanchored pattern is rejected rather than silently
-    searching the whole answer body.
+    inline flags such as ``(?i)`` are allowed, but not ``(?m)``): a transition
+    banner is rendered before the answer, so the same words inside a finding's
+    evidence are not a transition. An unanchored or multi-line pattern is
+    rejected rather than silently searching the whole answer body.
     """
     text = str(text or "")
     if not text.strip():
@@ -253,9 +261,9 @@ def classify(
                 }
     if still_generating and not _is_anchored(still_generating):
         raise ValueError(
-            "still_generating must be anchored with '^' or '\\A': a transition "
-            "banner precedes the answer, and the same words inside a finding's "
-            "evidence are not a transition"
+            "still_generating must be anchored with '^' or '\\A' (no '(?m)' flag): "
+            "a transition banner precedes the answer, and the same words inside a "
+            "finding's evidence are not a transition"
         )
     if still_generating and re.search(still_generating, text):
         return {
