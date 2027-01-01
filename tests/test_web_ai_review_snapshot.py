@@ -21,8 +21,10 @@ PULL_REQUEST = {
     "state": "open",
     "draft": False,
     "updated_at": "2026-12-14T10:37:26Z",
-    "head": {"sha": "a" * 40, "ref": "feat/engines"},
-    "base": {"sha": "b" * 40, "ref": "main"},
+    # A same-repository pull request carries the repository on both sides; the
+    # visibility gate reads head.repo too, so the fixture must mirror that.
+    "head": {"sha": "a" * 40, "ref": "feat/engines", "repo": {"private": False}},
+    "base": {"sha": "b" * 40, "ref": "main", "repo": {"private": False}},
 }
 
 FILES = [
@@ -165,7 +167,10 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual([], list(self.out_dir.glob("**/*")))
 
     def test_head_moving_during_the_snapshot_is_reported_and_writes_nothing(self):
-        moved = dict(PULL_REQUEST, head={"sha": "c" * 40, "ref": "feat/engines"})
+        moved = dict(
+            PULL_REQUEST,
+            head={"sha": "c" * 40, "ref": "feat/engines", "repo": {"private": False}},
+        )
         fake = FakeGitHub(self.module, after=moved)
         with self.assertRaises(SystemExit) as caught:
             self.snapshot(fake)
@@ -299,6 +304,189 @@ class SnapshotTest(unittest.TestCase):
     def test_invalid_repository_is_rejected(self):
         with self.assertRaises(SystemExit):
             self.module.snapshot("not-a-repo", 14, self.out_dir, runner=FakeGitHub(self.module))
+
+
+class DataBoundaryTest(unittest.TestCase):
+    """The snapshot must stop before the diff leaves the machine when the gate says so."""
+
+    def setUp(self):
+        self.module = load_snapshot_module()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.out_dir = Path(self.temp.name)
+
+    def snapshot(self, fake, **options):
+        return self.module.snapshot("dubbogo/nature", 14, self.out_dir, runner=fake, **options)
+
+    def test_a_public_repository_reports_private_false_and_no_sensitive_findings(self):
+        report = self.snapshot(FakeGitHub(self.module))
+        self.assertIs(False, report["repositoryPrivate"])
+        self.assertEqual([], report["sensitiveFindings"])
+
+    def test_a_private_repository_stops_before_the_diff_is_fetched(self):
+        private = dict(
+            PULL_REQUEST, base={"sha": "b" * 40, "ref": "main", "repo": {"private": True}}
+        )
+        fake = FakeGitHub(self.module, pull_request=private)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("is private", str(caught.exception))
+        self.assertIn("--allow-private", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
+
+    def test_an_unknown_visibility_stops_like_a_private_repository(self):
+        unknown = dict(PULL_REQUEST, base={"sha": "b" * 40, "ref": "main"})
+        fake = FakeGitHub(self.module, pull_request=unknown)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("unknown visibility", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
+
+    def test_allow_private_lifts_only_the_visibility_stop(self):
+        private = dict(
+            PULL_REQUEST, base={"sha": "b" * 40, "ref": "main", "repo": {"private": True}}
+        )
+        report = self.snapshot(FakeGitHub(self.module, pull_request=private), allow_private=True)
+        self.assertIs(True, report["repositoryPrivate"])
+        self.assertTrue(Path(report["diffPath"]).exists())
+
+    def test_a_private_head_fork_stops_even_when_the_base_is_public(self):
+        forked = dict(
+            PULL_REQUEST,
+            head={"sha": "a" * 40, "ref": "feat/x", "repo": {"private": True}},
+        )
+        fake = FakeGitHub(self.module, pull_request=forked)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("private", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
+
+    def test_an_unknown_head_fork_stops_even_when_the_base_is_public(self):
+        forked = dict(
+            PULL_REQUEST,
+            head={"sha": "a" * 40, "ref": "feat/x", "repo": None},
+        )
+        fake = FakeGitHub(self.module, pull_request=forked)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake)
+        self.assertIn("unknown visibility", str(caught.exception))
+        self.assertEqual([], fake.compare_calls())
+
+    def test_allow_private_does_not_bypass_the_sensitive_scan(self):
+        private = dict(
+            PULL_REQUEST, base={"sha": "b" * 40, "ref": "main", "repo": {"private": True}}
+        )
+        fake = FakeGitHub(self.module, pull_request=private)
+
+        def runner(args, accept=None):
+            value = fake(args, accept)
+            return (
+                "diff --git a/.env b/.env\n@@ -0,0 +1,1 @@\n+AWS_SECRET=AKIAABCDEFGHIJKLMNOP\n"
+                if "/compare/" in args[0]
+                else value
+            )
+
+        with self.assertRaises(SystemExit) as caught:
+            self.module.snapshot(
+                "dubbogo/nature", 14, self.out_dir, runner=runner, allow_private=True
+            )
+        self.assertIn("credential or personal-data", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
+
+    def test_a_credential_in_an_added_line_stops_and_reports_the_location_only(self):
+        fake = FakeGitHub(self.module)
+        leaked = (
+            "diff --git a/config/settings.py b/config/settings.py\n"
+            "@@ -3,2 +3,3 @@\n"
+            " DEFAULT = 1\n"
+            '+ DATABASE_PASSWORD = "hunter2hunter2hunter2"\n'
+            "+# pragma: nope\n"
+        )
+
+        def runner(args, accept=None):
+            value = fake(args, accept)
+            return leaked if "/compare/" in args[0] else value
+
+        with self.assertRaises(SystemExit) as caught:
+            self.module.snapshot("dubbogo/nature", 14, self.out_dir, runner=runner)
+        self.assertIn("credential or personal-data", str(caught.exception))
+        self.assertNotIn("hunter2", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
+
+    def test_only_added_lines_are_scanned(self):
+        removed = "diff --git a/.env b/.env\n@@ -1,2 +1,1 @@\n-OLD=AKIAABCDEFGHIJKLMNOP\n KEEP=1\n"
+        self.assertEqual([], self.module.scan_sensitive(removed))
+
+    def test_scan_reports_pattern_path_and_line_without_the_value(self):
+        diff = (
+            "diff --git a/src/auth.py b/src/auth.py\n"
+            "@@ -10,0 +11,2 @@\n"
+            "+token = 'ghp_" + "a" * 36 + "'\n"
+            "+contact = 'someone@example.com'\n"
+        )
+        findings = self.module.scan_sensitive(diff)
+        self.assertEqual(
+            [
+                {"pattern": "github-token", "path": "src/auth.py", "line": 11},
+                {"pattern": "email", "path": "src/auth.py", "line": 12},
+            ],
+            findings,
+        )
+        self.assertNotIn("ghp_", json.dumps(findings))
+
+    def test_a_prefixed_secret_assignment_is_caught(self):
+        diff = (
+            "--- a/config/settings.py\n"
+            "+++ b/config/settings.py\n"
+            "@@ -3,0 +4,1 @@\n"
+            '+DATABASE_PASSWORD = "hunter2hunter2hunter2"\n'
+        )
+        self.assertEqual(
+            [{"pattern": "assigned-secret", "path": "config/settings.py", "line": 4}],
+            self.module.scan_sensitive(diff),
+        )
+
+    def test_an_added_line_that_itself_starts_with_three_pluses_is_scanned(self):
+        diff = (
+            "diff --git a/notes.txt b/notes.txt\n"
+            "--- a/notes.txt\n"
+            "+++ b/notes.txt\n"
+            "@@ -0,0 +1,1 @@\n"
+            "+++ AKIAABCDEFGHIJKLMNOP\n"
+        )
+        self.assertEqual(
+            [{"pattern": "aws-access-key", "path": "notes.txt", "line": 1}],
+            self.module.scan_sensitive(diff),
+        )
+
+    def test_encrypted_and_pgp_private_key_blocks_are_caught(self):
+        for header in (
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+            "-----BEGIN RSA PRIVATE KEY-----",
+            "-----BEGIN PRIVATE KEY-----",
+        ):
+            with self.subTest(header=header):
+                diff = f"--- a/key.pem\n+++ b/key.pem\n@@ -0,0 +1,1 @@\n+{header}\n"
+                self.assertEqual(
+                    [{"pattern": "private-key", "path": "key.pem", "line": 1}],
+                    self.module.scan_sensitive(diff),
+                )
+
+    def test_quoted_paths_are_reported_with_the_real_file_name(self):
+        diff = (
+            'diff --git "a/\\346\\226\\207\\346\\241\\243.md" "b/\\346\\226\\207\\346\\241\\243.md"\n'
+            "--- a/\\346\\226\\207\\346\\241\\243.md\n"
+            '+++ "b/\\346\\226\\207\\346\\241\\243.md"\n'
+            "@@ -0,0 +1,1 @@\n"
+            "+contact = 'someone@example.com'\n"
+        )
+        files = [{"filename": "文档.md", "status": "modified"}]
+        self.assertEqual(
+            [{"pattern": "email", "path": "文档.md", "line": 1}],
+            self.module.scan_sensitive(diff, files),
+        )
 
 
 class MainTest(unittest.TestCase):

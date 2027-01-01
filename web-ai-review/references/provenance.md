@@ -97,3 +97,9 @@
 - **Chrome 横幅**：Playwright MCP 启动 Chrome 时固定传 `--disable-blink-features=AutomationControlled`（隐藏 `navigator.webdriver`），Chrome 顶部因此显示「不受支持的命令行标记」横幅。这是 MCP 内置参数、无开关、不影响功能，不为此改用 `--extension`；它同时是 stealth 边界——Cloudflare 一类检测仍可能拦截，被拦时记为该路不可用。
 - **未验证**：大请求 300 秒预算下 chat.qwen.ai 的 Agent 模式能否收尾；`--browser msedge` 未测；Gemini 未登录。
 - **边界**：以上只覆盖这一台 Windows 主机、这一个 MCP 版本与当日的站点结构。登录由用户手动完成，skill 不读取、不填写凭据；持久化 profile 是独立 cookie jar，不共享用户日常 Chrome 的登录。
+
+## 发送前数据边界（2027-01-01 增补）
+
+Issue #158 指出本包把 diff 发给网页账号前没有私有仓库、凭据 / 个人数据与用户同意的检查。`cross-debate` 对同一通道的边界句是方法层借鉴（剥离凭据、令牌、个人数据、私有源码；发送私有材料需显式授权或脱敏）；两包独立安装，本包在自己的 `SKILL.md` 第 2 步与 `scripts/pr_snapshot.py` 里实现同一要求。
+
+脚本新增的可见性检查（`base.repo.private` 与 `head.repo.private` 都查，缺失视为未知）与敏感扫描（私钥块含加密与 PGP、AWS / GitHub / Slack / OpenAI / Google 令牌、JWT、带值赋值、手机号、身份证号、邮箱；只扫新增行；报告位置不报值）是本包实现，不是来源材料。扫描是粗筛：未命中不等于无敏感内容，发送前仍要读一遍 diff。

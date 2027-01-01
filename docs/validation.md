@@ -539,6 +539,16 @@
 
 边界：本轮未做真实站点运行验收；站点登录态、控件与额度仍按次确认。
 
+## `web-ai-review` 发送前数据边界门禁（2027-01-01）
+
+动机：Issue #158 指出 `web-ai-review` 把 PR diff 发给第三方网页账号前没有私有仓库、凭据 / 个人数据与用户同意的检查，而 `cross-debate` 对同一通道有完整的边界句；两包独立安装，不能依赖 sibling 的文本。维护者 2026-12-16 确认该缺口在当前 main 上仍成立。
+
+决策：按维护者要求用 `cross-debate` 做三方辩论（conatus-free、gpt-5.1、o3，1 轮交叉质询；CodeBuddy 401、Claude 403 额度耗尽、网页 extension 通道不可用，均记缺席）。三方一致：先在 `docs/authorization.md` 登记范围化例外再实施；私有仓库或可见性未知需任务内一次显式同意并点名接收服务商；公开与私有的 diff 都扫敏感模式，命中即停；发送前记录接收方与扫描结果；不逐轮确认。分歧（2:1）在公开仓库扫描通过后是否还要点名服务商；采用多数派的最小形态——公开仓库点名本技能即视为同意向文档已列明的候选池发送，私有仓库才要求点名服务商，与 A3 已登记的 cross-debate 例外形态一致。
+
+实现与验证：`pr_snapshot.py` 在取 diff 前同时检查 `base.repo.private` 与 `head.repo.private`，任一侧 `true` 或缺失即停（head 来自私有 fork 时 base 公开不够；GitHub 对无权限私有 fork 返回 `head.repo: null`），`--allow-private` 只解除这一道；取到 diff 后扫描新增行，命中即停并把 `文件:行号: 模式名` 写到 stderr，不写 diff 文件；报告新增 `repositoryPrivate` 与 `sensitiveFindings`。`SKILL.md` 新增第 2 步「数据边界」与硬约束条目。`docs/authorization.md` A1 / A3 登记第三处例外，判定表新增「向网页 AI 账号发送 PR diff」行。`tests/test_governance_docs.py` 的 `REQUIRED_ACTIONS` 同时锁定该行与此前未锁定的 cross-debate 行；去掉授权表改动后该测试按预期失败。`tests/test_web_ai_review_snapshot.py` 新增 `DataBoundaryTest` 14 个用例；首轮运行抓到两个真实缺陷（`diff --git` 路径未解析、`DATABASE_PASSWORD` 类前缀赋值未命中），exact-Head 独立评审又抓到四条成立的缺陷（新增行内容以 `+++` 开头时被当作文件头跳过扫描、只查 base 不查私有 fork 的 head、PEM 头漏 `ENCRYPTED` / `PGP ... BLOCK`、quoted 路径未按真实文件名报告），均先写失败测试再修正。评审提出的 Windows ACL 一条为基线既有问题（`write_private` 本 PR 未改动），不归责本 PR。
+
+边界：扫描是粗筛，只覆盖已知高信号模式；`sensitiveFindings: []` 不等于 diff 无敏感内容，发送前仍要读一遍。本轮未在真实 PR 上重放门禁；ChatGPT 连接器路只收到链接但连接器读取整个 PR，门禁同样适用，未做连接器实测。
+
 ## `cross-debate` 网页降级同意改为任务内有效（2026-12-31）
 
 动机：逐轮确认让本地路径不足后的降级在每次运行时停在本地参与方，Issue #202 记录了 2026-12-27 停在 2 个参与方、未尝试任何网页账号的运行。
