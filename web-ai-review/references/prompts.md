@@ -142,4 +142,4 @@ verdict 填 accepted / rejected / unverifiable，reason 写判断理由，confid
 
 只接受正文开始处可解析的 JSON 账本。回答里的 SHA、PR 号、文件行号都是线索不是证据，落地前逐条用 `gh` 与本地源码复核。正常结束后，模型把输入当作文件内容解读、只输出总结，或 JSON 不在正文开头时，记为通道契约失败（未参与），不要从解释性文字里猜 finding。
 
-读取回答后先过 [scripts/validate_answer.py](../scripts/validate_answer.py)：页面级 `scan_page` 命中登录 / 验证 / 风控的记为**站点拒绝**，不进入契约解析；文本级 `classify` 判为 `STALE`（与发送前旧回答几乎相同）、`NO_NEW`（消息数未增）或 `ECHO`（读到了用户气泡）的，记为对应档位的未参与，不解析。判为 `STILL_GENERATING` 的，先尝试解析正文里的 JSON：有可解析条目就记为**部分结论（未完成）**并保留条目，与分片规则一致；解析不出任何条目才记为未参与（超时）。它判 `ok` 只说明「有一段新的、不是提示横幅的文本」，是否契约成功仍由 JSON 解析决定。
+读取回答后先过 [scripts/validate_answer.py](../scripts/validate_answer.py)：页面级 `scan_page` 命中登录 / 验证 / 风控的记为**站点拒绝**，不进入契约解析；文本级 `classify` 判为 `STALE`（与发送前旧回答几乎相同）、`NO_NEW`（消息数未增）或 `ECHO`（读到了用户气泡）的，记为对应档位的未参与，不解析。判为 `STILL_GENERATING` 的，按 SKILL.md 的分档记为**部分结论（未完成）**：只要有可读文本就保留原文并标注缺哪一段，不因缺少 JSON 降级为超时；正文里能解析出的条目同时保留。部分结论不并入完整结论。只有完全没有可读输出才记为未参与（超时）。它判 `ok` 只说明「有一段新的、不是提示横幅的文本」，是否契约成功仍由 JSON 解析决定。

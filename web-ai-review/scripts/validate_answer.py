@@ -33,6 +33,7 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 
@@ -104,13 +105,17 @@ STOPWORDS = set(
 
 MIN_OK_LENGTH = 2
 STALE_SIMILARITY = 0.9
-ECHO_CONTAINMENT = 0.85
 ECHO_MIN_LENGTH = 20
-# The user bubble is the whole prompt, so the symmetric similarity between an
-# echo and the prompt is near 1. A contract answer shares the schema's field
-# names with the prompt, which inflates one-directional containment to ~0.85,
-# but its symmetric similarity stays far below that.
-ECHO_SIMILARITY = 0.75
+# An echo is the whole prompt, so it is about as long as the prompt. A contract
+# answer shares the schema's field names with the prompt, and a prompt that
+# repeats one answer's text many times shares its bigrams almost entirely; both
+# stay far below this length ratio. Measured: schema-sharing answer 0.215,
+# prompt repeating the answer 20 times 0.049, restated user bubble 1.000.
+ECHO_MIN_LENGTH_RATIO = 0.5
+# Similarity is computed on bigram *multisets*, so text repeated inside a long
+# prompt cannot inflate it. Measured: restated user bubble 0.590, exact echo
+# 1.000, schema-sharing answer 0.180, repeated-input answer 0.049.
+ECHO_SIMILARITY = 0.5
 # A site banner is short; a review that merely discusses login or quotas is not.
 BANNER_MAX_LENGTH = 400
 
@@ -119,25 +124,36 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", "", str(text or "")).lower()
 
 
-def _bigrams(text: str) -> set[str]:
-    return {text[i : i + 2] for i in range(len(text) - 1)}
-
-
-def _containment_ratio(a: str, b: str) -> float:
-    """How much of ``a``'s bigrams appear in ``b`` (asymmetric)."""
-    left, right = _bigrams(a), _bigrams(b)
-    if not left or not right:
-        return 1.0 if a == b else 0.0
-    return len(left & right) / len(left)
+def _bigrams(text: str) -> Counter:
+    return Counter(text[i : i + 2] for i in range(len(text) - 1))
 
 
 def _similarity_ratio(a: str, b: str) -> float:
+    """Bigram multiset Jaccard: 0 = unrelated, 1 = the same text."""
     left, right = _bigrams(a), _bigrams(b)
     if not left or not right:
         return 1.0 if a == b else 0.0
-    inter = len(left & right)
-    union = len(left) + len(right) - inter
+    inter = sum((left & right).values())
+    union = sum((left | right).values())
     return inter / union if union else 0.0
+
+
+def _is_contract_json(text: str) -> bool:
+    """True for a parseable answer in the unified output contract.
+
+    A short valid answer whose finding mentions rate limits or login is not a
+    site banner, so banner detection must not claim it.
+    """
+    stripped = str(text or "").strip()
+    if not stripped.startswith("{"):
+        return False
+    try:
+        payload = json.loads(stripped)
+    except ValueError:
+        return False
+    return isinstance(payload, dict) and any(
+        key in payload for key in ("schema_version", "findings", "status")
+    )
 
 
 def _prompt_overlap(text: str, prompt: str) -> float:
@@ -160,7 +176,7 @@ def is_echo(text: str, prompt: str) -> bool:
         return False
     if a == b:
         return True
-    if len(a) < ECHO_MIN_LENGTH:
+    if len(a) < ECHO_MIN_LENGTH or len(a) < len(b) * ECHO_MIN_LENGTH_RATIO:
         return False
     return _similarity_ratio(a, b) >= ECHO_SIMILARITY
 
@@ -193,24 +209,35 @@ def classify(
     """Text-level check: run on the extracted answer after generation stops.
 
     ``baseline`` is the last assistant text that was on the page before the
-    prompt was sent; ``still_generating`` is a site-specific regex for banner
+    prompt was sent; ``still_generating`` is a site-specific regex for the banner
     text that is stable while the answer is not finished (Kimi's search header,
-    for example).
+    for example). The pattern must be anchored with ``^``: a transition banner
+    is rendered before the answer, so the same words inside a finding's
+    evidence are not a transition. An unanchored pattern is rejected rather
+    than silently searching the whole answer body.
     """
     text = str(text or "")
     if not text.strip():
         return {"status": "empty", "flags": ["EMPTY"], "reason": "没有可读文本"}
-    for pattern in GENERAL_ERROR_PATTERNS:
-        if (
-            pattern.search(text)
-            and len(_normalize(text)) <= BANNER_MAX_LENGTH
-            and _prompt_overlap(text, prompt) < 0.5
-        ):
-            return {
-                "status": "blocked",
-                "flags": ["ERROR_TEXT"],
-                "reason": "文本是错误/额度/登录提示",
-            }
+    if not _is_contract_json(text):
+        for pattern in GENERAL_ERROR_PATTERNS:
+            if (
+                pattern.search(text)
+                and len(_normalize(text)) <= BANNER_MAX_LENGTH
+                and _prompt_overlap(text, prompt) < 0.5
+            ):
+                return {
+                    "status": "blocked",
+                    "flags": ["ERROR_TEXT"],
+                    "reason": "文本是错误/额度/登录提示",
+                }
+    if still_generating:
+        if not still_generating.startswith("^"):
+            raise ValueError(
+                "still_generating must be anchored with '^': a transition banner "
+                "precedes the answer, and the same words inside a finding's "
+                "evidence are not a transition"
+            )
     if still_generating and re.search(still_generating, text):
         return {
             "status": "suspicious",
