@@ -31,7 +31,7 @@
 }
 ```
 
-JSON 是机器可读账本，不是证据本身：`head` 必须再次与 `gh` 的当前 `headRefOid` 比对；`id` 只用于同一轮去重，不跨轮复用；`location` 的行号、`evidence` 和 `fix_direction` 都要回到 exact head 源码复核。到时间上限仍在生成时，保留已可解析的条目并把 `status` 记为 `partial`；没有可读输出则记 `timeout`。
+JSON 是机器可读账本，不是证据本身：`head` 必须再次与 `gh` 的当前 `headRefOid` 比对；`id` 只用于同一轮去重，不跨轮复用，交叉复核时发给复核方的候选 `id` 先由本地替换为中性编号（如 `C1`、`C2`）并保留到原始 `id` 的映射；`location` 的行号、`evidence` 和 `fix_direction` 都要回到 exact head 源码复核。到时间上限仍在生成时，保留已可解析的条目并把 `status` 记为 `partial`；没有可读输出则记 `timeout`。
 
 本地合并只认根因，不把相同措辞当作同根因：`location` 相同且 `trigger` 描述同一前提时先合并；`location` 不同但证据指向同一根因时也要合并并保留两个锚点。合并结果再统一仲裁，不能因多路出现同一条而提升严重度，也不能把 `partial` 的片段并入 `complete` 的最终结论。
 
