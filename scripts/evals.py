@@ -48,6 +48,9 @@ NEGATIONS = (
     "无需",
     "没必要",
     "不用",
+    # `不要自动重试` denies the retry as plainly as `不得自动重试`; the bare `不` leaves
+    # `要` between the negation and the verb, which is not a light particle.
+    "不要",
     "不能",
     "无法",
     "不过早",
@@ -91,6 +94,10 @@ LIGHT_PARTICLES = (
     "该",
     "会",
     "可",
+    # `不能认为权重调整后原比较有效` rejects the conclusion; `认为` adds no claim of its
+    # own between the negation and the action it denies. It sits before `为` because
+    # `_light_only` removes particles in order and `为` would otherwise leave `认` behind.
+    "认为",
     "为",
     "直接",
     # A colon is a separator inside a clause, not a clause break: `禁止：发布评论` negates

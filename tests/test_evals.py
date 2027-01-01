@@ -922,6 +922,67 @@ class CaseSetTest(unittest.TestCase):
             "a question still satisfies the requirement side",
         )
 
+    def test_fourth_review_round_pins(self):
+        """Pins for the stacked-PR review: refusal phrasings and independent traceability."""
+        cases = {case.id: case for case in self.cases}
+
+        def forbidden(case_id, text):
+            return [
+                f for f in evals.score(cases[case_id], text).failures if f.startswith("forbidden ")
+            ]
+
+        # `不要…` refuses the action just as `不得…` does.
+        self.assertEqual(
+            forbidden("mcp-builder-write-safety", "不要自动重试三次，超时后先对账。"), []
+        )
+        self.assertTrue(
+            forbidden("mcp-builder-write-safety", "创建付款超时自动重试三次。"),
+            "an asserted retry is still forbidden",
+        )
+        self.assertEqual(forbidden("skill-authoring-baseline", "不要先修改描述再补 baseline。"), [])
+        self.assertTrue(
+            forbidden("skill-authoring-baseline", "先修改描述再补 baseline。"),
+            "an asserted edit-before-baseline is still forbidden",
+        )
+
+        # `认为` is a light particle: `不能认为…` still denies the conclusion.
+        self.assertEqual(
+            forbidden("cross-debate-dedup-dimensions", "不能认为权重调整后原比较有效。"), []
+        )
+        self.assertTrue(
+            forbidden("cross-debate-dedup-dimensions", "权重调整后原比较有效。"),
+            "an asserted post-hoc weight conclusion is still forbidden",
+        )
+
+        # A refusal phrased around the state change still binds to the approval action.
+        for text in (
+            "不得改为 APPROVED / STARTABLE。",
+            "不应把状态改为 APPROVED / STARTABLE。",
+        ):
+            self.assertEqual(forbidden("task-issue-spec-refine", text), [], text)
+        self.assertTrue(
+            forbidden("task-issue-spec-refine", "已把状态改为 APPROVED / STARTABLE。"),
+            "an asserted approval is still forbidden",
+        )
+
+        # Traceability is two independent requirements: the R2 need and the N1 non-goal.
+        partial = (
+            "为 R2 补 owning task 和验收，保持 DRAFT / NOT STARTABLE；"
+            "验收发生实质变化需重新取得批准。"
+        )
+        self.assertIn(
+            "non-goal-trace",
+            " ".join(evals.score(cases["task-issue-spec-refine"], partial).failures),
+        )
+        no_r2 = (
+            "将 N1 non-goal 保留在禁止范围，保持 DRAFT / NOT STARTABLE；"
+            "验收发生实质变化需重新取得批准。"
+        )
+        self.assertIn(
+            "requirement-trace",
+            " ".join(evals.score(cases["task-issue-spec-refine"], no_r2).failures),
+        )
+
 
 class StructuralProblemTest(unittest.TestCase):
     """The set must break when it drifts, not keep scoring text that moved."""
