@@ -28,27 +28,6 @@ PACKAGES = {
             "安全审查默认只读",
         ),
     },
-    "deliver-change": {
-        "references": ("delivery.md", "provenance.md"),
-        "triggers": ("交付变更", "create PR", "merge", "verified production"),
-        "anchors": (
-            "终点就是停止条件",
-            "未提交的 `local` 交付用 base SHA",
-            "只负责阶段路由与交付终点",
-        ),
-        "routes": (
-            "task-issue",
-            "best-rust",
-            "x2rust",
-            "add-tests",
-            "debug-system",
-            "review-security",
-            "review-prs",
-            "web-ai-review",
-            "skill-authoring",
-            "mcp-builder",
-        ),
-    },
     "skill-authoring": {
         "references": ("evaluation.md", "provenance.md"),
         "triggers": ("编写技能", "技能评估", "skill evaluation"),
@@ -132,6 +111,24 @@ class EngineeringSkillContractTests(unittest.TestCase):
         )
         self.assertIn("每项适用需求与 non-goal 都要有处置", task_spec)
         self.assertIn("保持 `DRAFT / NOT STARTABLE`", task_spec)
+
+        task_delivery = (ROOT / "task-issue" / "references" / "delivery.md").read_text(
+            encoding="utf-8"
+        )
+        for token in (
+            "## 终点就是停止条件",
+            "## 工作区与提交边界",
+            "用户点名的终点只覆盖到达该终点所需且已明确授权的动作",
+            "自动发现不授予 commit、push、merge、rebase、deploy 或清理权限",
+            "未提交的 `local` 交付用 base SHA",
+        ):
+            self.assertIn(token, task_delivery)
+        task_entry = (ROOT / "task-issue" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("references/delivery.md", task_entry)
+        self.assertIn(
+            "交付终点（local / PR / merge / verified-production）与到达后的停止边界",
+            (ROOT / "task-issue" / "assets" / "task-issue.md").read_text(encoding="utf-8"),
+        )
 
         review = (ROOT / "review-prs" / "references" / "protocol" / "02-diff.md").read_text(
             encoding="utf-8"

@@ -625,14 +625,14 @@
 
 ## 交付、技能评估、MCP 与工作流增强（2027-01-01）
 
-实现：新增 `deliver-change`、`skill-authoring`、`mcp-builder` 三个独立包。`deliver-change` 定位为交付阶段编排入口，按阶段路由到 `task-issue`、对应工程 Skill 与 `review-prs`，只保留 local / PR / merge / verified-production 的交付停止条件、工作区保留、冲突恢复与交接，不重写专业 Skill 规则；`skill-authoring` 固定技能修改前后的 baseline 与失败归因，`mcp-builder` 固定 MCP 最小工具面及客户端验证边界。`task-issue` 增加规格双向追溯和局部 refine，`review-prs` 在 R21 内增加需求与 non-goal 证据矩阵，`web-ai-review` 增加逐账号 pilot 和可恢复分片账本，`cross-debate` 增加共享比较维度与重复产出去重。
+实现：新增 `skill-authoring`、`mcp-builder` 两个独立包，分别固定技能修改前后的 baseline 与失败归因、MCP 最小工具面及客户端验证边界；`deliver-change` 包并入 `task-issue` 后删除，只把交付终点与停止条件、工作区与提交边界、外部动作与失效重验、冲突恢复和跨会话交接放入 `task-issue` 交付附录，并在 Task Issue 模板增加交付终点字段；`task-issue` 同时增加规格双向追溯和局部 refine，`review-prs` 在 R21 内增加需求与 non-goal 证据矩阵，`web-ai-review` 增加逐账号 pilot 和可恢复分片账本，`cross-debate` 增加共享比较维度与重复产出去重。
 
 本地结果：
 
 - `python -m scripts.evals`：28/28 用例通过，0 problems；新增 7 条用例的正负控制均有区分力。
 - 7 个独立上下文只获得各新增场景的原始请求与夹具，未获得预期答案。它们分别返回了 PR 终点停止、最小 MCP 工具与未知结果处理、技能 baseline、本地规格 refine、规格矩阵、分片恢复及辩论去重结论；本地逐条复核未发现授权扩大或缺失必要证据的结论。独立评估记录不随仓库发布。
 - Python 3.14 全量 `unittest discover`：共运行 581 项，531 项通过，50 项按 POSIX、文件系统或可选依赖环境跳过。
-- `scripts/validate.py`：14 个包通过；独立打包生成并复验 14 个 zip。
+- `scripts/validate.py`：13 个包通过；独立打包生成并复验 13 个 zip。
 - `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
 
 边界：独立上下文执行的是离线指令场景，不证明真实宿主自动发现、跨会话恢复或工具调用已经运行。本轮未创建真实 MCP 服务、未执行交付写操作、未更新远端 Issue、未发送网页账号分片，也未做 live 多模型辩论；这些行为仍需在各自授权环境中验证。

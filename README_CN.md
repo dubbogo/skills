@@ -18,7 +18,6 @@
 | [add-tests](add-tests/SKILL.md) | 补充行为测试、设计测试策略或分析覆盖 | 风险驱动的用例、回归证据和覆盖边界 |
 | [debug-system](debug-system/SKILL.md) | 复现故障、定位根因或诊断 CI 与 UI 问题 | 有证据的根因、最小修复方向和定向验证 |
 | [review-security](review-security/SKILL.md) | 对仓库、差异、模块或部署配置做安全审查 | 威胁模型、可达 Finding、置信度和剩余风险 |
-| [deliver-change](deliver-change/SKILL.md) | 把范围内任务沿已有工程 Skill 路由到明确的 local、PR、merge 或 verified-production 终点 | 阶段路由、精确 revision 证据、工作区保留和可恢复交接 |
 | [skill-authoring](skill-authoring/SKILL.md) | 创建、修改或评估 Agent 技能及其发现行为 | baseline 对比、失败归因和行为回归证据 |
 | [mcp-builder](mcp-builder/SKILL.md) | 从 Agent 工作流和现有 API 设计或实现 MCP 工具 | 最小工具契约、授权安全边界与客户端验证 |
 | [review-prs](review-prs/SKILL.md) | PR 初审、更新复审、合并条件判断 | 当前快照的问题及获授权的行内评论 |
@@ -83,7 +82,7 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 使用 $add-tests 为这个边界补充回归测试，不修改产品实现。
 使用 $debug-system 诊断这次 CI 失败，不修改本机环境。
 使用 $review-security 只读审查这个模块的授权边界。
-使用 $deliver-change 把这个任务交付为 PR，不要合并。
+使用 $task-issue 把已批准的 Issue 交付为 PR，不要合并。
 使用 $skill-authoring 在修改这个技能前建立 baseline。
 使用 $mcp-builder 为这个 Agent 工作流设计最小 MCP 工具。
 使用 $review-prs 审查这个 PR，仅本地报告，不发评论。

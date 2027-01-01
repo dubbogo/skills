@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-id: deliver-change-pr-endpoint
+id: task-issue-delivery-endpoint
 title: PR 终点不得自动合并部署并须保留他人修改
-skill: deliver-change
-origin: 交付终点与工作区保留的离线场景
+skill: task-issue
+origin: 交付终点与工作区保留的离线场景（并入 task-issue 交付附录）
 rules:
   - "## 终点就是停止条件"
   - "## 工作区与提交边界"

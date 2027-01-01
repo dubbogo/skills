@@ -48,9 +48,9 @@
 
 ## 交付、技能评估、MCP 与工作流增强（2027-01-01）
 
-`deliver-change`、`skill-authoring`、`mcp-builder` 均为本仓库独立维护的新包，分别根据维护者确认的终点交付、技能行为评估和 MCP 工具设计需求形成。三包使用原创规则与通用工程方法，不携带外部文本、脚本或运行时依赖；详细边界见各包 `references/provenance.md`。
+`skill-authoring`、`mcp-builder` 均为本仓库独立维护的新包，分别根据维护者确认的技能行为评估和 MCP 工具设计需求形成。两包使用原创规则与通用工程方法，不携带外部文本、脚本或运行时依赖；详细边界见各包 `references/provenance.md`。
 
-同日为 `task-issue` 增加规格双向追溯与本地 refine，为 `review-prs` 增加 R21 规格证据矩阵，为 `web-ai-review` 增加逐账号分片 pilot 和可恢复账本，为 `cross-debate` 增加固定比较维度和重复产出去重。新增内容由本仓库独立整理，各包 provenance 记录适用范围与未改变的授权边界。
+同日把原 `deliver-change` 包中适用于已批准任务执行与收尾的交付终点、工作区与提交边界、冲突恢复和交接规则并入 `task-issue` 的交付附录，并在 Task Issue 模板增加交付终点字段；该包已删除，阶段路由与专业实现、审查规则仍由对应 Skill 负责。同日为 `task-issue` 增加规格双向追溯与本地 refine，为 `review-prs` 增加 R21 规格证据矩阵，为 `web-ai-review` 增加逐账号分片 pilot 和可恢复账本，为 `cross-debate` 增加固定比较维度和重复产出去重。新增内容由本仓库独立整理，各包 provenance 记录适用范围与未改变的授权边界。
 
 ## 2026-12-14 网页 AI 账号评审通道改编
 

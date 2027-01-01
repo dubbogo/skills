@@ -18,7 +18,6 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [add-tests](add-tests/SKILL.md) | Adding behavior-focused tests, designing test strategy, or analyzing coverage | Risk-based test cases, regression evidence and honest coverage limits |
 | [debug-system](debug-system/SKILL.md) | Reproducing failures, tracing root causes, or diagnosing CI and UI bugs | Evidence-backed root cause, minimal fix guidance and targeted validation |
 | [review-security](review-security/SKILL.md) | Auditing a repository, diff, module or deployment configuration for security risks | Threat model, reachable findings with confidence levels and residual risk |
-| [deliver-change](deliver-change/SKILL.md) | Routing a scoped task across existing engineering skills to an explicit local, PR, merge or verified-production endpoint | Stage routing, exact-revision delivery evidence, preserved work and resumable handoff |
 | [skill-authoring](skill-authoring/SKILL.md) | Creating, revising or evaluating an agent skill and its discovery behavior | Baseline comparisons, failure attribution and behavior regression evidence |
 | [mcp-builder](mcp-builder/SKILL.md) | Designing or implementing MCP tools from agent workflows and existing APIs | Minimal tool contracts with authorization, safety and client verification |
 | [review-prs](review-prs/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |
@@ -83,7 +82,7 @@ Use $best-rust to audit this Rust workspace without turning scanner hits into fi
 Use $add-tests to add regression coverage for this boundary without changing the implementation.
 Use $debug-system to diagnose this CI failure; do not modify the environment.
 Use $review-security to review this module's authorization boundary read-only.
-Use $deliver-change to deliver this task as a PR without merging it.
+Use $task-issue to deliver the approved Issue to a PR without merging it.
 Use $skill-authoring to establish a baseline before changing this skill.
 Use $mcp-builder to design the minimal MCP tools for this agent workflow.
 Use $review-prs to review this PR locally without posting comments.
