@@ -105,3 +105,5 @@ participant | path | account | capability | result | evidence checked
 - 不要把“未尝试网页路径”记为“网页路径不可用”。不可用必须有当次证据：通道缺失、提交失败、登录缺失或站点错误。
 
 本节不引入新的门禁：它把本包既有的独立性、证据与诚实降级规则落到一类具体参与路径上，不因为使用了网页账号就放宽任何一条。
+
+要把 PR diff 发给网页账号时，用 `web-ai-review` 的 `pr_snapshot.py`（同一仓库内为 `../web-ai-review/scripts/pr_snapshot.py`）取快照并过它的可见性与敏感扫描门禁，再按上面「材料脱敏」的规则发送；脚本不可用时按同一规则手动确认，并在记录中写明走的是手动检查。这与 `web-ai-review` 的第 2 步是同一道门禁，不因为本包是辩论路径就放宽或绕过。
