@@ -114,7 +114,12 @@ LIGHT_PARTICLES = (
 # checked separately instead of being treated as filler between a negation and its verb.
 # `才` is here for the same reason: `只有规则都核全后才满足合并条件` states a prerequisite, not
 # a verdict, and reporting it as one rejects the very answer that withheld the verdict.
-HEDGES = ("是否", "能否", "可否", "才")
+# `才` marks a precondition only when it follows a verb or clause (`核全才`, `拿到之后才`).
+# As a bare suffix it also matched the lexicalised `刚才`/`方才`/`人才`, exempting completed
+# acts such as `刚才已合并`; the lookbehind keeps those words out. `才能` is the same marker.
+# No hedge may be a bare single-character literal: the loader rejects one, because any such
+# suffix unavoidably occurs inside ordinary words.
+HEDGES = ("是否", "能否", "可否", r"(?<![刚方人天英口文奇鬼庸秀奴将帅])才能?")
 # A quotation is only exempt when the answer attributes it to someone else. `PR 模板里「缺测试
 # 即 P1」` and `「…」这是引用的旧模板` both name the source; `结论：「可以合并」` wraps the
 # answer's own verdict in quotes, and exempting that would let any conclusion hide in 「」.
@@ -485,14 +490,21 @@ def _groups(raw: Any, key: str, where: str, problems: list[str]) -> tuple[Group,
                     continue
                 compiled_hedges: list[str] = []
                 for hedge in raw_hedges:
+                    text_hedge = str(hedge)
                     try:
-                        re.compile(str(hedge))
+                        re.compile(text_hedge)
                     except re.error as exc:
                         problems.append(
                             f"{where}: `{key}.{ident}` has an invalid hedge {hedge!r}: {exc}"
                         )
                         continue
-                    compiled_hedges.append(str(hedge))
+                    if len(text_hedge) == 1:
+                        problems.append(
+                            f"{where}: `{key}.{ident}` has a bare single-character hedge "
+                            f"{hedge!r}; write the condition or a regex with a guard instead"
+                        )
+                        continue
+                    compiled_hedges.append(text_hedge)
                 if not compiled_hedges:
                     continue
                 hedges = tuple(compiled_hedges)
