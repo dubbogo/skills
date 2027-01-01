@@ -4,6 +4,8 @@
 
 [中文](CHANGELOG_CN.md) | English
 
+## Unreleased
+
 ## v0.14.8 - 2027-01-01
 
 - Rename `review-docs` to `write-docs` so the package name matches its scope: drafting and fact-checking documentation, while reviewing existing documents or documentation PRs stays with `review-prs`. Update the directory, frontmatter `name`, `agents/openai.yaml` prompt, `review-prs` optional-collaborator references, authorization index and eval case/controls together. Installed copies must remove the old `review-docs` directory and switch `$review-docs` invocations to `$write-docs`.
