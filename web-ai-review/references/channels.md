@@ -153,14 +153,14 @@ Firefox 既没有该扩展通道，也没有可用的原生窗口通道（Window
 | 时机 | 检查 | 命中后的记录 |
 |---|---|---|
 | 发送前 | `scan_page(url, title, dom_hits)`：URL 含 `login / auth / captcha / verify / challenge / rate-limit`，标题是 `Just a moment` / `Attention required` / `验证` 等，或 DOM 命中 `#cf-challenge-form`、`[class*="captcha"]`、`[id*="challenge"]` | 未参与（站点拒绝）；该站本轮不再重试 |
-| 发送后 | 读回用户气泡，与 prompt 去空白后做包含度比对 | 读回为空或明显短于 prompt：未参与（输入失败），重发一次 |
+| 发送后 | 读回用户气泡，与 prompt 去空白后做包含度比对；站点把长输入转成 `TXT` 附件块时（DeepSeek / Kimi / ChatGLM），气泡只确认短指令发出，核对主体是附件：能读出附件内容或指纹时与 prompt 比对，只给文件名与大小时记**提交内容未核验** | 读回为空且无附件块，或读出的附件内容与 prompt 明显不符：未参与（输入失败），重发一次；有附件块时不因气泡短于 prompt 判失败、不重发 |
 | 读取后 | `classify(text, baseline, prompt, no_new_message, still_generating)`：`ERROR_TEXT`（短文本且命中额度 / 登录 / 故障文案） | 未参与（站点拒绝） |
 | 读取后 | `STALE`（与发送前最后一条助手文本 bigram 相似度 > 0.9）或 `NO_NEW`（消息数未增） | 未参与（未产出新回答） |
-| 读取后 | `ECHO`（文本与 prompt 去空白后的 bigram Jaccard 相似度 ≥ 0.75，读到了用户气泡；回答与 prompt 共享契约字段名时相似度只有约 0.2，不会误判） | 未参与（输入失败） |
+| 读取后 | `ECHO`（文本与 prompt 去空白后的 bigram 多重集 Jaccard ≥ 0.5、有序相似度 `difflib.SequenceMatcher` 比值 ≥ 0.75，且回答长度 ≥ prompt 长度的 0.5 倍；读到了用户气泡。prompt 带 JSON 契约或示例时，合法回答与整段 prompt 的字段顺序不同，有序相似度约 0.5，不会误判） | 未参与（输入失败） |
 | 读取后 | `STILL_GENERATING`（文本**开头**命中站点级的稳定过渡态正则，如 Kimi 的搜索头） | 有可读文本即记**部分结论（未完成）**：保留原文并标注缺失部分，能解析出的条目同时保留；只有没有可读输出才记未参与（超时）。部分结论不并入完整结论 |
 | 读取后 | `TOO_SHORT` | 可疑；按契约解析失败则记契约失败 |
 
-`baseline` 是发送前页面上最后一条助手文本；没有基线（新对话）时跳过 `STALE` 判定。`still_generating` 按站点填，且**必须用 `^` 锚定文本开头**：过渡态是页面在回答之前渲染的头部，回答正文里出现同样的词（例如 finding 的 evidence 写着「执行 Python 代码时参数为空」）不是过渡态。Kimi 填 `^(正在搜索|运行 Python 代码|执行 Python)`，其余站点没有已知稳定过渡态时留空。脚本只做粗筛：`ok` 不等于契约成功，`suspicious` 的文本保留在记录里但不并入完整结论。记录到评审日志的站点提示文本先过脚本的 `redact`（邮箱、`token=`、`sk-` / `xai-` 密钥）。
+`baseline` 是发送前页面上最后一条助手文本；没有基线（新对话）时跳过 `STALE` 判定，`STALE` 用 bigram 多重集 Jaccard > 0.9 判定。`still_generating` 按站点填，且**必须用 `^` 或 `\A` 锚定文本开头**（锚点前允许内联标志，如 `(?i)^`、`(?im)^`）：过渡态是页面在回答之前渲染的头部，回答正文里出现同样的词（例如 finding 的 evidence 写着「执行 Python 代码时参数为空」）不是过渡态；未锚定的模式直接报错，CLI 输出 JSON 错误并以退出码 2 结束，不与「回答未通过判定」（退出码 1）混用。Kimi 填 `^(正在搜索|运行 Python 代码|执行 Python)`（英文界面可写 `(?i)^(searching|...)`），其余站点没有已知稳定过渡态时留空。脚本只做粗筛：`ok` 不等于契约成功，`suspicious` 的文本保留在记录里但不并入完整结论。记录到评审日志的站点提示文本先过脚本的 `redact`（邮箱、`token=`、`sk-` / `xai-` 密钥）。
 
 ## 中文网页账号通道（Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）
 

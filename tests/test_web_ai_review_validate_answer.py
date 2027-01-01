@@ -171,6 +171,21 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual("ok", verdict["status"])
         self.assertEqual([], verdict["flags"])
 
+    def test_a_contract_answer_next_to_a_prompt_json_example_is_not_an_echo(self):
+        """A short prompt embedding a JSON example shares bigrams but not the sequence."""
+        prompt = (
+            "Review diff: -hello world +Hello world\n"
+            'Return JSON: {"status":"complete","findings":[],"head":'
+            '"d1b226ff1825f08a0a45e42359198519198e023c","schema_version":1}'
+        )
+        answer = (
+            '{"schema_version":1,"head":"d1b226ff1825f08a0a45e42359198519198e023c",'
+            '"findings":[],"status":"complete"}'
+        )
+        verdict = self.module.classify(answer, prompt=prompt)
+        self.assertEqual("ok", verdict["status"])
+        self.assertEqual([], verdict["flags"])
+
     def test_no_new_message_is_blocked(self):
         verdict = self.classify(
             '{"schema_version": 1, "findings": [], "status": "complete"}', no_new_message=True
@@ -189,6 +204,19 @@ class ClassifyTest(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             self.classify("正在搜索", still_generating=r"正在搜索")
         self.assertIn("anchored", str(caught.exception))
+
+    def test_anchored_generating_patterns_allow_inline_flags_and_start_escape(self):
+        cases = {
+            r"(?i)^(正在搜索|searching)": "正在搜索\n找到 12 个结果\npartial",
+            r"(?im)^searching": "Searching\npartial answer",
+            r"\A正在搜索": "正在搜索\npartial answer",
+            r"(?i)\A搜索": "搜索中\npartial answer",
+        }
+        for pattern, text in cases.items():
+            with self.subTest(pattern=pattern):
+                verdict = self.classify(text, still_generating=pattern)
+                self.assertEqual("suspicious", verdict["status"])
+                self.assertIn("STILL_GENERATING", verdict["flags"])
 
     def test_generating_words_inside_a_completed_review_body_are_not_a_banner(self):
         """The banner is at the start of the text; the same words inside evidence are not."""
@@ -281,6 +309,20 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual("blocked", report["page"]["status"])
         self.assertEqual("blocked", report["answer"]["status"])
         self.assertIn("PAGE_BLOCKED", report["answer"]["flags"])
+
+    def test_an_unanchored_generating_pattern_reports_json_error_with_exit_two(self):
+        answer = self.write("answer.md", "正在搜索\npartial answer")
+        status, report = self.run_main(
+            "--url",
+            "https://chat.deepseek.com/a/chat/s/abc",
+            "--answer-file",
+            str(answer),
+            "--still-generating",
+            "正在搜索",
+        )
+        self.assertEqual(2, status)
+        self.assertEqual("ValueError", report["error"]["type"])
+        self.assertIn("anchored", report["error"]["message"])
 
 
 if __name__ == "__main__":

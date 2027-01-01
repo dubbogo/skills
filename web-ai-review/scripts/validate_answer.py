@@ -30,6 +30,7 @@ Usage as a script (prints a JSON report):
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import re
 import sys
@@ -116,6 +117,11 @@ ECHO_MIN_LENGTH_RATIO = 0.5
 # prompt cannot inflate it. Measured: restated user bubble 0.590, exact echo
 # 1.000, schema-sharing answer 0.180, repeated-input answer 0.049.
 ECHO_SIMILARITY = 0.5
+# Multiset overlap ignores order, so a short prompt that embeds a JSON example
+# can share most of a valid answer's bigrams even when the answer is a distinct
+# rearrangement. The ordered ratio requires the whole-prompt sequence: restated
+# user bubble 0.951, prompt-with-JSON-example answer 0.508.
+ECHO_ORDER_SIMILARITY = 0.75
 # A site banner is short; a review that merely discusses login or quotas is not.
 BANNER_MAX_LENGTH = 400
 
@@ -136,6 +142,16 @@ def _similarity_ratio(a: str, b: str) -> float:
     inter = sum((left & right).values())
     union = sum((left | right).values())
     return inter / union if union else 0.0
+
+
+def _ordered_similarity(a: str, b: str) -> float:
+    """Sequence-aware similarity: 0 = unrelated, 1 = the same text in order."""
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def _is_anchored(pattern: str) -> bool:
+    """True when the pattern can only match at the start of the text."""
+    return re.match(r"^(?:\(\?[aiLmsux]+\))*(?:\^|\\A)", pattern) is not None
 
 
 def _is_contract_json(text: str) -> bool:
@@ -178,7 +194,10 @@ def is_echo(text: str, prompt: str) -> bool:
         return True
     if len(a) < ECHO_MIN_LENGTH or len(a) < len(b) * ECHO_MIN_LENGTH_RATIO:
         return False
-    return _similarity_ratio(a, b) >= ECHO_SIMILARITY
+    return (
+        _similarity_ratio(a, b) >= ECHO_SIMILARITY
+        and _ordered_similarity(a, b) >= ECHO_ORDER_SIMILARITY
+    )
 
 
 def scan_page(url: str, title: str = "", dom_hits: int = 0) -> dict:
@@ -206,15 +225,16 @@ def classify(
     min_length: int = MIN_OK_LENGTH,
     still_generating: str | None = None,
 ) -> dict:
-    """Text-level check: run on the extracted answer after generation stops.
+    r"""Text-level check: run on the extracted answer after generation stops.
 
     ``baseline`` is the last assistant text that was on the page before the
     prompt was sent; ``still_generating`` is a site-specific regex for the banner
     text that is stable while the answer is not finished (Kimi's search header,
-    for example). The pattern must be anchored with ``^``: a transition banner
-    is rendered before the answer, so the same words inside a finding's
-    evidence are not a transition. An unanchored pattern is rejected rather
-    than silently searching the whole answer body.
+    for example). The pattern must be anchored with ``^`` or ``\A`` (leading
+    inline flags such as ``(?i)`` are allowed): a transition banner is rendered
+    before the answer, so the same words inside a finding's evidence are not a
+    transition. An unanchored pattern is rejected rather than silently
+    searching the whole answer body.
     """
     text = str(text or "")
     if not text.strip():
@@ -231,13 +251,12 @@ def classify(
                     "flags": ["ERROR_TEXT"],
                     "reason": "文本是错误/额度/登录提示",
                 }
-    if still_generating:
-        if not still_generating.startswith("^"):
-            raise ValueError(
-                "still_generating must be anchored with '^': a transition banner "
-                "precedes the answer, and the same words inside a finding's "
-                "evidence are not a transition"
-            )
+    if still_generating and not _is_anchored(still_generating):
+        raise ValueError(
+            "still_generating must be anchored with '^' or '\\A': a transition "
+            "banner precedes the answer, and the same words inside a finding's "
+            "evidence are not a transition"
+        )
     if still_generating and re.search(still_generating, text):
         return {
             "status": "suspicious",
@@ -319,13 +338,21 @@ def main() -> int:
         }
     else:
         read = lambda p: p.read_text(encoding="utf-8") if p else None  # noqa: E731
-        report["answer"] = classify(
-            read(args.answer_file) or "",
-            baseline=read(args.baseline_file),
-            prompt=read(args.prompt_file),
-            no_new_message=args.no_new_message,
-            still_generating=args.still_generating,
-        )
+        try:
+            report["answer"] = classify(
+                read(args.answer_file) or "",
+                baseline=read(args.baseline_file),
+                prompt=read(args.prompt_file),
+                no_new_message=args.no_new_message,
+                still_generating=args.still_generating,
+            )
+        except (ValueError, re.error) as error:
+            report = {
+                "page": page,
+                "error": {"type": type(error).__name__, "message": str(error)},
+            }
+            print(json.dumps(report, indent=2, ensure_ascii=True))
+            return 2
     print(json.dumps(report, indent=2, ensure_ascii=True))
     return 0 if report["answer"]["status"] == "ok" else 1
 
