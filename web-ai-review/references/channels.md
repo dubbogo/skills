@@ -101,7 +101,7 @@ composer 的「添加文件等内容」菜单里列有 GitHub（英文描述形�
 
 **ChatGPT 的回合结束信号**：ChatGPT 在每个回合结束时往 `[role="status"][aria-live="polite"]` 写一条按界面语言本地化的公告，已知文案为 `Response complete`（英文）、`回答已完成`（中文）、`回答が完了しました`（日文）。它比「内容停止增长」可靠，因为后者在没有思考步骤展示的新版界面上没有其他标志可看。extension 通道下应在**发送前**先记下当前回合数（turn 基线）并挂 `MutationObserver` 监听该 `aria-live` 节点，这样秒回的回答也不会漏掉公告；公告出现且其后的助手回合序号 ≥ 基线，才算答完。Playwright MCP 通道下没有持久 observer，就在发送后轮询该节点的 `textContent`，并与基线比较。公告文案随界面语言变化，以当次页面为准。
 
-**ChatGPT 的 UI 警告**：限额、临时故障与登录 / 验证提示会出现在 `[role="alert"]`、`[role="status"]`、`[role="dialog"]`、`[aria-live]`、`[data-testid*="toast"|"banner"|"error"]`、`[class*="toast"|"banner"]` 里，且必须可见（`display` 非 `none`、`visibility` 非 `hidden`、`opacity` 非 0、`rect` 宽高 > 0）。超时时先查这些容器再判超时：命中「too many requests / rate limit / slow down」是限额，「temporarily unavailable / something went wrong / try again later」是临时故障，「verify you are human / unusual activity / challenge / sign in」是登录或验证。错误码形如 `cloudflare_challenge`，匹配前把 `[_-]` 归一为空格，否则 `\b` 会把 `_` 当单词字符而漏掉。
+**ChatGPT 的 UI 警告**：限额、临时故障与登录 / 验证提示会出现在 `[role="alert"]`、`[role="status"]`、`[role="dialog"]`、`[aria-live]`、`[data-testid*="toast"]`、`[data-testid*="banner"]`、`[data-testid*="error"]`、`[class*="toast"]`、`[class*="banner"]` 里，且必须可见（`display` 非 `none`、`visibility` 非 `hidden`、`opacity` 非 0、`rect` 宽高 > 0）。超时时先查这些容器再判超时：命中「too many requests / rate limit / slow down」是限额，「temporarily unavailable / something went wrong / try again later」是临时故障，「verify you are human / unusual activity / challenge / sign in」是登录或验证。错误码形如 `cloudflare_challenge`，匹配前把 `[_-]` 归一为空格，否则 `\b` 会把 `_` 当单词字符而漏掉。
 
 ## 通道缺失时（extension 通道）
 
@@ -156,11 +156,11 @@ Firefox 既没有该扩展通道，也没有可用的原生窗口通道（Window
 | 发送后 | 读回用户气泡，与 prompt 去空白后做包含度比对 | 读回为空或明显短于 prompt：未参与（输入失败），重发一次 |
 | 读取后 | `classify(text, baseline, prompt, no_new_message, still_generating)`：`ERROR_TEXT`（短文本且命中额度 / 登录 / 故障文案） | 未参与（站点拒绝） |
 | 读取后 | `STALE`（与发送前最后一条助手文本 bigram 相似度 > 0.9）或 `NO_NEW`（消息数未增） | 未参与（未产出新回答） |
-| 读取后 | `ECHO`（文本是 prompt 的 bigram 子集，读到了用户气泡） | 未参与（输入失败） |
-| 读取后 | `STILL_GENERATING`（命中站点级的稳定过渡态正则，如 Kimi 的搜索头） | 未参与（超时）或部分结论 |
+| 读取后 | `ECHO`（文本与 prompt 去空白后的 bigram Jaccard 相似度 ≥ 0.75，读到了用户气泡；回答与 prompt 共享契约字段名时相似度只有约 0.2，不会误判） | 未参与（输入失败） |
+| 读取后 | `STILL_GENERATING`（文本**开头**命中站点级的稳定过渡态正则，如 Kimi 的搜索头） | 文本里有可解析 JSON 条目则记部分结论并保留条目；否则记未参与（超时） |
 | 读取后 | `TOO_SHORT` | 可疑；按契约解析失败则记契约失败 |
 
-`baseline` 是发送前页面上最后一条助手文本；没有基线（新对话）时跳过 `STALE` 判定。`still_generating` 按站点填：Kimi `正在搜索|个结果$|运行 Python 代码|执行 Python`，其余站点没有已知稳定过渡态时留空。脚本只做粗筛：`ok` 不等于契约成功，`suspicious` 的文本保留在记录里但不并入完整结论。记录到评审日志的站点提示文本先过脚本的 `redact`（邮箱、`token=`、`sk-` / `xai-` 密钥）。
+`baseline` 是发送前页面上最后一条助手文本；没有基线（新对话）时跳过 `STALE` 判定。`still_generating` 按站点填，且**必须用 `^` 锚定文本开头**：过渡态是页面在回答之前渲染的头部，回答正文里出现同样的词（例如 finding 的 evidence 写着「执行 Python 代码时参数为空」）不是过渡态。Kimi 填 `^(正在搜索|运行 Python 代码|执行 Python)`，其余站点没有已知稳定过渡态时留空。脚本只做粗筛：`ok` 不等于契约成功，`suspicious` 的文本保留在记录里但不并入完整结论。记录到评审日志的站点提示文本先过脚本的 `redact`（邮箱、`token=`、`sk-` / `xai-` 密钥）。
 
 ## 中文网页账号通道（Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）
 

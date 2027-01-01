@@ -91,6 +91,12 @@ class ClassifyTest(unittest.TestCase):
         )
         self.assertNotEqual("blocked", verdict["status"])
 
+    def test_a_banner_is_blocked_even_when_no_prompt_was_supplied(self):
+        """Without a prompt there are no content words to overlap with."""
+        verdict = self.module.classify("Something went wrong. Please try again later.", prompt=None)
+        self.assertEqual("blocked", verdict["status"])
+        self.assertIn("ERROR_TEXT", verdict["flags"])
+
     def test_a_long_review_that_mentions_quota_is_not_blocked(self):
         """A full review is longer than any banner, so the length gate keeps it."""
         verdict = self.classify(
@@ -119,6 +125,25 @@ class ClassifyTest(unittest.TestCase):
         reformatted = self.prompt.replace("。", ".\n").replace(" ", "  ")
         self.assertIn("ECHO", self.classify(reformatted)["flags"])
 
+    def test_a_contract_json_answer_that_repeats_the_schema_is_not_an_echo(self):
+        """The prompt carries the JSON schema; the answer shares its field names."""
+        schema = (
+            '{"schema_version": 1, "head": "<exact SHA>", "findings": [{"id": "<通道名-序号>", '
+            '"location": "文件路径:行号", "trigger": "触发条件", "impact": "实际影响", '
+            '"evidence": "证据", "fix_direction": "修正方向", "confidence": "confirmed | uncertain"}], '
+            '"status": "complete | partial | timeout"}'
+        )
+        prompt = self.prompt + "\n统一输出契约：\n" + schema + "\n<diff 原文>"
+        answer = '{"schema_version": 1, "head": "85f9443", "findings": [], "status": "complete"}'
+        verdict = self.module.classify(answer, prompt=prompt)
+        self.assertEqual("ok", verdict["status"])
+        self.assertEqual([], verdict["flags"])
+
+    def test_a_genuine_user_bubble_is_still_an_echo_against_a_long_prompt(self):
+        """The real bubble is the whole prompt, so it is never much shorter than it."""
+        prompt = self.prompt + ("\ndiff 行。" * 30)
+        self.assertIn("ECHO", self.module.classify(prompt, prompt=prompt)["flags"])
+
     def test_no_new_message_is_blocked(self):
         verdict = self.classify(
             '{"schema_version": 1, "findings": [], "status": "complete"}', no_new_message=True
@@ -131,6 +156,15 @@ class ClassifyTest(unittest.TestCase):
         verdict = self.classify(text, still_generating=r"正在搜索|个结果$")
         self.assertEqual("suspicious", verdict["status"])
         self.assertIn("STILL_GENERATING", verdict["flags"])
+
+    def test_generating_words_inside_a_completed_review_body_are_not_a_banner(self):
+        """The banner is at the start of the text; the same words inside evidence are not."""
+        text = (
+            '{"schema_version": 1, "findings": [{"id": "kimi-1", "evidence": '
+            '"执行 Python 代码时参数为空"}], "status": "complete"}'
+        )
+        verdict = self.classify(text, still_generating=r"^(正在搜索|运行 Python 代码|执行 Python)")
+        self.assertEqual("ok", verdict["status"])
 
     def test_too_short_is_suspicious_but_kept(self):
         verdict = self.module.classify("无", prompt=None)

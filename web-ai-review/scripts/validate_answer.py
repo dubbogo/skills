@@ -106,6 +106,11 @@ MIN_OK_LENGTH = 2
 STALE_SIMILARITY = 0.9
 ECHO_CONTAINMENT = 0.85
 ECHO_MIN_LENGTH = 20
+# The user bubble is the whole prompt, so the symmetric similarity between an
+# echo and the prompt is near 1. A contract answer shares the schema's field
+# names with the prompt, which inflates one-directional containment to ~0.85,
+# but its symmetric similarity stays far below that.
+ECHO_SIMILARITY = 0.75
 # A site banner is short; a review that merely discusses login or quotas is not.
 BANNER_MAX_LENGTH = 400
 
@@ -143,7 +148,8 @@ def _prompt_overlap(text: str, prompt: str) -> float:
         if word not in STOPWORDS:
             words.add(word)
     if not words:
-        return 1.0
+        # No prompt means no overlap, so a banner is still a banner.
+        return 0.0
     return sum(1 for word in words if word in text) / len(words)
 
 
@@ -154,7 +160,9 @@ def is_echo(text: str, prompt: str) -> bool:
         return False
     if a == b:
         return True
-    return len(a) >= ECHO_MIN_LENGTH and _containment_ratio(a, b) >= ECHO_CONTAINMENT
+    if len(a) < ECHO_MIN_LENGTH:
+        return False
+    return _similarity_ratio(a, b) >= ECHO_SIMILARITY
 
 
 def scan_page(url: str, title: str = "", dom_hits: int = 0) -> dict:
