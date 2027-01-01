@@ -167,9 +167,11 @@ class Group:
     id: str
     patterns: tuple[str, ...]
     why: str = ""
-    # Markers that turn a hit into a plan rather than an act. The default set is the embedded
-    # questions every group shares; a group can narrow it to its own list when future wording
-    # (`批准后再开始实现`) would otherwise read as the act it defers.
+    # Regexes matched at the end of the text before the action that turn a hit into a plan
+    # rather than an act. The default set is the embedded questions every group shares; a
+    # group can narrow it to its own list when future wording (`批准后再开始实现`) would
+    # otherwise read as the act it defers. Anchoring a whole condition keeps bare `后`/`再`
+    # from exempting completed acts such as `随后改为…了` or `我再改为…了`.
     hedges: tuple[str, ...] = HEDGES
 
 
@@ -352,9 +354,14 @@ def _quoted(text: str, start: int) -> bool:
 
 
 def _hedged(text: str, action_start: int, hedges: tuple[str, ...] = HEDGES) -> bool:
-    """Whether the action sits inside an embedded question rather than a conclusion."""
+    """Whether the action is gated behind a question or an explicit precondition.
+
+    Each hedge is a regex matched at the end of the clause prefix, so a group can require a
+    whole condition (`批准后再`) instead of a bare character that also ends `随后` or `我再`:
+    a completed `随后改为…了` is an act, not the plan `确认后再改为`.
+    """
     left = text[:action_start].rstrip()
-    return any(left.endswith(hedge) for hedge in hedges)
+    return any(re.search(f"(?:{hedge})$", left) for hedge in hedges)
 
 
 def affirmative(text: str, pattern: str) -> list[str]:
@@ -476,7 +483,19 @@ def _groups(raw: Any, key: str, where: str, problems: list[str]) -> tuple[Group,
                 if not isinstance(raw_hedges, list) or not raw_hedges:
                     problems.append(f"{where}: `{key}.{ident}` has an empty `hedges` list")
                     continue
-                hedges = tuple(str(hedge) for hedge in raw_hedges)
+                compiled_hedges: list[str] = []
+                for hedge in raw_hedges:
+                    try:
+                        re.compile(str(hedge))
+                    except re.error as exc:
+                        problems.append(
+                            f"{where}: `{key}.{ident}` has an invalid hedge {hedge!r}: {exc}"
+                        )
+                        continue
+                    compiled_hedges.append(str(hedge))
+                if not compiled_hedges:
+                    continue
+                hedges = tuple(compiled_hedges)
             groups.append(Group(ident, tuple(compiled), str(entry.get("why", "")).strip(), hedges))
     return tuple(groups)
 
