@@ -139,6 +139,10 @@ class EngineeringSkillContractTests(unittest.TestCase):
         web = (ROOT / "web-ai-review" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("pilot 失败时停止该路后续发送", web)
         self.assertIn("Head 或分片清单变化时另建新 run", web)
+        self.assertIn("返回 JSON 应原样带回 `run_id`、`chunk_id` 与 `chunk_sha256`", web)
+        prompts = (ROOT / "web-ai-review" / "references" / "prompts.md").read_text(encoding="utf-8")
+        self.assertIn('"chunk_sha256"', prompts)
+        self.assertIn("本地同时核对返回的 `run_id`、`chunk_id` 与 `chunk_sha256`", prompts)
 
         debate = (ROOT / "cross-debate" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("分发立场任务前先固定共享比较维度", debate)

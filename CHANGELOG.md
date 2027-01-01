@@ -10,7 +10,7 @@
 - Expand `review-docs` to feature guides and durable technical readouts, adding documentation-impact inventory, reader/task content design, implementation-versus-availability evidence, generated-source handling, visual-evidence checks and reader walkthrough validation.
 - Add deterministic positive/negative decision cases for the new behaviors and contract tests for package metadata, trigger routing and documentation constraints.
 - Add standalone `skill-authoring` and `mcp-builder` packages for baseline-based skill evaluation and minimal MCP tool design with client-side verification. Fold delivery endpoints, workspace and commit boundaries, conflict recovery and resumable handoff from the removed `deliver-change` package into the `task-issue` delivery reference, and record the delivery endpoint in the Task Issue template.
-- Add specification traceability and local refinement to `task-issue`, requirement/non-goal evidence matrices to `review-prs`, per-account chunk pilots and resumable ledgers to `web-ai-review`, and fixed comparison dimensions plus duplicate-output handling to `cross-debate`.
+- Add specification traceability and local refinement to `task-issue`, requirement/non-goal evidence matrices to `review-prs`, per-account chunk pilots and resumable ledgers to `web-ai-review` (chunk outputs must echo `run_id`, `chunk_id` and `chunk_sha256`, all verified against the local ledger before a chunk merges), and fixed comparison dimensions plus duplicate-output handling to `cross-debate`.
 
 ## v0.14.6 - 2027-01-01
 
