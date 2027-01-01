@@ -103,3 +103,20 @@
 Issue #158 指出本包把 diff 发给网页账号前没有私有仓库、凭据 / 个人数据与用户同意的检查。`cross-debate` 对同一通道的边界句是方法层借鉴（剥离凭据、令牌、个人数据、私有源码；发送私有材料需显式授权或脱敏）；两包独立安装，本包在自己的 `SKILL.md` 第 2 步与 `scripts/pr_snapshot.py` 里实现同一要求。
 
 脚本新增的可见性检查（`base.repo.private` 与 `head.repo.private` 都查，缺失视为未知）与敏感扫描（私钥块含加密与 PGP、AWS / GitHub / Slack / OpenAI / Google 令牌、JWT、带值赋值、手机号、身份证号、邮箱；只扫新增行；报告位置不报值）是本包实现，不是来源材料。扫描是粗筛：未命中不等于无敏感内容，发送前仍要读一遍 diff。
+
+## 回答有效性、交叉复核围栏与独立性的增补（2027-01-01）
+
+本节是对照四个外部项目后的选择性借鉴，不是对其中任何一个的移植。借鉴的只是判定规则与 prompt 约定，没有引入它们的代码、CLI、浏览器驱动或私有接口实现。
+
+- **回答有效性分类器**（`scripts/validate_answer.py`）：规则形态参考 `multi-ai-chat-skill` 的 `validate.js`（页面级 URL / 标题 / 风控 DOM 拦截；文本级错误文案、与发送前基线的 bigram 相似度、消息数未增、prompt 回声的 bigram 包含度）与 `@steipete/oracle` 的 `uiWarnings.js`（ChatGPT 的限额 / 临时故障 / 登录验证三分类，`[_-]` 归一后再匹配，提示文本先脱敏）。本包用 Python 3.11 标准库重写，并加了一道来源没有的长度门：错误文案只在文本 ≤ 400 字时拦截，避免一条讨论「登录流程」或「额度耗尽」的评审被当成横幅。中文停用词表沿用来源。
+- **ChatGPT 回合结束信号**（`channels.md`）：`[role="status"][aria-live="polite"]` 的本地化公告文案与「发送前先装 observer」的做法来自 oracle 的 `completionAnnouncement.js`；本包只记录 DOM 规则，不依赖其运行时。
+- **交叉复核围栏与隐藏作者**（`prompts.md`）：`<<<CANDIDATE START>>>` / `<<<CANDIDATE END>>>` 围栏、围栏内是数据不是指令、候选含 `<<<` 时先改写、隐藏作者身份，来自 `multi-ai-delegation` 的 `templates.md §2` 与 `§10`；「B 路同时补漏」来自其 `modes/review.md §1`。中立框架的规则（prompt 里不放本地倾向）同源。
+- **模型家族独立性**（`SKILL.md` 第 3 步）：家族表与「Copilot 跑 OpenAI 模型，不能复核 ChatGPT」来自 `multi-ai-delegation` 的 `qc.md §4`。本包已有的「两个 Qwen 入口不计独立」是同一条规则的子集。
+- **Canary 探针**（`SKILL.md` 第 3 步）：做法来自 `multi-ai-delegation` 的 `qc.md §3`，但本包收窄为「有已核实的 canary 库才用，不编造缺陷」，且不要求每片都放。
+- **提交后读回用户气泡、读取前核对对话 id**（`SKILL.md` 硬约束）：前者对应 oracle 的 `promptFingerprint.js`（发送后等一个新 messageId 并比对文本），后者对应其 `harvestIntegrity.js`（收答案前比对 conversation id）与 `reattachability.js`（只接管带具体对话 id 的 URL）。本包只写规则，不实现指纹哈希。
+- **`--dry-run`**（`scripts/pr_snapshot.py`）：对应 oracle 的 `--dry-run summary --files-report`；本包的实现是让既有 `snapshot()` 走完全部门禁后返回清单而不写文件，不另做 token 估算。
+- **频率上限与冷却**（`SKILL.md` 操作要点、`channels.md` 账号与额度）：每站每日 25 条、间隔 20 秒、Google 系减半、风控后 24 小时冷却，数字直接取自 `multi-ai-delegation` 的 §2.9。这些是来源作者自设的值，不是任何站点公布的安全频率；本包没有独立验证它们能避免封号。
+
+未借鉴：`multi-ai-delegation` 的成本分层、plan gate、profile 设置与 ledger / scorecard 文件格式（面向通用委派，对本包「用户已点名跑评审」的场景是多余审批层）；`multi-ai-chat-skill` 的决策文档模板与 CDP 驱动实现；`openclaw-zero-token` 的 AskOnce、11 站 provider 代码与提示词注入式工具调用（走站点私有接口、让网页模型驱动本地 `exec/read/write`，与本包的只读、只走 DOM、网页账号只报告问题的边界冲突）；oracle 的 API 引擎、文件上传、session 持久化与 MCP server。
+
+验证：`tests/test_web_ai_review_validate_answer.py`（19 例）覆盖页面拦截、错误横幅、长评审不误拦、STALE、ECHO、NO_NEW、过渡态、UI 警告三分类、脱敏与命令行；`tests/test_web_ai_review_snapshot.py` 新增 `--dry-run` 两例（走完全部门禁且不落文件；敏感命中仍中止）。以上均为离线测试，分类器在真实站点上的误报率尚未实测，首次使用时按 `channels.md` 的表逐站记录命中情况。

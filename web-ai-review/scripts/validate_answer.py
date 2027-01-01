@@ -1,0 +1,299 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Classify what a browser-hosted AI account returned before anyone trusts it.
+
+The module turns the "did this account really answer?" judgement into
+mechanical rules. A page read is one of four outcomes:
+
+``ok``           the answer text is new, long enough and not an error banner;
+``blocked``      the page or the text shows a rate limit, login, CAPTCHA or
+                 outage banner, so the account did not participate at all;
+``suspicious``   text exists but may be a stale answer from an earlier
+                 conversation, an echo of the prompt, or too short to use;
+``empty``        nothing readable was extracted.
+
+Only ``ok`` counts as a completed participant. ``suspicious`` keeps the text
+for the record but must not be merged as a complete conclusion. ``blocked``
+is recorded as "site-side refusal", which is a different failure from a
+timeout and must not be retried on the same site in the same run.
+
+The caller supplies three inputs it can read from the DOM without any site
+private API: the current URL, the page title, and the extracted answer text
+plus the prompt that was sent. ``scan_page`` is the page-level check to run
+before sending; ``classify`` is the text-level check to run after.
+
+Usage as a script (prints a JSON report):
+
+    python validate_answer.py --url https://chat.deepseek.com/a/chat/s/abc \
+        --title DeepSeek --prompt-file prompt.txt --answer-file answer.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+
+# --- Page-level patterns -----------------------------------------------------
+
+PAGE_URL_PATTERNS = [
+    (
+        re.compile(
+            r"/(login|signin|sign-in|auth|captcha|verify|verification|challenge|rate[-_]?limit)/?([?#].*)?$",
+            re.I,
+        ),
+        "URL_RISK",
+    ),
+    (re.compile(r"captcha|challenge|human.?verif", re.I), "URL_RISK"),
+]
+PAGE_TITLE_PATTERNS = [
+    (re.compile(r"just a moment", re.I), "TITLE_RISK"),
+    (re.compile(r"attention required", re.I), "TITLE_RISK"),
+    (re.compile(r"access (denied|restricted)", re.I), "TITLE_RISK"),
+    (re.compile(r"verify|verification|验证|人机验证", re.I), "TITLE_RISK"),
+    (re.compile(r"challenge", re.I), "TITLE_RISK"),
+    (re.compile(r"please wait", re.I), "TITLE_RISK"),
+]
+# DOM selectors that only exist on challenge pages; the caller counts them.
+PAGE_DOM_SELECTORS = [
+    "#cf-challenge-form",
+    '[class*="captcha"]',
+    '[id*="challenge"]',
+    '[id*="cf-error-details"]',
+]
+
+# ChatGPT's turn-scoped completion announcement, per UI language.
+RESPONSE_COMPLETE_ANNOUNCEMENTS = ("Response complete", "回答已完成", "回答が完了しました")
+
+
+# --- Text-level patterns -----------------------------------------------------
+
+GENERAL_ERROR_PATTERNS = [
+    re.compile(r"额度|免费.{0,6}(用尽|用完)|限流|配额|quota|rate limit", re.I),
+    re.compile(
+        r"请稍后再试|服务.{0,6}(不可用|异常)|暂时.{0,4}(不可用|无法)|server (error|unavailable)|network error",
+        re.I,
+    ),
+    re.compile(r"验证码|人机验证|captcha|安全验证", re.I),
+    re.compile(r"登录已过期|请重新登录|session expired|sign in to continue|login required", re.I),
+    re.compile(r"升级.{0,6}(会员|专业版|付费)|开通.{0,4}(会员|专业版)", re.I),
+    re.compile(r"(发生了|出现)(错误|异常)|something went wrong|internal error", re.I),
+]
+
+# UI warnings typed by cause; ``[_-]`` is folded to a space first because
+# ``\b`` treats ``_`` as a word character and would miss ``cloudflare_challenge``.
+UI_RATE_LIMIT = re.compile(
+    r"\btoo many requests\b|\bsending too many requests\b|\btoo quickly\b|\btemporarily limited access\b|\bplease wait a few minutes\b|\brate limit(?:ed)?\b|\bslow down\b",
+    re.I,
+)
+UI_TEMPORARY_UNAVAILABLE = re.compile(
+    r"\btemporarily unavailable\b|\bsomething went wrong\b|\bfailed to generate\b|\bno response from chatgpt\b|\bcheck your connection\b|\btry again later\b",
+    re.I,
+)
+UI_AUTH_OR_CHALLENGE = re.compile(
+    r"\bverify you are human\b|\bunusual activity\b|\bchallenge\b|\blogin required\b|\bsign in\b",
+    re.I,
+)
+
+STOPWORDS = set(
+    "怎么 什么 如何 哪个 哪些 一个 一种 进行 比较 一下 可以 请问 帮我 需要 应该 "
+    "考虑 选择 使用 为什么 还是 之间 区别 什么情况".split()
+)
+
+MIN_OK_LENGTH = 2
+STALE_SIMILARITY = 0.9
+ECHO_CONTAINMENT = 0.85
+ECHO_MIN_LENGTH = 20
+# A site banner is short; a review that merely discusses login or quotas is not.
+BANNER_MAX_LENGTH = 400
+
+
+def _normalize(text: str) -> str:
+    return re.sub(r"\s+", "", str(text or "")).lower()
+
+
+def _bigrams(text: str) -> set[str]:
+    return {text[i : i + 2] for i in range(len(text) - 1)}
+
+
+def _containment_ratio(a: str, b: str) -> float:
+    """How much of ``a``'s bigrams appear in ``b`` (asymmetric)."""
+    left, right = _bigrams(a), _bigrams(b)
+    if not left or not right:
+        return 1.0 if a == b else 0.0
+    return len(left & right) / len(left)
+
+
+def _similarity_ratio(a: str, b: str) -> float:
+    left, right = _bigrams(a), _bigrams(b)
+    if not left or not right:
+        return 1.0 if a == b else 0.0
+    inter = len(left & right)
+    union = len(left) + len(right) - inter
+    return inter / union if union else 0.0
+
+
+def _prompt_overlap(text: str, prompt: str) -> float:
+    """Share of the prompt's content words that the answer repeats."""
+    words = set()
+    for match in re.finditer(r"[A-Za-z]{4,}|[\u4e00-\u9fa5]{2,}", str(prompt or "")):
+        word = match.group(0)
+        if word not in STOPWORDS:
+            words.add(word)
+    if not words:
+        return 1.0
+    return sum(1 for word in words if word in text) / len(words)
+
+
+def is_echo(text: str, prompt: str) -> bool:
+    """True when the extracted text is the prompt itself (wrong bubble)."""
+    a, b = _normalize(text), _normalize(prompt)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    return len(a) >= ECHO_MIN_LENGTH and _containment_ratio(a, b) >= ECHO_CONTAINMENT
+
+
+def scan_page(url: str, title: str = "", dom_hits: int = 0) -> dict:
+    """Page-level check: run before sending and again before reading."""
+    for pattern, flag in PAGE_URL_PATTERNS:
+        if pattern.search(url or ""):
+            return {"status": "blocked", "flags": [flag], "reason": "URL 命中登录/验证/风控特征"}
+    for pattern, flag in PAGE_TITLE_PATTERNS:
+        if pattern.search(title or ""):
+            return {"status": "blocked", "flags": [flag], "reason": "标题命中风控/验证特征"}
+    if dom_hits > 0:
+        return {
+            "status": "blocked",
+            "flags": ["DOM_CHALLENGE"],
+            "reason": "检测到验证码/挑战框架元素",
+        }
+    return {"status": "ok", "flags": [], "reason": ""}
+
+
+def classify(
+    text: str,
+    baseline: str | None = None,
+    prompt: str | None = None,
+    no_new_message: bool = False,
+    min_length: int = MIN_OK_LENGTH,
+    still_generating: str | None = None,
+) -> dict:
+    """Text-level check: run on the extracted answer after generation stops.
+
+    ``baseline`` is the last assistant text that was on the page before the
+    prompt was sent; ``still_generating`` is a site-specific regex for banner
+    text that is stable while the answer is not finished (Kimi's search header,
+    for example).
+    """
+    text = str(text or "")
+    if not text.strip():
+        return {"status": "empty", "flags": ["EMPTY"], "reason": "没有可读文本"}
+    for pattern in GENERAL_ERROR_PATTERNS:
+        if (
+            pattern.search(text)
+            and len(_normalize(text)) <= BANNER_MAX_LENGTH
+            and _prompt_overlap(text, prompt) < 0.5
+        ):
+            return {
+                "status": "blocked",
+                "flags": ["ERROR_TEXT"],
+                "reason": "文本是错误/额度/登录提示",
+            }
+    if still_generating and re.search(still_generating, text):
+        return {
+            "status": "suspicious",
+            "flags": ["STILL_GENERATING"],
+            "reason": "文本仍含生成中标志",
+        }
+    if (
+        baseline is not None
+        and _similarity_ratio(_normalize(text), _normalize(baseline)) > STALE_SIMILARITY
+    ):
+        return {"status": "blocked", "flags": ["STALE"], "reason": "文本与发送前的旧回答几乎相同"}
+    if no_new_message:
+        return {"status": "blocked", "flags": ["NO_NEW"], "reason": "发送后消息数未增加"}
+    flags: list[str] = []
+    if prompt and is_echo(text, prompt):
+        flags.append("ECHO")
+    if len(_normalize(text)) < min_length:
+        flags.append("TOO_SHORT")
+    return {"status": "suspicious" if flags else "ok", "flags": flags, "reason": ""}
+
+
+def classify_ui_warning(text: str) -> str | None:
+    """Type a visible toast/banner/alert by cause, or ``None`` if it is none."""
+    normalized = re.sub(r"[_-]+", " ", str(text or ""))
+    if UI_RATE_LIMIT.search(normalized):
+        return "rate_limit"
+    if UI_TEMPORARY_UNAVAILABLE.search(normalized):
+        return "temporary_unavailable"
+    if UI_AUTH_OR_CHALLENGE.search(normalized):
+        return "auth_or_challenge"
+    return None
+
+
+def redact(text: str) -> str:
+    """Mask e-mails, ``token=`` assignments and vendor key prefixes."""
+    text = re.sub(
+        r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+        "[redacted-email]",
+        str(text or ""),
+        flags=re.I,
+    )
+    text = re.sub(
+        r"\b((?:access|auth|session)[-_ ]?token|token)\s*[:=]\s*[\"']?[^\s\"',;]+",
+        r"\1=[redacted]",
+        text,
+        flags=re.I,
+    )
+    return re.sub(r"\b(?:sk-(?:ant-|or-)?|xai-)[A-Za-z0-9_-]{8,}\b", "[redacted-token]", text)
+
+
+def main() -> int:
+    """Read the four inputs and print the verdict as JSON."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", required=True, help="current page URL")
+    parser.add_argument("--title", default="", help="current page title")
+    parser.add_argument(
+        "--dom-hits", type=int, default=0, help="count of challenge DOM selectors matched"
+    )
+    parser.add_argument("--prompt-file", type=Path, help="the prompt that was sent")
+    parser.add_argument("--answer-file", type=Path, help="the extracted answer text")
+    parser.add_argument("--baseline-file", type=Path, help="last assistant text before sending")
+    parser.add_argument(
+        "--no-new-message", action="store_true", help="message count did not grow after sending"
+    )
+    parser.add_argument(
+        "--still-generating", help="site regex that matches a stable generating banner"
+    )
+    args = parser.parse_args()
+
+    page = scan_page(args.url, args.title, args.dom_hits)
+    report: dict = {"page": page}
+    if page["status"] == "blocked":
+        report["answer"] = {
+            "status": "blocked",
+            "flags": ["PAGE_BLOCKED"],
+            "reason": page["reason"],
+        }
+    else:
+        read = lambda p: p.read_text(encoding="utf-8") if p else None  # noqa: E731
+        report["answer"] = classify(
+            read(args.answer_file) or "",
+            baseline=read(args.baseline_file),
+            prompt=read(args.prompt_file),
+            no_new_message=args.no_new_message,
+            still_generating=args.still_generating,
+        )
+    print(json.dumps(report, indent=2, ensure_ascii=True))
+    return 0 if report["answer"]["status"] == "ok" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
