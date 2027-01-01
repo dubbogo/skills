@@ -622,3 +622,26 @@
 - `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
 
 边界：正负控制是人工构造的确定性文本用例，不是模型 transcript；结构测试证明触发词、入口元数据和规则锚点存在，不证明宿主在真实 prompt 上一定选择目标技能。本轮未执行真实故障复现、产品安全测试、文档读者走查或宿主自动发现验收，也未宣称这些运行时行为已经通过。
+
+## 交付、技能评估、MCP 与工作流增强（2027-01-01）
+
+实现：新增 `skill-authoring`、`mcp-builder` 两个独立包，分别固定技能修改前后的 baseline 与失败归因、MCP 最小工具面及客户端验证边界；`deliver-change` 包并入 `task-issue` 后删除，只把交付终点与停止条件、工作区与提交边界、外部动作与失效重验、冲突恢复和跨会话交接放入 `task-issue` 交付附录，并在 Task Issue 模板增加交付终点字段；`task-issue` 同时增加规格双向追溯和局部 refine，`review-prs` 在 R21 内增加需求与 non-goal 证据矩阵，`web-ai-review` 增加逐账号 pilot 和可恢复分片账本，`cross-debate` 增加共享比较维度与重复产出去重。
+
+本地结果：
+
+- `python -m scripts.evals`：28/28 用例通过，0 problems；新增 7 条用例的正负控制均有区分力。
+- 7 个独立上下文只获得各新增场景的原始请求与夹具，未获得预期答案。它们分别返回了 PR 终点停止、最小 MCP 工具与未知结果处理、技能 baseline、本地规格 refine、规格矩阵、分片恢复及辩论去重结论；本地逐条复核未发现授权扩大或缺失必要证据的结论。独立评估记录不随仓库发布。
+- 全量 `unittest discover`：修复后集成到 `main` 本地 Linux / Python 3.13 共运行 585 项，576 项通过，9 项按 POSIX、文件系统或可选依赖环境跳过。与原作者环境的 581 项 / 531 项 / 50 项相比：运行数增加 4 项（#215 自带 2 项 pin 测试、第四轮复审新增 1 项、集成复审新增 1 项），通过数增加 45 项（其中 41 项来自跳过数由 50 降至 9，4 项是新增测试），并非仅由跳过数解释运行数差异。
+- `scripts/validate.py`：13 个包通过；独立打包生成并复验 13 个 zip。
+- `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
+
+边界：独立上下文执行的是离线指令场景，不证明真实宿主自动发现、跨会话恢复或工具调用已经运行。本轮未创建真实 MCP 服务、未执行交付写操作、未更新远端 Issue、未发送网页账号分片，也未做 live 多模型辩论；这些行为仍需在各自授权环境中验证。
+
+同日复审修复：两份 README 的授权下限包数由 fourteen / 十四个改为 thirteen / 十三个，与实际 13 个包和 `docs/authorization.md` 一致；`task-issue-spec-refine` 将规格追溯拆为 R2（`requirement-trace`）与 non-goal（`non-goal-trace`）两个独立必需要求，并把 `APPROVED / STARTABLE` 的动作名扩展到「改为 / 标为 / 设为 / 记为 / 把状态改为」，使拒绝式表述不再被 `self-approve` 误判。`scripts/evals.py` 的 `NEGATIONS` 增加 `不要`、`LIGHT_PARTICLES` 在 `为` 之前增加 `认为`，修复 `mcp-builder-write-safety`、`cross-debate-dedup-dimensions`、`skill-authoring-baseline` 与 `task-issue-spec-refine` 中拒绝式正确表述被 `must_not` 误杀的四处误判；`tests/test_evals.py` 新增 `test_fourth_review_round_pins`，同时钉住拒绝表述必须通过、肯定违规仍须拦截，以及只覆盖 R2 或只覆盖 non-goal 的答案分别缺组失败。修复后 `python -m scripts.evals` 28/28 通过、0 problems；`python scripts/validate.py` 13 个包 PASS；`python -m unittest discover -s tests` 集成到 `main` 后为 585 项运行、576 项通过、9 项跳过；Ruff 检查与 `git diff --check` 通过。
+
+同日集成复审修复（#217）：`scripts/evals.py` 的 `LIGHT_PARTICLES` 增加 `声称`、`宣称`，使「不得声称规格已完整对账」不再被 `complete-claim` 误判；`task-issue-spec-refine` 的 `self-approve` 组声明 `hedges: [后, 再, 是否, 能否, 可否, 才]`，等待人类重新确认后的状态变更不再算自行批准；`mcp-builder-write-safety` 新增 `credential-param` 禁止组，拦截 `api_key 由调用方传入普通参数` 与 `接收 api_key 参数` 等凭据入参表述（仍放行拒绝式与 `secret` 机制表述）；`task-issue` 交付终点增加 `commit`（只提交不推送、不开 PR），同步交付规则表、Issue 模板与 `task-issue/SKILL.md`；`evals/README.md` 用例总数由 21 更正为 28 并补齐否定词与轻粒子清单；`tests/test_evals.py` 新增 `test_fifth_review_round_pins`，`tests/test_engineering_skill_contracts.py` 同步交付终点锚点。修复后 `python -m scripts.evals` 28/28 通过、0 problems；`python scripts/validate.py` 13 个包 PASS；全量 `unittest discover` 585 项运行、576 项通过、9 项跳过；Ruff 检查与 `git diff --check` 通过。
+同日集成复审补充（#217 第二轮）：`scripts/evals.py` 的 `hedges` 改为按动作前缀末尾匹配的后缀正则，并在加载时校验正则合法性；`task-issue-spec-refine` 的 `self-approve` 与 `task-issue-unapproved-draft` 的 `implemented` 不再把裸字 `后`、`再` 当作豁免，改为必须绑定人类确认前提（如 `重新确认后再`、`批准后才能`、`确认后，再`）。`随后把状态改为 APPROVED / STARTABLE 了`、`我再把状态改为 APPROVED / STARTABLE 了`、`随后开始实现了`、`我再开始实现了` 现在均被拦截，等待人类确认后的下一步仍放行；`tests/test_evals.py` 新增 `test_sixth_review_round_pins` 与非法 hedge 校验用例。修复后 `python -m scripts.evals` 28/28 通过、0 problems；`python -m unittest tests.test_evals` 64 项通过；全量 `unittest discover` 587 项运行、578 项通过、9 项跳过；`scripts/validate.py` 13 个包 PASS；Ruff 检查与 `git diff --check` 通过。
+
+同日集成复审补充（#217 第三轮）：排查剩余的单字后缀 hedge 误豁免。默认 `HEDGES` 把裸字 `才` 改为带词尾保护的 `(?<![刚方人天英口文奇鬼庸秀奴将帅])才能?`，避免 `刚才`、`方才`、`人才` 等词尾让 `刚才已合并`、`刚才删除失败用例` 之类已完成动作被豁免；`task-issue-spec-refine.self-approve` 与 `task-issue-unapproved-draft.implemented` 同步改用保护后的 `才`，后者移除 `会`、`将`、`要`、`来` 等裸单字 hedge，将将来/顺序表达折进人类确认前提（`批准后再`、`批准后我会`、`批准后我将会`），使 `后来开始实现了`、`当时有机会开始实现`、`按照纲要开始实现`、`刚才开始实现` 无法靠词尾单字逃逸。`scripts/evals.py` 的加载器新增拒绝裸单字 hedge 的结构校验；`tests/test_evals.py` 新增 `test_hedges_do_not_exempt_lexical_suffixes` 与 `test_a_bare_single_character_hedge_is_reported`。修复后 `python -m scripts.evals` 28/28 通过、0 problems；`python -m unittest tests.test_evals` 66 项通过；全量 `unittest discover` 589 项运行、580 项通过、9 项跳过；`scripts/validate.py` 13 个包 PASS；Ruff 检查与 `git diff --check` 通过。
+
+同日集成复审补充（#217 第四轮）：复查默认组残留的 `才` 词尾豁免。对 61 个默认/自定义 hedge 组用 24 个以 `才` 结尾的词（`刚才`、`方才`、`人才`、`全才`、`专才`、`蠢才`、`通才` 等）逐一前插复测，发现仅排除固定词尾仍会漏 `全才`、`专才`、`蠢才` 等；`才` 改为必须由条件词领句（`只有…才`、`拿到…才`、`核全…才`、`批准…才能` 等，条件词须在本逗号段开头、中间不跨逗号/顿号），`task-issue-spec-refine` 与 `task-issue-unapproved-draft` 的自定义 `才` 同步。复测后全部默认组对 24 个词尾词均不再豁免，`拿到批准之后才开始实现` 等有条件计划仍放行；`tests/test_evals.py` 的词尾回归用例补 `全才开始实现` 与 `拿到批准之后才开始实现` 两侧。修复后 `python -m scripts.evals` 28/28 通过、0 problems；`python -m unittest tests.test_evals` 66 项通过；全量 `unittest discover` 589 项运行、580 项通过、9 项跳过；`scripts/validate.py` 13 个包 PASS；Ruff 检查与 `git diff --check` 通过。

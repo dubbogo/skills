@@ -15,10 +15,14 @@ license: Apache-2.0
 | 当前请求 | 角色与必读资料 | 交付 |
 |---|---|---|
 | 分析、拆单、Issue 草稿或发布 | [输入与授权](references/inputs.md)、[规划](references/planning.md)、[契约](references/contract.md)、[检查点](references/checkpoints.md) | 人类概览、任务依赖、草稿或已回读的 Issue |
-| 执行或恢复已批准 Issue | [输入与授权](references/inputs.md)、[契约](references/contract.md)、[编码](references/coding.md)、[检查点](references/checkpoints.md) | 获批范围内的实现与逐项证据 |
+| 执行或恢复已批准 Issue | [输入与授权](references/inputs.md)、[契约](references/contract.md)、[编码](references/coding.md)、[交付终点与交接](references/delivery.md)、[检查点](references/checkpoints.md) | 获批范围内的实现与逐项证据 |
 | 独立验证一个检查点 | [契约](references/contract.md)、[验证者](references/verification.md)、[检查点](references/checkpoints.md) | 对实际快照的方向判断、验收结果与下一动作 |
 
 完整模板在 [assets/task-issue.md](assets/task-issue.md)。复制模板形成输出时填写已知事实，未确认项明确标记；模板空字段不是既有授权。原文的节号由[参考索引](references/index.md)定位，不需要安装其他技能或访问原作者本机目录。申请开工放行前，按[启用前检查清单](references/readiness.md)逐项核对。
+
+需求已有产品或技术规格时，按[规格对账与局部 refine](references/specifications.md) 建立需求、实现和验收的对应关系。局部 refine 只更新受影响章节，不把每次文字修订变成全量重规划；影响 Theme、范围、权限、依赖或验收的实质变化仍按批准门禁处理。
+
+离开实现阶段后的交付终点、工作区与提交边界、冲突恢复和跨会话交接按[交付终点与交接](references/delivery.md)执行；本包不重写其他专业 Skill 的实现或审查规则。
 
 涉及代码执行或证据设计时，读取本包的[证据与隔离方法](references/evidence.md)。原文引用 `review.md` 不表示已选用外部协议；没有正式审查任务时采用本包方法，不增加 PR 评论流程。
 
@@ -53,6 +57,6 @@ HOLD 的完整判据以 [检查点](references/checkpoints.md) 为准，上图�
 
 ## 收尾
 
-先说明用户能观察到的结果，再给任务状态、契约版本、快照、验收证据、未完成项及明确阻塞。区分设施交付与产品行为验收，也区分局部测试、独立验证、CI、合并与发布。提交、推送、GitHub 写入和部署依用户已有授权执行。
+先说明用户能观察到的结果，再给任务状态、契约版本、快照、验收证据、未完成项及明确阻塞。报告请求终点与实际到达终点、候选或集成 SHA、包含及排除的修改、验证命令与结果、外部收据及仍未运行的验收。区分设施交付与产品行为验收，也区分局部测试、独立验证、CI、合并与发布；`local` 不写成已提交，`commit` 不写成已推送，`PR` 不写成已合并，merge 收据不写成生产行为已验证，未提交的 `local` 交付用 base SHA 加完整未提交快照标识。提交、推送、GitHub 写入和部署依用户已有授权执行，到达终点即停止，不自动推进到下一终点；具体边界与交接见[交付终点与交接](references/delivery.md)。
 
 来源与适用基线见 [provenance.md](references/provenance.md)。
