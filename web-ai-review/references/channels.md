@@ -72,7 +72,19 @@ args = [
 | qianwen.com | **否**，整段内联 Slate | Enter 提交，URL 变 `/chat/...` | **未参与（超时）**：90 秒内进 Agent 工作区模式（「已加载技能」「正在思考中」），无可读输出 | 同上 |
 | chat.qwen.ai | **否**，整段内联 textarea | Enter 提交，URL 变 `/c/...` | **未参与（超时）**：90 秒内进 Agent 模式（「跳过」按钮 + 步骤标题轮换），无可读输出 | 同上 |
 
-规律：Playwright 通道下，**三个 Agent 化站点（Kimi / qianwen.com / chat.qwen.ai）对 6.3K 的 diff 全部进入 Agent 模式并在 90 秒内超时**；两个直接回答站点（DeepSeek / ChatGLM）正常给出契约 JSON。这不是随机失败，是站点产品形态差异。给 Agent 化站点的 prompt 要么显式要求「不要调用工具、不要运行命令，直接基于给定 diff 作答」，要么把预算放到大请求 300 秒；两者都未验证，首次使用前先试前者。
+规律：Playwright 通道下，**三个 Agent 化站点（Kimi / qianwen.com / chat.qwen.ai）对 6.3K 的 diff 全部进入 Agent 模式并在 90 秒内超时**；两个直接回答站点（DeepSeek / ChatGLM）正常给出契约 JSON。这不是随机失败，是站点产品形态差异。解法是给 Agent 化站点的 prompt 加「不要调用工具」约束，实测见下。
+
+**「不要调用工具」约束实测（2027-01-01，同 PR 同 diff，prompt 6,618 字符）**——约束放在评审要求最前面、用肯定句，并附上测试断言摘要切断「去找测试文件」的动机：
+
+| 站点 | 约束是否生效 | 结果 |
+|---|---|---|
+| Kimi | **是**：全程无「运行终端命令」 | **20 秒收尾**，`complete`，契约 JSON——从上一轮 90 秒超时变成最快的一路 |
+| qianwen.com | **是**：页面显示「已完成 · 用时39秒」，无「已加载技能 / 工作区」 | **39 秒收尾**，`complete`，契约 JSON |
+| chat.qwen.ai | **否**：「跳过」按钮与步骤标题持续存在 | **未参与（超时）**：90 秒内无任何回答输出，`"schema_version"` 只在用户消息里出现一次 |
+
+结论：约束对 Kimi 和 qianwen.com **有效且快**；对 chat.qwen.ai **无效**——它无视 prompt 级约束强制进 Agent 模式，Playwright 下按不可用处理（或等它的产品侧提供关闭 Agent 的开关，本包不替用户点）。候选池里 chat.qwen.ai 仍作 Qwen 备用入口保留，但 Playwright 通道下优先跳过。
+
+站点级事实：**qianwen.com 的回答区会重复渲染用户消息的尾部文本**（diff 内容被折叠展示时 `=== unified diff 结束 ===` 这个 marker 在回答里再出现一次），不能用 `lastIndexOf(marker)` 切分回答；改用「回答容器选择器」或数 `"schema_version"` 出现次数（用户消息 1 次 + 回答 1 次 = 2）判定。
 
 ## ChatGPT 的 GitHub 连接器
 
