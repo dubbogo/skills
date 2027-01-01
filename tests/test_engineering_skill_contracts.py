@@ -89,8 +89,8 @@ class EngineeringSkillContractTests(unittest.TestCase):
                     for token in forbidden:
                         self.assertNotIn(token, text, path)
 
-    def test_review_docs_covers_feature_documentation_and_impact(self):
-        package = ROOT / "review-docs"
+    def test_write_docs_covers_feature_documentation_and_impact(self):
+        package = ROOT / "write-docs"
         text = (package / "SKILL.md").read_text(encoding="utf-8")
         metadata = yaml.safe_load(text.split("---", 2)[1])
         for trigger in ("功能文档", "使用指南", "技术说明", "documentation"):

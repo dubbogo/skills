@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-id: review-docs-feature-availability
+id: write-docs-feature-availability
 title: 功能文档区分实现证据和公开可用性
-skill: review-docs
+skill: write-docs
 origin: 功能指南与文档影响清单的离线场景
 rules:
   - "## 文档影响与内容设计"
