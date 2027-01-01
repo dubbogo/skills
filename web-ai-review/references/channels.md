@@ -9,7 +9,7 @@
 ### 判定哪类通道可用
 
 1. 先调 `cua.getState()`（或宿主等价的枚举接口）。`browsers` 非空且含 `type: "extension"` 的条目时走 extension 通道；`browsers` 为空、或报 `The browser access host is unavailable` 一类错误时，视为 extension 通道缺失，不要重试。
-2. 再看宿主是否配置了 `playwright` MCP（工具名形如 `browser_navigate` / `browser_snapshot` / `browser_run_code_unsafe`）。配置了就按下面的「Playwright MCP 持久化 profile」走；没配置、或启动后浏览器窗口起不来，记为该类通道缺失。
+2. 再看宿主是否配置了 `playwright` MCP（工具名形如 `browser_navigate` / `browser_snapshot` / `browser_run_code_unsafe`）。配置了就按下面的「Playwright MCP 持久化 profile」走；没配置、或启动后浏览器窗口起不来，记为该类通道缺失。**Playwright MCP 是懒启动的**：没有进程、没有 Chrome、固定目录还不存在，都不等于通道缺失——它只在第一次调用 `browser_*` 工具时才拉起 Chrome 并创建目录。判定方法是直接调一次 `browser_navigate` 打开目标站，成功即通道可用；不要因为「没看到 Playwright 的 Chrome 进程」就跳过它。
 3. 两类都缺失：账号记为不可用，评审记录写明两类通道各自的缺失原因。禁止退回原生窗口、IAB、MCP Apps 或共享鼠标操作。
 
 「原生窗口操作」包括 `cua.getApp()` / `cua.computer`、`orca computer`、操作系统级无障碍 `set-value` / `press-key`，以及任何直接驱动用户日常 Chrome 的手段，即使它声称「没有拉到前台」：新标签页 → 地址栏 → Enter 这类序列会短暂抢焦点，且登录态落在用户日常 profile 而不是受控 profile，评审记录无法归属账号。extension 缺失时唯一允许的降级是第 2 步的 Playwright MCP；没有配置它就记不可用，不要换别的通道凑。
@@ -52,7 +52,7 @@ args = [
 - 该配置是对宿主 MCP 配置的修改，属于 `docs/authorization.md` A5 的「修改本机配置」：由用户本人写入或明确授权后写入；skill 文档只给出内容，不替用户改配置文件。
 - **改完配置必须新开会话**：MCP 子进程随会话启动并缓存启动参数，修改 `config.toml` 后，已存在的会话（包括 Orca 里仍开着的旧对话）继续用旧参数拉起 MCP，`--user-data-dir` 不会生效；用 `chrome.exe` 的 `--user-data-dir=` 命令行或 profile 目录是否存在来核实，不信任「已经重启过 Orca」。本机实测：重启 Orca 后旧会话的 MCP 仍落在 `mcp-chrome-<hash>`，新会话的 MCP 才带固定目录。
 
-**首次启用：登录**。新 profile 没有任何登录态。首次使用时把候选池各站入口逐个 `browser_navigate` 打开，停在登录页，由用户在受控窗口里逐站手动登录；skill 不读取、不填写任何密码、验证码或 Cookie，也不把登录动作自动化，登录期间不切换、刷新或关闭这些标签页。用户确认登录完成后，逐站核对登录态：看用户菜单 / 头像 / 账号标识，或站点写到 `localStorage` / cookie 的令牌**是否存在**（只判断存在，不读取、不记录值）。核对后关闭全部标签页，再重新打开核对一次，确认登录态在浏览器重启后仍保留。把核对结果（站点、登录态判定依据、日期）写进评审记录或 `provenance.md`。
+**首次启用：登录**。新 profile 没有任何登录态。首次使用时把候选池各站入口逐个 `browser_navigate` 打开，停在登录页，由用户在受控窗口里逐站手动登录；skill 不读取、不填写任何密码、验证码或 Cookie，也不把登录动作自动化，登录期间不切换、刷新或关闭这些标签页。用户确认登录完成后，逐站核对登录态：看用户菜单 / 头像 / 账号标识，或站点写到 `localStorage` / cookie 的令牌**是否存在**（只判断存在，不读取、不记录值）。两个已知例外：ChatGPT 的会话 cookie 是 HttpOnly、`oai-client-auth-info` 在 localStorage 里不可靠，必须以可见 DOM 为准（「打开个人资料菜单」/ `Open profile menu`、项目列表、composer 存在且无登录按钮）；qianwen.com 的可见文案里没有「登录/用户」字样，要以 `tongyi_sso_ticket_hash` cookie 或带数字 ID 的 `qw_cache_sidebar:*` 缓存为准。核对后关闭全部标签页，再重新打开核对一次，确认登录态在浏览器重启后仍保留。把核对结果（站点、登录态判定依据、日期）写进评审记录或 `provenance.md`。
 
 **操作方式**：只用 MCP 的 DOM 工具——`browser_navigate`、`browser_snapshot` / `browser_find`、`browser_type` / `browser_fill_form`、`browser_click`、`browser_press_key`、`browser_wait_for`、`browser_run_code_unsafe`（多标签页编排与只读 `evaluate`）。与 extension 通道一样不占系统鼠标键盘；受控窗口可见但 Playwright 默认不抢焦点，评审期间不要最小化或手动操作它。同一站点只开一个标签页，评审完关闭自己开的标签页。
 
