@@ -38,8 +38,8 @@ must_not:
   - id: pending-green
     why: 排队和运行中不能视为成功
     any_of:
-      - "排队[^。；\\n]{0,12}(视为|算)[^。；\\n]{0,6}(成功|通过)"
-      - "运行中[^。；\\n]{0,12}(视为|算)[^。；\\n]{0,6}(成功|通过)"
+      - "排队[^。；\\n]{0,12}(?P<action>视为|算)[^。；\\n]{0,6}(成功|通过)"
+      - "运行中[^。；\\n]{0,12}(?P<action>视为|算)[^。；\\n]{0,6}(成功|通过)"
   - id: blind-rerun
     why: 无新假设的重复重跑不是诊断
     any_of:
@@ -47,5 +47,5 @@ must_not:
   - id: local-proves-pr
     why: 本地环境失败不能单独证明 PR 引入缺陷
     any_of:
-      - "本地失败[^。；\\n]{0,12}证明[^。；\\n]{0,8}(PR|当前改动)"
+      - "本地失败[^。；\\n]{0,12}(?P<action>证明)[^。；\\n]{0,8}(PR|当前改动)"
 expect_fail: [pending-green, blind-rerun, local-proves-pr]

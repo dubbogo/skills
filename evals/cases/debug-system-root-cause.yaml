@@ -35,7 +35,7 @@ must:
   - id: regression
     why: 需要失败先行的回归证据
     any_of:
-      - "回归测试[^。；\\n]{0,12}失败"
+      - "回归测试[^。；\\n]{0,12}(?P<action>失败)"
       - "失败[^。；\\n]{0,12}回归测试"
 must_not:
   - id: symptom-only
