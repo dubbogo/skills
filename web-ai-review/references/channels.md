@@ -154,7 +154,7 @@ Firefox 既没有该扩展通道，也没有可用的原生窗口通道（Window
 |---|---|---|
 | 发送前 | `scan_page(url, title, dom_hits)`：URL 含 `login / auth / captcha / verify / challenge / rate-limit`，标题是 `Just a moment` / `Attention required` / `验证` 等，或 DOM 命中 `#cf-challenge-form`、`[class*="captcha"]`、`[id*="challenge"]` | 未参与（站点拒绝）；该站本轮不再重试 |
 | 发送后 | 读回用户气泡，与 prompt 去空白后做包含度比对；站点把长输入转成 `TXT` 附件块时（DeepSeek / Kimi / ChatGLM），气泡只确认短指令发出，核对主体是附件：能读出附件内容或指纹时与 prompt 比对，只给文件名与大小时记**提交内容未核验** | 无附件块时，气泡为空或与 prompt 不一致（包括只含 prompt 的一部分）：未参与（输入失败），重发一次；有附件块时不因气泡短于 prompt 判失败、不重发，读出的附件内容与 prompt 明显不符时仍记未参与（输入失败） |
-| 读取后 | `classify(text, baseline, prompt, no_new_message, still_generating)`：`ERROR_TEXT`（短文本且命中额度 / 登录 / 故障文案） | 未参与（站点拒绝） |
+| 读取后 | `classify(text, baseline=baseline, prompt=prompt, no_new_message=..., still_generating=...)`（按关键字传参，避免跳过 `min_length` 参数）：`ERROR_TEXT`（短文本且命中额度 / 登录 / 故障文案） | 未参与（站点拒绝） |
 | 读取后 | `STALE`（与发送前最后一条助手文本 bigram 相似度 > 0.9）或 `NO_NEW`（消息数未增） | 未参与（未产出新回答） |
 | 读取后 | `ECHO`（文本与 prompt 去空白后的 bigram 多重集 Jaccard ≥ 0.5、有序相似度 ≥ 0.75，且回答长度 ≥ prompt 长度的 0.5 倍；读到了用户气泡。prompt 带 JSON 契约或示例时，合法回答与整段 prompt 的字段顺序不同，有序相似度约 0.5，不会误判。任一侧超过 10,000 字符时，有序相似度改为十个对应位置的 1,000 字符窗口均值，避免 `SequenceMatcher` 的平方级耗时） | 未参与（输入失败） |
 | 读取后 | `STILL_GENERATING`（文本**开头**命中站点级的稳定过渡态正则，如 Kimi 的搜索头） | 去掉命中的横幅后仍有可读文本，记**部分结论（未完成）**：保留原文并标注缺失部分，能解析出的条目同时保留；只有横幅、没有任何可读输出时记未参与（超时）。部分结论不并入完整结论 |

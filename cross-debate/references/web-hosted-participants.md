@@ -101,9 +101,9 @@
 
 ### 读取后
 
-- 用 `classify(text, baseline, prompt, no_new_message, still_generating)` 区分 `STALE`（与发送前旧回答几乎相同）、`NO_NEW`（消息数未增）、`ECHO`（读到用户气泡）、`ERROR_TEXT`（站点错误 / 限额 / 登录提示）、`STILL_GENERATING` 与 `TOO_SHORT`。`STALE` / `NO_NEW` 记为未产出新回答，`ECHO` 记为输入失败，`ERROR_TEXT` 记为站点拒绝；这些结果都不并入完整立场。
+- 用 `classify(text, baseline=baseline, prompt=prompt, no_new_message=..., still_generating=...)`（按关键字传参；脚本签名在 `prompt` 与 `still_generating` 之间还有 `min_length`，按位置传会把正则字符串绑到 `min_length` 并抛 `TypeError`）区分 `STALE`（与发送前旧回答几乎相同）、`NO_NEW`（消息数未增）、`ECHO`（读到用户气泡）、`ERROR_TEXT`（站点错误 / 限额 / 登录提示）、`STILL_GENERATING` 与 `TOO_SHORT`。`STALE` / `NO_NEW` 记为未产出新回答，`ECHO` 记为输入失败，`ERROR_TEXT` 记为站点拒绝；这些结果都不并入完整立场。
 - `STILL_GENERATING` 去掉命中的横幅后仍有可读文本时记为**部分结论（未完成）**，保留原文与缺口；只有横幅、没有任何可读输出时记为**未参与（超时）**。站点级过渡态正则必须锚定文本开头，不能搜索完整回答正文。
-- ChatGPT 在发送前先装 observer，读取 `[role="status"][aria-live="polite"]` 的本回合完成公告（`Response complete`、`回答已完成`、`回答が完了しました`）；公告只作回合结束信号，仍要结合生成标志消失与回答容器停止增长，不能只认一句文案。
+- ChatGPT 在发送前先记下当前回合数作为 turn 基线：extension 通道在发送前挂 `MutationObserver` 监听 `[role="status"][aria-live="polite"]` 的回合完成公告（`Response complete`、`回答已完成`、`回答が完了しました`），秒回的回答也不会漏掉；Playwright MCP 通道没有持久 observer，在发送后轮询该节点的 `textContent` 并与基线比较。公告出现且其后的助手回合序号 ≥ 基线，才算本回合答完；公告只作回合结束信号，仍要结合生成标志消失与回答容器停止增长，不能只认一句文案。
 - 读取前再跑一次页面级检查；读取后即使分类为 `ok`，也要回到问题、约束与原始材料判断该文本是否真的给出立场、依据、反例或质询，不能把“页面有文字”当成“参与完成”。
 
 ### 阈值状态
