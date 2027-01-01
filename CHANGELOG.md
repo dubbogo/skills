@@ -6,11 +6,16 @@
 
 ## Unreleased
 
+## v0.14.5 - 2027-01-01
+
+- `cross-debate` records the Playwright-channel candidate-pool coverage measured by `web-ai-review` (6 of 8 routes usable, `chat.qwen.ai` unusable under this channel) and now requires the same `pr_snapshot.py` visibility and sensitive-content gate before sending a PR diff to a web account, with a documented manual-check fallback when the two packages are installed independently.
+
+Released as `v0.14.5` from `main`; this does not imply real-task acceptance.
+
 ## v0.14.4 - 2027-01-01
 
 - `web-ai-review` enforces a data boundary before a diff is sent to any web account, closing #158. `scripts/pr_snapshot.py` now reports `repositoryPrivate` (`false` only when both `base.repo` and `head.repo` are public; a private fork or a `null` `head.repo` counts as private or unknown) and stops before fetching the diff when either side is private or unknown unless `--allow-private` is passed; it scans added lines for private-key blocks (including encrypted and PGP), AWS / GitHub / Slack / OpenAI / Google tokens, JWTs, assigned secrets, Chinese phone and ID numbers and e-mail addresses, and a hit stops the run and prints `file:line: pattern` without the value, with the path taken from the API file list so quoted non-ASCII paths keep their real name. An added line whose content starts with `+++` is still scanned. `--allow-private` lifts only the visibility stop. `SKILL.md` adds the gate as step 2 with the consent rule: naming the skill for a public, scan-clean pull request counts as consent to the account pool; private, unknown-visibility or scan-hit diffs need the user's explicit agreement naming the receiving services, valid for that pull request within the conversation or task. `docs/authorization.md` registers this as the third naming-consent exception, adds the "send PR diff to web accounts" row, and `tests/test_governance_docs.py` now requires both web-send rows.
 - `web-ai-review` adds a Playwright MCP persistent-profile channel for hosts that inject no browser access (Orca-launched `codex.exe`): when `cua.getState()` returns no `extension` browser, the skill drives the host's `playwright` MCP with DOM tools against a fixed `--user-data-dir` profile (`%LOCALAPPDATA%\ms-playwright-mcp\web-ai-review`), because the default `mcp-{channel}-{workspace-hash}` directory is per-workspace and would not carry login state across Orca workspaces. The user logs in once per site by hand in the headed window; the skill never reads or fills credentials. `--isolated` is treated as channel-unavailable. Extension channel stays first; with neither channel the account is recorded as unavailable. `cross-debate` enumerates the same two channels in the same order. `docs/authorization.md` records that adding the MCP config line is a local-config change and that a profile-logged-in account keeps the same data boundary. Measured on Playwright MCP 0.0.88 / Chrome 159: login state survived a full browser restart in the default profile; long-paste attachment behavior per site under this channel is not yet measured.
-
 
 Released as `v0.14.4` from `main`; this does not imply real-task acceptance.
 ## v0.14.3 - 2026-12-31
