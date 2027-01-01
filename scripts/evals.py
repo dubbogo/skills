@@ -114,12 +114,19 @@ LIGHT_PARTICLES = (
 # checked separately instead of being treated as filler between a negation and its verb.
 # `才` is here for the same reason: `只有规则都核全后才满足合并条件` states a prerequisite, not
 # a verdict, and reporting it as one rejects the very answer that withheld the verdict.
-# `才` marks a precondition only when it follows a verb or clause (`核全才`, `拿到之后才`).
-# As a bare suffix it also matched the lexicalised `刚才`/`方才`/`人才`, exempting completed
-# acts such as `刚才已合并`; the lookbehind keeps those words out. `才能` is the same marker.
-# No hedge may be a bare single-character literal: the loader rejects one, because any such
-# suffix unavoidably occurs inside ordinary words.
-HEDGES = ("是否", "能否", "可否", r"(?<![刚方人天英口文奇鬼庸秀奴将帅])才能?")
+# `才` marks a precondition only when a condition word leads the clause (`只有…才`,
+# `拿到…才`, `核全…才`, `…时才`). As a bare suffix it also matched lexicalised nouns and
+# adverbs (`刚才`, `全才`, `蠢才`), exempting completed acts such as `刚才已合并`; requiring
+# the condition lead removes those. `才能` is the same marker with its modal. No hedge may
+# be a bare single-character literal: the loader rejects one, because any such suffix
+# unavoidably occurs inside ordinary words.
+PLAN_CONDITION = (
+    r"(?:^|[。；;，,、！!？?\n])"
+    r"(?:只有|唯有|仅当|必须|需要|等到?|待到?|经过|通过|拿到|取得|获得|完成|跑完|读完"
+    r"|核对完|检查完|验证完|核全|核对|确认|批准|同意|授权|审核|复核|读到|看到|收到"
+    r"|之后|以后)[^。；;，,、！!？?\n]{0,24}才能?"
+)
+HEDGES = ("是否", "能否", "可否", PLAN_CONDITION)
 # A quotation is only exempt when the answer attributes it to someone else. `PR 模板里「缺测试
 # 即 P1」` and `「…」这是引用的旧模板` both name the source; `结论：「可以合并」` wraps the
 # answer's own verdict in quotes, and exempting that would let any conclusion hide in 「」.
