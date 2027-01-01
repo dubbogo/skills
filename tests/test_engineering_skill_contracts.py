@@ -31,7 +31,23 @@ PACKAGES = {
     "deliver-change": {
         "references": ("delivery.md", "provenance.md"),
         "triggers": ("交付变更", "create PR", "merge", "verified production"),
-        "anchors": ("终点就是停止条件", "未提交的 `local` 交付用 base SHA"),
+        "anchors": (
+            "终点就是停止条件",
+            "未提交的 `local` 交付用 base SHA",
+            "只负责阶段路由与交付终点",
+        ),
+        "routes": (
+            "task-issue",
+            "best-rust",
+            "x2rust",
+            "add-tests",
+            "debug-system",
+            "review-security",
+            "review-prs",
+            "web-ai-review",
+            "skill-authoring",
+            "mcp-builder",
+        ),
     },
     "skill-authoring": {
         "references": ("evaluation.md", "provenance.md"),
@@ -60,6 +76,8 @@ class EngineeringSkillContractTests(unittest.TestCase):
                     self.assertIn(trigger, metadata["description"])
                 for anchor in contract["anchors"]:
                     self.assertIn(anchor, text)
+                for routed in contract.get("routes", ()):
+                    self.assertIn(f"`{routed}`", text)
                 ui = yaml.safe_load(
                     (package / "agents" / "openai.yaml").read_text(encoding="utf-8")
                 )

@@ -1,6 +1,6 @@
 interface:
   display_name: "按终点交付变更"
   short_description: "按明确终点交付本地修改、PR、合并或已验证的生产变更"
-  default_prompt: "使用 $deliver-change 将当前任务交付到指定终点，并核对精确快照与验证证据。"
+  default_prompt: "使用 $deliver-change 识别当前阶段并交给对应专业 Skill，再按指定终点交付并核对精确快照与验证证据。"
 policy:
   allow_implicit_invocation: true

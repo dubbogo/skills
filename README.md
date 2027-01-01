@@ -18,7 +18,7 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [add-tests](add-tests/SKILL.md) | Adding behavior-focused tests, designing test strategy, or analyzing coverage | Risk-based test cases, regression evidence and honest coverage limits |
 | [debug-system](debug-system/SKILL.md) | Reproducing failures, tracing root causes, or diagnosing CI and UI bugs | Evidence-backed root cause, minimal fix guidance and targeted validation |
 | [review-security](review-security/SKILL.md) | Auditing a repository, diff, module or deployment configuration for security risks | Threat model, reachable findings with confidence levels and residual risk |
-| [deliver-change](deliver-change/SKILL.md) | Delivering a scoped task to an explicit local, PR, merge or verified-production endpoint | Exact-revision delivery evidence, preserved work and resumable handoff |
+| [deliver-change](deliver-change/SKILL.md) | Routing a scoped task across existing engineering skills to an explicit local, PR, merge or verified-production endpoint | Stage routing, exact-revision delivery evidence, preserved work and resumable handoff |
 | [skill-authoring](skill-authoring/SKILL.md) | Creating, revising or evaluating an agent skill and its discovery behavior | Baseline comparisons, failure attribution and behavior regression evidence |
 | [mcp-builder](mcp-builder/SKILL.md) | Designing or implementing MCP tools from agent workflows and existing APIs | Minimal tool contracts with authorization, safety and client verification |
 | [review-prs](review-prs/SKILL.md) | Reviewing PRs, updated Heads and merge readiness | Current-snapshot findings and authorized inline comments |

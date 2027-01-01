@@ -2,6 +2,8 @@
 
 # 交付、冲突与恢复
 
+未提交快照字段沿用 `task-issue` 契约快照的口径；未安装该 Skill 时，至少记录 base SHA、staged/unstaged diff 摘要与未跟踪文件清单。本包不另立快照体系。
+
 ## 工作区与提交边界
 
 - 开工记录 `HEAD`、分支、worktree、staged/unstaged diff、未跟踪文件和 submodule。忽略文件若会影响构建或部署，也纳入候选清单。
@@ -13,7 +15,7 @@
 ## PR、合并与生产证据
 
 - PR 创建或更新后回读 number、Base、Head、Draft 状态和实际检查集合。空的、排队的、旧 Head 或与当前集成上下文不符的检查都不能写成通过。
-- 合并前重新核对精确 Head、Base、必需检查、评审处置和 mergeability。合并后读取平台 merge commit 或 squash receipt，再核对集成 revision。
+- 合并条件与评审处置结论由 `review-prs` §9 负责；本 Skill 在执行已授权合并前只复核这些状态仍然有效，合并后读取平台 merge commit 或 squash receipt，再核对集成 revision。
 - 生产验证绑定不可变源 revision、构建产物或镜像 digest 和部署目标。服务健康只证明进程可用，还要验证本次变更对应的可观察行为。
 - 自动部署只验证实际发生的一次 rollout，不再重复手动部署。回滚代码与恢复数据是不同动作，可能丢失新写入的数据恢复需要单独授权。
 

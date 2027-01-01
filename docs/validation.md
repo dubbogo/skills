@@ -625,7 +625,7 @@
 
 ## 交付、技能评估、MCP 与工作流增强（2027-01-01）
 
-实现：新增 `deliver-change`、`skill-authoring`、`mcp-builder` 三个独立包，分别固定 local / PR / merge / verified-production 的交付停止条件、技能修改前后的 baseline 与失败归因、MCP 最小工具面及客户端验证边界。`task-issue` 增加规格双向追溯和局部 refine，`review-prs` 在 R21 内增加需求与 non-goal 证据矩阵，`web-ai-review` 增加逐账号 pilot 和可恢复分片账本，`cross-debate` 增加共享比较维度与重复产出去重。
+实现：新增 `deliver-change`、`skill-authoring`、`mcp-builder` 三个独立包。`deliver-change` 定位为交付阶段编排入口，按阶段路由到 `task-issue`、对应工程 Skill 与 `review-prs`，只保留 local / PR / merge / verified-production 的交付停止条件、工作区保留、冲突恢复与交接，不重写专业 Skill 规则；`skill-authoring` 固定技能修改前后的 baseline 与失败归因，`mcp-builder` 固定 MCP 最小工具面及客户端验证边界。`task-issue` 增加规格双向追溯和局部 refine，`review-prs` 在 R21 内增加需求与 non-goal 证据矩阵，`web-ai-review` 增加逐账号 pilot 和可恢复分片账本，`cross-debate` 增加共享比较维度与重复产出去重。
 
 本地结果：
 
