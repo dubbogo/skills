@@ -70,7 +70,7 @@
 本节是在本机 Edge extension 通道上，用 `octog/octog` PR #155（head `884d3d2`）的 exact-head 分片 diff（`worker.rs` 片 13,327 字符）评审时补写的。
 
 - **Edge 通道拦截**：Qwen（qianwen.com）、DeepSeek 与 Kimi 三站对 `fill`、聚焦后 `Control+V` 与 `tab.paste` 都返回输入框读数 0，Qwen 与 DeepSeek 没有任何 `TXT` 附件块出现；短 `type`（4 字符）能写入，长 `type`（13K 字符）36 毫秒即返回且读数为 0。Qwen 与 DeepSeek 两路按 SKILL.md 的规则记为未参与（输入失败）。
-- **Kimi 经附件路径参与**：同一轮里 Kimi 新会话的两次 `Control+V` 实际都转成了 `TXT 13.58 KB` 附件块，只是 textbox 读数仍为 0。确认附件块存在后，在 textbox 里 `type` 一句短指令并按 Enter，附件随消息一起发出；约 134 秒返回契约 JSON 并给出 1 条 `confirmed` finding（跨表键短路），本地仲裁成立并修复。Kimi 因此是本轮在 Edge 上唯一产出结论的中文通道；它的参与状态以消息真正发出为准，不以 textbox 读数为准。
+- **Kimi 经附件路径参与**：同一轮里 Kimi 新会话的两次 `Control+V` 实际都转成了 `TXT 13.58 KB` 附件块，只是 textbox 读数仍为 0。确认附件块存在后，在 textbox 里 `type` 一句短指令并按 Enter，附件随消息一起发出；约 134 秒返回契约 JSON 并给出 1 条 `confirmed` finding（跨表键短路），本地仲裁成立并修复。注意「转附件后 textbox 读数为 0」只在 Edge 通道观察到，Chrome 通道的 Kimi 未测长输入，不要把它套到 `channels.md` 的 Chrome 表上。Kimi 因此是本轮在 Edge 上唯一产出结论的中文通道；它的参与状态以消息真正发出为准，不以 textbox 读数为准。
 - **Chrome 通道上的 Qwen**：同一 Qwen 账号在 Chrome extension 通道的 `chat.qwen.ai` 备用入口上 `fill` 13.9K 字符整段内联成功；该路走站点搜索（158 篇来源），超过 300 秒上限后记为超时，停止生成时已输出完整 JSON，两条候选经本地仲裁均剔除。Edge 上试的是 `qianwen.com`、Chrome 上试的是 `chat.qwen.ai`，浏览器与站点两个变量同时不同，因此这里只记录两个组合各自的结果，不比较“换浏览器”与“换站点”哪个更有效。
 - **未改变**：只读边界、提交成功判据、超时口径与本地仲裁规则不变；本次没有修改通道矩阵的能力列（仍只有 ChatGPT 连接器能读 live 仓库）。
 - **边界**：实测覆盖的是这一台 Windows 主机、Edge 与 Chrome 各一个 profile、上述三个站点的当日页面结构。Edge 与 Chrome 扩展通道的剪贴板路径为何不同未查证；换机器、换扩展版本或站点改版后需重测，不能据此断言 Edge 通道一律不可用。
