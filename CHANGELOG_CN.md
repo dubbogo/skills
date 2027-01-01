@@ -6,9 +6,13 @@
 
 ## 未发布
 
+## v0.14.4 - 2027-01-01
+
 - `web-ai-review` 在 diff 发给任何网页账号前增加数据边界门禁，关闭 #158。`scripts/pr_snapshot.py` 新增 `repositoryPrivate`（仅当 `base.repo` 与 `head.repo` 都公开时为 `false`；私有 fork 或 `head.repo` 为 `null` 按私有或未知处理），任一侧私有或未知即在取 diff 前停止，除非传入 `--allow-private`；脚本扫描新增行中的私钥块（含加密与 PGP 块）、AWS / GitHub / Slack / OpenAI / Google 令牌、JWT、带值赋值的密钥、手机号、身份证号与邮箱，命中即停止并以 `文件:行号: 模式名` 报告位置而不含值，路径取自 API 文件列表，带引号的非 ASCII 路径按真实名称报告；新增行内容本身以 `+++` 开头时仍被扫描。`--allow-private` 只解除可见性这一道。`SKILL.md` 把门禁写为第 2 步及同意规则：点名本技能评审扫描通过的公开仓库 PR 即视为同意向候选池账号发送；私有、可见性未知或扫描命中的 diff 需用户明确同意并点名接收服务商，同意只在该对话或任务内对该 PR 有效。`docs/authorization.md` 将其登记为第三处「点名即授权」例外，新增「向网页 AI 账号发送 PR diff」行，`tests/test_governance_docs.py` 同时锁定两条网页发送行。
 - `web-ai-review` 新增 Playwright MCP 持久化 profile 通道，供未注入浏览器访问的宿主（Orca 拉起的 `codex.exe`）使用：`cua.getState()` 没有 `extension` 浏览器时，skill 用宿主的 `playwright` MCP 的 DOM 工具驱动固定 `--user-data-dir` 的 profile（`%LOCALAPPDATA%\ms-playwright-mcp\web-ai-review`）。必须显式固定目录，因为默认的 `mcp-{channel}-{workspace-hash}` 按工作区隔离，登录态不会跨 Orca 工作区带过去。各站由用户在有头窗口里手动登录一次，skill 不读取、不填写凭据；`--isolated` 视为通道不可用。extension 通道仍优先，两类通道都没有时该账号记为不可用。`cross-debate` 按同一顺序枚举这两类通道。`docs/authorization.md` 记录：加 MCP 配置行属于修改本机配置；在 profile 里登录的账号保持原有数据边界。实测环境 Playwright MCP 0.0.88 / Chrome 159：默认 profile 的登录态在浏览器整体重启后保留；该通道下各站的长输入转附件行为尚未实测。
 
+
+已从 `main` 发布为 `v0.14.4`；这不表示已完成真实任务验收。
 ## v0.14.3 - 2026-12-31
 
 - `cross-debate` 网页降级同意改为当前对话或任务内有效：用户点名本技能即给出同意，后续降级不再重复询问，更窄的用户指令优先。`docs/authorization.md` 将其登记为第二处「点名即授权」例外（仅覆盖已脱敏辩论输入，自动加载仍需先问）。数据边界、三账号下限、记录格式与只读发布边界不变。
