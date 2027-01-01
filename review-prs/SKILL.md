@@ -21,6 +21,7 @@ license: Apache-2.0
 | 阶段或风险 | 读取 |
 |---|---|
 | 通过门禁后获取、核对 Diff 与调用链 | [§2 流程与 Diff](references/protocol/02-diff.md) |
+| 有批准规格时核对实现、non-goals 与验收证据 | [§2.3 R21 规格一致性](references/protocol/02-diff.md) |
 | 需要完整源码、执行测试或探针 | R03/R04；[§3 工具、真实性与 CI 归属](references/protocol/03-validation.md) |
 | 形成问题及定级 | [§4 Finding 与敏感信息](references/protocol/04-findings.md)，按 changed surface 取[§5 质量矩阵](references/protocol/05-quality.md) |
 | 用户授权发布行内问题 | [§7 发布、回读、去重](references/protocol/07-comments.md) |

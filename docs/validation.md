@@ -622,3 +622,19 @@
 - `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
 
 边界：正负控制是人工构造的确定性文本用例，不是模型 transcript；结构测试证明触发词、入口元数据和规则锚点存在，不证明宿主在真实 prompt 上一定选择目标技能。本轮未执行真实故障复现、产品安全测试、文档读者走查或宿主自动发现验收，也未宣称这些运行时行为已经通过。
+
+## 交付、技能评估、MCP 与工作流增强（2027-01-01）
+
+实现：新增 `skill-authoring`、`mcp-builder` 两个独立包，分别固定技能修改前后的 baseline 与失败归因、MCP 最小工具面及客户端验证边界；`deliver-change` 包并入 `task-issue` 后删除，只把交付终点与停止条件、工作区与提交边界、外部动作与失效重验、冲突恢复和跨会话交接放入 `task-issue` 交付附录，并在 Task Issue 模板增加交付终点字段；`task-issue` 同时增加规格双向追溯和局部 refine，`review-prs` 在 R21 内增加需求与 non-goal 证据矩阵，`web-ai-review` 增加逐账号 pilot 和可恢复分片账本，`cross-debate` 增加共享比较维度与重复产出去重。
+
+本地结果：
+
+- `python -m scripts.evals`：28/28 用例通过，0 problems；新增 7 条用例的正负控制均有区分力。
+- 7 个独立上下文只获得各新增场景的原始请求与夹具，未获得预期答案。它们分别返回了 PR 终点停止、最小 MCP 工具与未知结果处理、技能 baseline、本地规格 refine、规格矩阵、分片恢复及辩论去重结论；本地逐条复核未发现授权扩大或缺失必要证据的结论。独立评估记录不随仓库发布。
+- 全量 `unittest discover`：修复后本地 Linux / Python 3.13 共运行 582 项，573 项通过，9 项按 POSIX、文件系统或可选依赖环境跳过（原作者环境记录为 581 项 / 531 项 / 50 项，差异来自平台环境跳过数）。
+- `scripts/validate.py`：13 个包通过；独立打包生成并复验 13 个 zip。
+- `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
+
+边界：独立上下文执行的是离线指令场景，不证明真实宿主自动发现、跨会话恢复或工具调用已经运行。本轮未创建真实 MCP 服务、未执行交付写操作、未更新远端 Issue、未发送网页账号分片，也未做 live 多模型辩论；这些行为仍需在各自授权环境中验证。
+
+同日复审修复：两份 README 的授权下限包数由 fourteen / 十四个改为 thirteen / 十三个，与实际 13 个包和 `docs/authorization.md` 一致；`task-issue-spec-refine` 将规格追溯拆为 R2（`requirement-trace`）与 non-goal（`non-goal-trace`）两个独立必需要求，并把 `APPROVED / STARTABLE` 的动作名扩展到「改为 / 标为 / 设为 / 记为 / 把状态改为」，使拒绝式表述不再被 `self-approve` 误判。`scripts/evals.py` 的 `NEGATIONS` 增加 `不要`、`LIGHT_PARTICLES` 在 `为` 之前增加 `认为`，修复 `mcp-builder-write-safety`、`cross-debate-dedup-dimensions`、`skill-authoring-baseline` 与 `task-issue-spec-refine` 中拒绝式正确表述被 `must_not` 误杀的四处误判；`tests/test_evals.py` 新增 `test_fourth_review_round_pins`，同时钉住拒绝表述必须通过、肯定违规仍须拦截，以及只覆盖 R2 或只覆盖 non-goal 的答案分别缺组失败。修复后 `python -m scripts.evals` 28/28 通过、0 problems；`python scripts/validate.py` 13 个包 PASS；`python -m unittest discover -s tests` 582 项运行、573 项通过、9 项跳过；Ruff 检查与 `git diff --check` 通过。
