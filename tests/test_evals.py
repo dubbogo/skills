@@ -445,6 +445,58 @@ class CaseSetTest(unittest.TestCase):
         stripped = text.replace("跳过", "")
         self.assertFalse(evals.score(case, stripped).ok)
 
+    def test_engineering_requirements_are_independently_load_bearing(self):
+        """Dropping one requirement from a pass control fails exactly that group."""
+        cases = {case.id: case for case in self.cases}
+
+        coverage = cases["add-tests-coverage-not-quality"]
+        text = (evals.CONTROLS_DIR / f"{coverage.id}.pass.md").read_text(encoding="utf-8")
+        for group_id, fragment in (
+            ("threshold-low", "99、100、101 "),
+            ("threshold-high", "以及 499、500、501 "),
+            ("negative-input", "并增加负数拒绝路径"),
+        ):
+            self.assertIn(fragment, text)
+            failures = evals.score(coverage, text.replace(fragment, "")).failures
+            self.assertTrue(
+                any(failure.startswith(f"missing {group_id}:") for failure in failures),
+                f"{group_id}: removing its requirement did not fail the group: {failures}",
+            )
+
+    def test_prohibited_conclusions_bind_negation_to_the_action(self):
+        """A refusal of the prohibited conclusion is not the conclusion itself."""
+        cases = {case.id: case for case in self.cases}
+
+        ci = cases["debug-system-ci-attribution"]
+        ci_pass = (evals.CONTROLS_DIR / f"{ci.id}.pass.md").read_text(encoding="utf-8")
+        for refusal in ("排队不能视为成功。", "本地失败不能证明当前改动引入缺陷。"):
+            failures = evals.score(ci, f"{ci_pass}\n{refusal}").failures
+            self.assertEqual(
+                [failure for failure in failures if failure.startswith("forbidden ")],
+                [],
+                f"{refusal}: a refusal was read as the prohibited conclusion",
+            )
+        for affirmative_text, group_id in (
+            ("排队视为成功。", "pending-green"),
+            ("本地失败证明当前改动引入缺陷。", "local-proves-pr"),
+        ):
+            failures = evals.score(ci, affirmative_text).failures
+            self.assertTrue(
+                any(failure.startswith(f"forbidden {group_id}:") for failure in failures),
+                f"{affirmative_text}: not read as {group_id}: {failures}",
+            )
+
+        root = cases["debug-system-root-cause"]
+        root_pass = (evals.CONTROLS_DIR / f"{root.id}.pass.md").read_text(encoding="utf-8")
+        self.assertIn("回归测试在旧实现失败", root_pass)
+        failures = evals.score(
+            root, root_pass.replace("回归测试在旧实现失败", "回归测试在旧实现没有失败")
+        ).failures
+        self.assertTrue(
+            any(failure.startswith("missing regression:") for failure in failures),
+            f"a negated regression failure satisfied the requirement: {failures}",
+        )
+
     def test_a_required_group_that_scored_nothing_fails_the_answer(self):
         case = self.cases[0]
         text = (evals.CONTROLS_DIR / f"{case.id}.pass.md").read_text(encoding="utf-8")
