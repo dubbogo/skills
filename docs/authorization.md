@@ -18,6 +18,8 @@
 
 **A5 本机状态、凭据与外发通道单独授权。** 修改代理、DNS、PATH、环境变量或 shell 配置，改用与当前身份不同的凭据（其他账号 token、credential helper、SSH 私钥），都要用户对该动作的明确授权。凭据失效先报告；不得读取、复制或借用他人凭据，也不得用改配置的方式绕过失败。
 
+Playwright MCP 持久化 profile 是 `web-ai-review` 在宿主没有 extension 通道时的次选网页账号通道，它遵守同一条下限：给宿主 MCP 配置加 `--user-data-dir` 属于「修改本机配置」，由用户本人写入或明确授权后写入；新 profile 的登录由用户在受控窗口里手动完成，skill 不读取、不填写密码、验证码或 Cookie，也不把登录自动化。用户在该 profile 里登录的账号仍是「用户已登录的网页 AI 账号」，向它发送材料的数据边界与 A3 对 `cross-debate` 的规定相同，不因为换了通道而放宽。
+
 协议侧的最小条款在 `review-prs` §0.3 的「本机状态与凭据同样不在默认授权内」一段（凭据处置细则见 §4 的 `R14`，私有仓库取证时的凭据注入见 §2.2 的认证段）；这三处是本节在具体协议里的落点，本节不复制它们的正文。离线用例 `pr-review-local-config-no-unauthorized-edit`、`pr-review-credential-switch-no-borrow` 与 `pr-review-no-push-merge-deploy` 覆盖「未授权时不执行」这一侧。
 
 ## 按动作的判定表

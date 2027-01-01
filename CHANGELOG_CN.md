@@ -14,6 +14,8 @@
 
 ## 未发布
 
+- `web-ai-review` 新增 Playwright MCP 持久化 profile 通道，供未注入浏览器访问的宿主（Orca 拉起的 `codex.exe`）使用：`cua.getState()` 没有 `extension` 浏览器时，skill 用宿主的 `playwright` MCP 的 DOM 工具驱动固定 `--user-data-dir` 的 profile（`%LOCALAPPDATA%\ms-playwright-mcp\web-ai-review`）。必须显式固定目录，因为默认的 `mcp-{channel}-{workspace-hash}` 按工作区隔离，登录态不会跨 Orca 工作区带过去。各站由用户在有头窗口里手动登录一次，skill 不读取、不填写凭据；`--isolated` 视为通道不可用。extension 通道仍优先，两类通道都没有时该账号记为不可用。`cross-debate` 按同一顺序枚举这两类通道。`docs/authorization.md` 记录：加 MCP 配置行属于修改本机配置；在 profile 里登录的账号保持原有数据边界。实测环境 Playwright MCP 0.0.88 / Chrome 159：默认 profile 的登录态在浏览器整体重启后保留；该通道下各站的长输入转附件行为尚未实测。
+
 ## v0.14.2 - 2026-12-28
 
 - `cross-debate` 将 CodeBuddy CLI 注册为候选外部参与方：调用实际检测到的 `codebuddy` 或 `cbc` 可执行文件，给出 PowerShell 与 Bash 等价示例，先探测登录态和免费模型可用性，检查 JSON `result` / `is_error` 而非零退出码，并把按 cwd 注入的长期记忆作为独立参与资格的污染门槛。`--setting-sources none` 只关闭设置来源；用户级、项目级和 cwd 的 `CODEBUDDY.md` / `CODEBUDDY.local.md` 记忆文件仍会加载，必须核查后才能计为独立。

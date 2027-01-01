@@ -4,11 +4,19 @@
 
 ## 枚举与选择
 
-宿主需要暴露浏览器控制能力（Codex 上是 computer-use 通道）。通道枚举与标签页接管的调用形态随宿主而异，通用要求只有三条：枚举每个浏览器实例；只选 `extension` 类型的浏览器作为网页账号通道；每轮重新枚举，不假设浏览器 id 或标签页 id 固定。
+宿主需要暴露浏览器控制能力。有两类通道，按固定顺序尝试：宿主 extension 通道（Codex Desktop 等注入了浏览器访问宿主的环境）优先；缺失时用 Playwright MCP 持久化 profile（Orca 等 未注入浏览器宿主的环境）。两类都不可用才把账号记为不可用。
+
+### 判定哪类通道可用
+
+1. 先调 `cua.getState()`（或宿主等价的枚举接口）。`browsers` 非空且含 `type: "extension"` 的条目时走 extension 通道；`browsers` 为空、或报 `The browser access host is unavailable` 一类错误时，视为 extension 通道缺失，不要重试。
+2. 再看宿主是否配置了 `playwright` MCP（工具名形如 `browser_navigate` / `browser_snapshot` / `browser_run_code_unsafe`）。配置了就按下面的「Playwright MCP 持久化 profile」走；没配置、或启动后浏览器窗口起不来，记为该类通道缺失。**Playwright MCP 是懒启动的**：没有进程、没有 Chrome、固定目录还不存在，都不等于通道缺失——它只在第一次调用 `browser_*` 工具时才拉起 Chrome 并创建目录。判定方法是直接调一次 `browser_navigate` 打开目标站，成功即通道可用；不要因为「没看到 Playwright 的 Chrome 进程」就跳过它。
+3. 两类都缺失：账号记为不可用，评审记录写明两类通道各自的缺失原因。禁止退回原生窗口、IAB、MCP Apps 或共享鼠标操作。
+
+「原生窗口操作」包括 `cua.getApp()` / `cua.computer`、`orca computer`、操作系统级无障碍 `set-value` / `press-key`，以及任何直接驱动用户日常 Chrome 的手段，即使它声称「没有拉到前台」：新标签页 → 地址栏 → Enter 这类序列会短暂抢焦点，且登录态落在用户日常 profile 而不是受控 profile，评审记录无法归属账号。extension 缺失时唯一允许的降级是第 2 步的 Playwright MCP；没有配置它就记不可用，不要换别的通道凑。
 
 ### 后台 DOM 操作
 
-extension 通道必须以浏览器后台 DOM 自动化方式使用，不占用用户的系统鼠标、键盘焦点或前台窗口：
+extension 通道必须以浏览器后台 DOM 自动化方式使用，不占用用户的系统鼠标、键盘焦点或前台窗口。以下是 Codex 上的形态；其他宿主保持同样的行为边界：
 
 1. 枚举并选中 `type: "extension"` 的浏览器；不要选择 `iab`、`mcpapps`，也不要从 `cua.getState().apps` 选择浏览器原生窗口。
 2. 评审优先用 `browser.tabs.new()` 新建临时标签页；只有确实需要延续已有会话时才用 `browser.user.claimTab()`，并先确认它不是用户正在编辑的对话。
@@ -22,6 +30,67 @@ Codex 当前绑定对象的典型形态是：先用 `cua.getBrowser({ id })` 取
 
 用户已有标签页需要接管后再操作，只列出本会话自己创建或已接管的标签页，避免动到用户正在用的对话。
 
+### Playwright MCP 持久化 profile
+
+extension 通道缺失时的次选。它由宿主配置的 `playwright` MCP 提供一个**有头、持久化**的 Chromium，登录态存在固定 profile 目录里，跨会话复用；与用户日常 Chrome 不共享 cookie。
+
+**宿主配置**（Codex `~/.codex/config.toml`，其他宿主按各自的 MCP 配置格式等价配置）：
+
+```toml
+[mcp_servers.playwright]
+command = "npx"
+args = [
+  "@playwright/mcp@latest",
+  "--browser", "chrome",
+  "--user-data-dir", "C:\\Users\\<user>\\AppData\\Local\\ms-playwright-mcp\\web-ai-review",
+]
+```
+
+- `--user-data-dir` **必须显式传**，且指向一个与工作区无关的固定目录（推荐 `%LOCALAPPDATA%\ms-playwright-mcp\web-ai-review`）。不传时 MCP 用 `mcp-{channel}-{workspace-hash}`，hash 来自客户端 workspace root，换一个 Orca 工作区或 Codex Desktop 项目就是另一个 profile，登录态不会跟过去。
+- 不要加 `--isolated`：它让 profile 只存在于内存，关闭即丢失登录态。已经加了 `--isolated` 的配置视为该通道不可用。
+- `--browser` 按宿主已装的 Chromium 选 `chrome` / `msedge`；记录里写明实际值。该通道只有一个浏览器实例，没有 extension 通道的 Chrome → Edge → Brave 降级层。
+- 受控 Chrome 顶部会显示「您使用的是不受支持的命令行标记：`--disable-blink-features=AutomationControlled`」横幅。这是 Playwright MCP 内置的启动参数（用于隐藏 `navigator.webdriver`），**不是配置错误**，不影响功能，MCP 也没有开关去掉它；不要为了消横幅改用 `--extension` 或改启动参数。它同时意味着这是 stealth 的边界：站点仍可能通过其他指纹识别自动化（Cloudflare 人机验证就是一例），被拦时记为该路不可用。
+- 该配置是对宿主 MCP 配置的修改，属于 `docs/authorization.md` A5 的「修改本机配置」：由用户本人写入或明确授权后写入；skill 文档只给出内容，不替用户改配置文件。
+- **改完配置必须新开会话**：MCP 子进程随会话启动并缓存启动参数，修改 `config.toml` 后，已存在的会话（包括 Orca 里仍开着的旧对话）继续用旧参数拉起 MCP，`--user-data-dir` 不会生效；用 `chrome.exe` 的 `--user-data-dir=` 命令行或 profile 目录是否存在来核实，不信任「已经重启过 Orca」。本机实测：重启 Orca 后旧会话的 MCP 仍落在 `mcp-chrome-<hash>`，新会话的 MCP 才带固定目录。
+
+**首次启用：登录**。新 profile 没有任何登录态。首次使用时把候选池各站入口逐个 `browser_navigate` 打开，停在登录页，由用户在受控窗口里逐站手动登录；skill 不读取、不填写任何密码、验证码或 Cookie，也不把登录动作自动化，登录期间不切换、刷新或关闭这些标签页。用户确认登录完成后，逐站核对登录态：看用户菜单 / 头像 / 账号标识，或站点写到 `localStorage` / cookie 的令牌**是否存在**（只判断存在，不读取、不记录值）。两个已知例外：ChatGPT 的会话 cookie 是 HttpOnly、`oai-client-auth-info` 在 localStorage 里不可靠，必须以可见 DOM 为准（「打开个人资料菜单」/ `Open profile menu`、项目列表、composer 存在且无登录按钮）；qianwen.com 的可见文案里没有「登录/用户」字样，要以 `tongyi_sso_ticket_hash` cookie 或带数字 ID 的 `qw_cache_sidebar:*` 缓存为准。核对后关闭全部标签页，再重新打开核对一次，确认登录态在浏览器重启后仍保留。把核对结果（站点、登录态判定依据、日期）写进评审记录或 `provenance.md`。
+
+**操作方式**：只用 MCP 的 DOM 工具——`browser_navigate`、`browser_snapshot` / `browser_find`、`browser_type` / `browser_fill_form`、`browser_click`、`browser_press_key`、`browser_wait_for`、`browser_run_code_unsafe`（多标签页编排与只读 `evaluate`）。与 extension 通道一样不占系统鼠标键盘；受控窗口可见但 Playwright 默认不抢焦点，评审期间不要最小化或手动操作它。同一站点只开一个标签页，评审完关闭自己开的标签页。
+
+**与 extension 通道的已知差异**（站点级行为以下表为准，与 extension 实测不一致时以当次页面为准）：
+
+- 文本输入走 `browser_type` / `browser_fill_form`（底层 `fill` / `type`），不是 `tab.paste`。长于站点内联阈值的输入是否转附件，按填充后的页面状态判断，不按字符数猜。
+- 该通道没有 ChatGPT 的 GitHub 连接器自检能力差异：连接器是否挂上仍看 composer 标签，与本节无关；但 Playwright 下 composer 的菜单文案和 DOM 结构需在首次使用时读一次确认。
+- 它复用的是**本 profile 的**登录态，不是用户正在用的浏览器会话；账号归属以用户在该 profile 里登录的账号为准，评审记录写「Playwright MCP 持久化 profile + 哪个账号」。
+
+**2027-01-01 实测（#204，6,336 字符单文件级 diff，Playwright MCP 0.0.88 / Chrome 159）**——与 extension 通道的行为差异比预期大，逐站记录：
+
+| 站点 | 6.3K 输入是否转附件 | 提交方式 | 结果 | 与 extension 实测的差异 |
+|---|---|---|---|---|
+| DeepSeek | **否**，整段内联 textarea | Enter 直接提交，URL 变 `/a/chat/s/...` | 约 90 秒内 `complete`，契约 JSON | extension 下 `2.56KB` 即转附件、附件模式 Enter 空操作；Playwright 下 6.3K 仍内联，Enter 有效 |
+| ChatGLM | **否**，整段内联 textarea | Enter 直接提交，URL 变 `/chat/general/...` | 约 20 秒稳定，`complete`，契约 JSON | extension 下 `2.08KB` 即转附件；Playwright 下 6.3K 仍内联。页面常驻「停止生成」按钮，**不是**生成态标志；生成态看「正在思考」 |
+| Kimi | **否**，`fill` 写入 Lexical 成功 | Enter 提交，URL 变 `/chat/...` | **未参与（超时）**：90 秒内进 Agent 模式「正在运行终端命令…」，无可读评审输出 | Edge 下 textbox 读 0 / 转附件的现象**未复现**；但 Agent 模式会尝试跑终端命令，网页沙箱里拿不到仓库 |
+| qianwen.com | **否**，整段内联 Slate | Enter 提交，URL 变 `/chat/...` | **未参与（超时）**：90 秒内进 Agent 工作区模式（「已加载技能」「正在思考中」），无可读输出 | 同上 |
+| chat.qwen.ai | **否**，整段内联 textarea | Enter 提交，URL 变 `/c/...` | **未参与（超时）**：90 秒内进 Agent 模式（「跳过」按钮 + 步骤标题轮换），无可读输出 | 同上 |
+
+规律：Playwright 通道下，**三个 Agent 化站点（Kimi / qianwen.com / chat.qwen.ai）对 6.3K 的 diff 全部进入 Agent 模式并在 90 秒内超时**；两个直接回答站点（DeepSeek / ChatGLM）正常给出契约 JSON。这不是随机失败，是站点产品形态差异。解法是给 Agent 化站点的 prompt 加「不要调用工具」约束，实测见下。
+
+**「不要调用工具」约束实测（2027-01-01，同 PR 同 diff，prompt 6,618 字符）**——约束放在评审要求最前面、用肯定句，并附上测试断言摘要切断「去找测试文件」的动机：
+
+| 站点 | 约束是否生效 | 结果 |
+|---|---|---|
+| Kimi | **是**：全程无「运行终端命令」 | **20 秒收尾**，`complete`，契约 JSON——从上一轮 90 秒超时变成最快的一路 |
+| qianwen.com | **是**：页面显示「已完成 · 用时39秒」，无「已加载技能 / 工作区」 | **39 秒收尾**，`complete`，契约 JSON |
+| chat.qwen.ai | **否**：「跳过」按钮与步骤标题持续存在 | **未参与（超时）**：90 秒内无任何回答输出，`"schema_version"` 只在用户消息里出现一次 |
+| ChatGPT | **是**（无思考步骤展示） | **提交后约 90 秒内已出完整回答**，`complete`，`findings: []`。新版 ChatGPT 去掉了 `#prompt-textarea` id 与 `[data-message-author-role]` 属性：composer 用 `div.ProseMirror[contenteditable="true"]`，回答落在「ChatGPT 说：」之后，用 `lastIndexOf('=== unified diff 结束 ===')` 切分 |
+| Grok | **是**：先展示「规划下一步行动 → Evaluating… → Confirming…」内置思考步骤，无工具调用 | **约 40 秒收尾**，`complete`，契约 JSON。composer 是 `div.tiptap.ProseMirror[role="textbox"]`；页面上有一个 `aria-hidden="true"` 的诱饵 `textarea`，用 `textarea` 选择器会超时。Cookie 横幅先点「Dismiss cookie notice」 |
+
+结论：约束对 Kimi 和 qianwen.com **有效且快**；对 chat.qwen.ai **无效**——它无视 prompt 级约束强制进 Agent 模式，Playwright 下按不可用处理（或等它的产品侧提供关闭 Agent 的开关，本包不替用户点）。候选池里 chat.qwen.ai 仍作 Qwen 备用入口保留，但 Playwright 通道下优先跳过。
+
+站点级事实：**qianwen.com 的回答区会重复渲染用户消息的尾部文本**（diff 内容被折叠展示时 `=== unified diff 结束 ===` 这个 marker 在回答里再出现一次），不能用 `lastIndexOf(marker)` 切分回答；改用「回答容器选择器」或数 `"schema_version"` 出现次数（用户消息 1 次 + 回答 1 次 = 2）判定。
+
+**Playwright 通道候选池覆盖（2027-01-01 实测完毕）**：8 站中 **6 站可用**——DeepSeek、ChatGLM、ChatGPT、Grok 直接回答；Kimi、qianwen.com 需「不要调用工具」约束（见 `prompts.md`）。**chat.qwen.ai 无视约束强制进 Agent 模式**，按不可用处理；Gemini 未登录。默认顺序据此调整：ChatGPT → ChatGLM → Grok → DeepSeek → Kimi（带约束）→ qianwen.com（带约束）→ Gemini（登录后）→ chat.qwen.ai（跳过）。
+
 ## ChatGPT 的 GitHub 连接器
 
 composer 的「添加文件等内容」菜单里列有 GitHub（英文描述形如 `GitHub — Triage PRs, issues, CI, and publish flows`）。**带「连接」标记表示未授权，不带表示已授权**。授权后挂上即可读到 live PR、diff 与 head SHA。
@@ -30,9 +99,13 @@ composer 的「添加文件等内容」菜单里列有 GitHub（英文描述形�
 
 回答里的链接带 `utm_source=chatgpt.com` 只能当作**提示**，不能单独作为连接器取数的证据：模型也可能写出这种链接。判定通道是否真的取回了 live 数据，看它能否按自检要求列出仓库当前开放 PR 的编号与 head SHA，再与 `gh` 的结果逐条比对。
 
-## 通道缺失时
+## 通道缺失时（extension 通道）
 
-每个 Chromium 浏览器要成为通道，缺一不可：**装了 OpenAI 的 ChatGPT 扩展** + **自己的 native messaging 宿主登记**。扩展默认带 `nativeMessaging` 权限；Codex 侧宿主配置 `com.openai.codexextension.json` 的 `allowed_origins` 已包含该扩展 id，所以装好扩展并重启浏览器后通常无需再改宿主文件。
+本节只针对 extension 通道。Playwright MCP 持久化 profile 不依赖浏览器扩展与 native messaging 登记，其缺失原因与修复见上一节。
+
+每个 Chromium 浏览器要成为 extension 通道，缺一不可：**装了 OpenAI 的 ChatGPT 扩展** + **自己的 native messaging 宿主登记** + **当前会话由 Codex Desktop 一类宿主拉起并注入了浏览器访问管道**。扩展默认带 `nativeMessaging` 权限；Codex 侧宿主配置 `com.openai.codexextension.json` 的 `allowed_origins` 已包含该扩展 id，所以装好扩展并重启浏览器后通常无需再改宿主文件。
+
+Orca 等非 Desktop 宿主拉起的 `codex.exe` 不继承 `BROWSER_USE_ACCESS_*` 与管道身份，即使本机装了扩展、Desktop 的管道也在线，`cua.getState()` 仍只返回 `browsers: []` 与 `The browser access host is unavailable`。这不是扩展或 skill 的问题，装扩展解决不了；这类环境直接走 Playwright MCP 持久化 profile。
 
 | 浏览器 | 扩展 | 宿主登记键 |
 |---|---|---|
@@ -69,7 +142,7 @@ Firefox 既没有该扩展通道，也没有可用的原生窗口通道（Window
 
 ## 中文网页账号通道（Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）
 
-这几路与 ChatGPT / Gemini / Grok 一样走同一套 `extension` 型 Chromium 通道：浏览器扩展与宿主登记就绪即可，登录态由浏览器 profile 提供。区别在于它们**都没有 GitHub 连接器**，只能贴文本，因此输入必须自足。
+这几路与 ChatGPT / Gemini / Grok 一样走同一套网页账号通道（extension 通道或 Playwright MCP 持久化 profile，按上面的顺序选），登录态由对应浏览器 profile 提供。区别在于它们**都没有 GitHub 连接器**，只能贴文本，因此输入必须自足。
 
 下表是 2026-12-14 在本机 Chrome（同一 profile，三个账号均已登录）实测到的操作细节，先按它确认入口，再谈评审；2026-12-25 用 PR #69 的分片 diff 复核了 Qwen / DeepSeek / ChatGLM 的长输入路径，并以当次页面结构为准：
 
