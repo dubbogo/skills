@@ -616,7 +616,7 @@
 本地结果：
 
 - `python -m scripts.evals`：21/21 用例通过，0 problems；新增 7 条用例的正负控制均有区分力。
-- Python 3.14 全量 `unittest discover`：580 项通过，50 项按 POSIX、文件系统或可选依赖环境跳过。
+- Python 3.14 全量 `unittest discover`：580 项运行，530 项通过，50 项按 POSIX、文件系统或可选依赖环境跳过（CI 同一提交：Linux 通过 571 / 跳过 9，Windows 通过 531 / 跳过 49）。
 - Python 3.11 新增契约、授权索引与 eval 测试：67 项通过；同一环境下 21/21 决策用例通过。
 - `scripts/validate.py`：11 个包通过；独立打包生成并复验 11 个 zip。
 - `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
