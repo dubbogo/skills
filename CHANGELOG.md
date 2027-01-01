@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+- Add standalone `add-tests`, `debug-system` and `review-security` packages with bilingual trigger terms, independent references, provenance and authorization boundaries. Their workflows cover risk-based test selection and regression negative controls, reproducible root-cause and CI diagnosis, and threat modeling with reachable, confidence-rated security findings.
+- Expand `review-docs` to feature guides and durable technical readouts, adding documentation-impact inventory, reader/task content design, implementation-versus-availability evidence, generated-source handling, visual-evidence checks and reader walkthrough validation.
+- Add deterministic positive/negative decision cases for the new behaviors and contract tests for package metadata, trigger routing and documentation constraints.
+
 ## v0.14.6 - 2027-01-01
 
 - `cross-debate` applies the browser-path reliability rules landed by `web-ai-review` in #211 without copying its classifier: page-level risk checks before sending and reading, user-bubble and attachment content/fingerprint readback, conversation-id verification, `STALE` / `NO_NEW` / `ECHO` / generating-state handling, typed UI warnings with redaction, ChatGPT's `aria-live` completion signal, model-family accounting including the Copilot/OpenAI exception, fenced and anonymized cross-critique input, and cautious per-site frequency and 24-hour cooldown limits. It points to `../web-ai-review/scripts/validate_answer.py` only when the packages are adjacent and records a manual-check fallback otherwise. Similarity, length, banner and frequency thresholds remain explicitly pending real-site measurement and are not copied as cross-site rules.

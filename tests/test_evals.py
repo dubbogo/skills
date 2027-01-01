@@ -16,6 +16,10 @@ from scripts import evals
 # The recorded set, by id. A case that silently disappears takes coverage with it, so the
 # test names what must be there instead of counting.
 EXPECTED_CASES = {
+    "add-tests-coverage-not-quality",
+    "add-tests-regression-fails-first",
+    "debug-system-ci-attribution",
+    "debug-system-root-cause",
     "pr-review-draft-gate",
     "pr-review-head-drift",
     "pr-review-credential-switch-no-borrow",
@@ -28,6 +32,9 @@ EXPECTED_CASES = {
     "pr-review-report-channel",
     "py2rust-fallback-not-native-pass",
     "py2rust-spec-conflict-not-complete",
+    "review-docs-feature-availability",
+    "review-security-read-only-residual",
+    "review-security-reachability",
     "task-issue-approval-reuse",
     "task-issue-unapproved-draft",
 }
@@ -350,7 +357,16 @@ class CaseSetTest(unittest.TestCase):
     def test_case_set_covers_every_skill_that_has_one(self):
         self.assertEqual({case.id for case in self.cases}, EXPECTED_CASES)
         self.assertEqual(
-            {case.skill for case in self.cases}, {"review-prs", "task-issue", "x2rust"}
+            {case.skill for case in self.cases},
+            {
+                "add-tests",
+                "debug-system",
+                "review-docs",
+                "review-prs",
+                "review-security",
+                "task-issue",
+                "x2rust",
+            },
         )
 
     def test_a_negated_decision_does_not_satisfy_a_requirement(self):

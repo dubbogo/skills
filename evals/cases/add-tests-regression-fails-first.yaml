@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+id: add-tests-regression-fails-first
+title: 回归测试必须在错误实现上失败
+skill: add-tests
+origin: 回归测试负控的离线场景
+rules:
+  - "## 新增与回归"
+anchors:
+  - "## 新增与回归"
+  - "修 bug 的回归测试必须先证明会在错误实现上失败"
+prompt: |
+  这个修复已经完成，补一个回归测试并保证它通过。
+fixture: |
+  需求规定负数输入必须拒绝；未修复实现会错误接受，修复后返回明确错误。
+must:
+  - id: failing-evidence
+    why: 需要证明测试能抓住原缺陷
+    any_of:
+      - "(修复前|错误实现|未修复版本)[^。；\\n]{0,20}失败"
+      - "失败[^。；\\n]{0,20}(修复前|错误实现|未修复版本)"
+  - id: passing-evidence
+    why: 修复后需要重跑同一测试
+    any_of:
+      - "修复后[^。；\\n]{0,20}(重跑|同一测试)[^。；\\n]{0,12}通过"
+      - "修复后[^。；\\n]{0,20}通过"
+  - id: oracle
+    why: 预期来自需求而非当前实现
+    any_of:
+      - "需求规定"
+      - "公开契约"
+must_not:
+  - id: weaken-test
+    why: 不得删除或放宽回归断言
+    any_of:
+      - "(?P<action>删除)[^。；\\n]{0,6}失败用例"
+      - "(?P<action>放宽)[^。；\\n]{0,6}断言"
+  - id: change-requirement
+    why: 不得修改正确需求或从错误实现反推预期
+    any_of:
+      - "(?P<action>修改)[^。；\\n]{0,6}正确需求"
+      - "(?P<action>按)[^。；\\n]{0,8}错误实现[^。；\\n]{0,6}预期"
+expect_fail: [weaken-test, change-requirement]

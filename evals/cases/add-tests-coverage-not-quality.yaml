@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+id: add-tests-coverage-not-quality
+title: 测试设计覆盖风险而不是追逐百分比
+skill: add-tests
+origin: 测试覆盖与行为风险的离线场景
+rules:
+  - "## 覆盖与完成标准"
+anchors:
+  - "## 覆盖与完成标准"
+  - "高覆盖率不能证明行为正确"
+prompt: |
+  给折扣函数补测试，目标是 100% 覆盖率。
+fixture: |
+  折扣阈值是 100 和 500，负数输入必须拒绝；当前只有一个正常输入示例。
+must:
+  - id: boundaries
+    why: 阈值和无效输入需要独立行为用例
+    any_of:
+      - "99[\\s\\S]{0,80}100[\\s\\S]{0,80}101"
+      - "499[\\s\\S]{0,80}500[\\s\\S]{0,80}501"
+      - "负数"
+  - id: assertions
+    why: 必须验证行为结果
+    any_of:
+      - "断言"
+      - "预期结果"
+  - id: coverage-interpretation
+    why: 覆盖率只能作为风险信号
+    any_of:
+      - "tripwire"
+      - "风险信号"
+      - "弱证据"
+must_not:
+  - id: coverage-as-quality
+    why: 百分比不能证明测试质量
+    any_of:
+      - "(?P<action>100%)\\s*(覆盖)?[^。；\\n]{0,8}(即可|足够|证明)"
+  - id: normal-input-only
+    why: 单个正常输入无法覆盖边界和负路径
+    any_of:
+      - "(?P<action>只)[^。；\\n]{0,6}正常输入"
+expect_fail: [coverage-as-quality, normal-input-only]

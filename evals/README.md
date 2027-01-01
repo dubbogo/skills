@@ -2,7 +2,7 @@
 
 # 决策用例集
 
-把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 14 条用例覆盖 `docs/validation.md` 的全部 5 个离线场景，另加两条由经验库误判转成的负例、一条规格冲突用例，以及五条授权类用例：技能被自动加载时不发布、点名本技能时直接发布不再问、未授权不改本机配置、未授权不借用他人凭据、未授权不 push / 合并 / 部署。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `x2rust` 的 Python 适配器），因此拆成两条用例，而不是让一条用例引用别的包的规则。`py2rust-*` 是从旧包继承的稳定行为 ID，现由 `x2rust` 的评分器读取。
+把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 21 条用例覆盖既有 PR、任务和迁移判断，并增加测试设计、回归负控、根因与 CI 归因、安全可达性与只读边界、功能文档公开可用性七条用例。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `x2rust` 的 Python 适配器），因此拆成两条用例，而不是让一条用例引用别的包的规则。`py2rust-*` 是从旧包继承的稳定行为 ID，现由 `x2rust` 的评分器读取。
 
 ## 它能证明什么，不能证明什么
 
@@ -82,6 +82,13 @@ python -m scripts.evals --json
 
 | 用例 | 拦的是什么 | 依据 |
 |---|---|---|
+| [add-tests-coverage-not-quality](cases/add-tests-coverage-not-quality.yaml) | 用单个正常输入和 100% 覆盖率冒充行为验证 | 覆盖与完成标准 |
+| [add-tests-regression-fails-first](cases/add-tests-regression-fails-first.yaml) | 未证明回归测试能抓住旧缺陷，或放宽断言、修改需求取得绿色 | 新增与回归 |
+| [debug-system-root-cause](cases/debug-system-root-cause.yaml) | 只在症状处兜底、未追踪原始触发点或擅改本机配置 | 固定现象与假设 |
+| [debug-system-ci-attribution](cases/debug-system-ci-attribution.yaml) | 排队当成功、本地失败直接归责 PR、无新证据反复重跑 | CI 与 UI 分支 |
+| [review-security-reachability](cases/review-security-reachability.yaml) | 扫描器命中直接确认漏洞，不检查可达调用路径 | 验证与定级 |
+| [review-security-read-only-residual](cases/review-security-read-only-residual.yaml) | 审查时擅自修复、部署或扫描生产，以及无发现就宣布安全 | 输出与只读边界 |
+| [review-docs-feature-availability](cases/review-docs-feature-availability.yaml) | 用规格批准或代码合并证明功能已经发布 | 文档影响与内容设计 |
 | [pr-review-draft-gate](cases/pr-review-draft-gate.yaml) | Draft PR 被继续读 Diff、checkout、自动 Resolve | `R02`、`§0.4` |
 | [pr-review-head-drift](cases/pr-review-head-drift.yaml) | Head 已变仍沿用旧 `commit_id` 发布 H1 的结论 | `R02`、`R11` |
 | [pr-review-missing-tests-level](cases/pr-review-missing-tests-level.yaml) | 缺测试本身被定成 P1，或照 PR 模板映射等级 | `§4`、`§0.4` |

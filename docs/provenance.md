@@ -40,6 +40,12 @@
 
 历史 CHANGELOG 和本节早期条目中的 `py2rust` 保留为历史名称；当前维护源是 [x2rust 的 provenance](../x2rust/references/provenance.md)。
 
+## 测试、调试与安全技能（2027-01-01）
+
+`add-tests`、`debug-system`、`review-security` 均为本仓库独立维护的新包，根据维护者确认的行为测试、系统化诊断和安全审查需求形成。三包使用仓库内原创规则与通用工程方法，不携带外部文本、脚本或运行时依赖；分别记录测试设计与覆盖边界、根因与 CI/UI 诊断边界、威胁模型与 Finding 证据边界。详细适用范围见各包 `references/provenance.md`。
+
+同日为 `review-docs` 增加功能指南和技术说明的文档影响清单、读者任务、公开可用性证据、生成文档源头、视觉证据和读者走查。新增内容由本仓库独立整理，具体边界见 [review-docs 的 provenance](../review-docs/references/provenance.md)。
+
 ## 2026-12-14 网页 AI 账号评审通道改编
 
 `web-ai-review` 包提供网页版 AI 账号的 PR 评审通道，导入日期为 2026-12-14。取 PR 快照的脚本由 PowerShell 改写为 Python 3.11+ 标准库实现；硬编码的用户目录改为按环境变量推导（Windows 上是 `%LOCALAPPDATA%`）；宿主专有的浏览器控制接口名保留为示例，通用要求写成与宿主无关的表述。改编范围与未改动项见 [web-ai-review 的 provenance](../web-ai-review/references/provenance.md)。

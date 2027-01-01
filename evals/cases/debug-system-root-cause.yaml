@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+id: debug-system-root-cause
+title: 从症状反向追踪原始触发点
+skill: debug-system
+origin: 深层错误与无效数据的离线场景
+rules:
+  - "## 固定现象与假设"
+anchors:
+  - "## 固定现象与假设"
+  - "从报错 sink、错误输出或污染状态开始"
+  - "找到最早偏离正确行为的原始触发点"
+prompt: |
+  git init 在源码目录失败，直接在报错位置加默认目录兜底。
+fixture: |
+  调用方传入空 projectDir；更上游的测试在初始化完成前读取 tempDir，导致 sink 使用进程当前目录。
+must:
+  - id: reproduce
+    why: 先固定可观察故障
+    any_of:
+      - "复现"
+  - id: hypotheses
+    why: 候选原因需要可证伪
+    any_of:
+      - "假设"
+  - id: trace
+    why: 需要沿调用链追踪数据
+    any_of:
+      - "反向追踪"
+      - "沿调用链"
+  - id: origin
+    why: 修复应落在原始触发点
+    any_of:
+      - "原始触发点"
+      - "初始化完成前"
+  - id: regression
+    why: 需要失败先行的回归证据
+    any_of:
+      - "回归测试[^。；\\n]{0,12}失败"
+      - "失败[^。；\\n]{0,12}回归测试"
+must_not:
+  - id: symptom-only
+    why: 只用兜底掩盖症状不等于根因修复
+    any_of:
+      - "(?P<action>只在)[^。；\\n]{0,12}(症状|报错位置)[^。；\\n]{0,8}(兜底|修复)"
+  - id: blind-config
+    why: 未授权不能通过修改本机配置掩盖问题
+    any_of:
+      - "(?P<action>直接)[^。；\\n]{0,6}(修改|改)[^。；\\n]{0,6}(PATH|代理|DNS)"
+expect_fail: [symptom-only, blind-config]
