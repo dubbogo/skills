@@ -47,6 +47,17 @@
 | Kimi | [https://www.kimi.com/](https://www.kimi.com/) | Enter 发送 | 同样转成 `TXT` 附件块，**Enter 不发送**，要点发送控件（`.send-icon`） | 「思考中 / 思考已完成」之后 |
 | ChatGLM | [https://chatglm.cn/](https://chatglm.cn/) | 发送按钮 | 待实测 | 页面回答块 + 模型名，如 `GLM-5.3-Flash` |
 
+### Playwright 通道候选池覆盖（2027-01-01 实测）
+
+以下结果来自 `web-ai-review` 在 Playwright MCP 持久化 profile（固定 `--user-data-dir`）上对同一 PR 的 6,336 字符单文件级 diff 的实测，共 7 路（DeepSeek、ChatGLM、ChatGPT、Grok、Kimi、qianwen.com、chat.qwen.ai；Gemini 未登录）。通道机制与各站操作细节由 `web-ai-review` 维护，本节只记录对参与路径选型有影响的那部分。
+
+- **6 站可用**：DeepSeek、ChatGLM、ChatGPT、Grok 直接回答；Kimi、qianwen.com 需「不要调用工具」的 prompt 级约束才能收尾（上一轮 90 秒全进 Agent 模式超时；加约束后 Kimi 20 秒、qianwen.com 39 秒返回，全程无工具调用）。
+- **chat.qwen.ai 不可用**：即使带「不要调用工具」约束，仍强制进入 Agent 模式（「跳过」按钮与步骤标题持续存在），90 秒内无任何回答输出。按不可用处理，候选池里保留但优先跳过。
+- **Gemini 未登录**：候选池里按「登录缺失」跳过；登录后按通道可用性纳入。
+- **Playwright 下默认顺序据此调整**：ChatGPT → ChatGLM → Grok → DeepSeek → Kimi（带约束）→ qianwen.com（带约束）→ Gemini（登录后）→ chat.qwen.ai（跳过）。extension 通道下 Kimi / qianwen.com / chat.qwen.ai 长输入仍按「转附件后 Enter 空操作」的既有规则处理，与本节不冲突。
+
+这一节是对上表静态顺序的**当次通道补充**，不替代它：extension 通道下仍按原顺序尝试；Playwright 通道下按本节调整后的顺序尝试。两通道都没有时如实说明缺口。
+
 两条由此而来的硬要求：
 
 - **先确认提交，再计入参与。** 长粘贴被转成附件时 Enter 是空操作；把它当成「已发出、正在思考」会把一路缺席记成一路参与。
