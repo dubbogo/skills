@@ -1,5 +1,5 @@
 ---
-name: review-docs
+name: write-docs
 description: Use when preparing source-backed release notes, feature guides, migration guides, API docs, or durable technical readouts. 触发词：发布说明、功能文档、使用指南、迁移指南、API 文档、技术说明、整理成文档、changelog、release notes、documentation。一般文字润色、代码注释与文档 PR 评审不适用。
 license: Apache-2.0
 ---

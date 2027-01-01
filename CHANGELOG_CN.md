@@ -6,6 +6,9 @@
 
 ## 未发布
 
+- 将 `review-docs` 更名为 `write-docs`，使包名与实际职责一致：起草并核查文档，而已有文档审查或文档 PR 评审仍归 `review-prs`。同步更新目录、frontmatter `name`、`agents/openai.yaml` 调用提示、`review-prs` 可选协作者引用、授权索引和 eval 用例与 controls。已安装副本需删除旧的 `review-docs` 目录，并把 `$review-docs` 调用改为 `$write-docs`。
+- 基于源码证据改进 `README.md` 与 `README_CN.md`：修正把 `write-docs` 当评审工具、把受 PR 门禁限制的评审命令用于非 PR `main` 代码的示例；写明 `web-ai-review` 自带 Python 3.11+ 辅助脚本（仅十个包是纯说明文本）；在概览与表格中体现 `task-issue` 的交付终点与交接；对齐中英文段落顺序；补充各运行时技能发现目录说明。
+
 ## v0.14.7 - 2027-01-01
 
 - 新增可独立分发的 `add-tests`、`debug-system`、`review-security` 包，包含中英文触发词、独立参考资料、provenance 和授权边界；分别覆盖风险驱动测试与回归负控、可复现的根因与 CI 诊断、威胁建模与可达安全 Finding 分级。

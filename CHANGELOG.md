@@ -6,6 +6,9 @@
 
 ## Unreleased
 
+- Rename `review-docs` to `write-docs` so the package name matches its scope: drafting and fact-checking documentation, while reviewing existing documents or documentation PRs stays with `review-prs`. Update the directory, frontmatter `name`, `agents/openai.yaml` prompt, `review-prs` optional-collaborator references, authorization index and eval case/controls together. Installed copies must remove the old `review-docs` directory and switch `$review-docs` invocations to `$write-docs`.
+- Improve `README.md` and `README_CN.md` from source evidence: stop telling readers to review documentation with `write-docs` or review non-PR `main` code with PR-gated review commands, state that `web-ai-review` ships Python 3.11+ helper scripts (only ten packages are instruction-only), include `task-issue` delivery endpoints and handoff in the overview, align the paragraph order across both languages, and document runtime-specific skill discovery directories.
+
 ## v0.14.7 - 2027-01-01
 
 - Add standalone `add-tests`, `debug-system` and `review-security` packages with bilingual trigger terms, independent references, provenance and authorization boundaries. Their workflows cover risk-based test selection and regression negative controls, reproducible root-cause and CI diagnosis, and threat modeling with reachable, confidence-rated security findings.

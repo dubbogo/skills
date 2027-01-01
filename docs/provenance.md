@@ -44,7 +44,7 @@
 
 `add-tests`、`debug-system`、`review-security` 均为本仓库独立维护的新包，根据维护者确认的行为测试、系统化诊断和安全审查需求形成。三包使用仓库内原创规则与通用工程方法，不携带外部文本、脚本或运行时依赖；分别记录测试设计与覆盖边界、根因与 CI/UI 诊断边界、威胁模型与 Finding 证据边界。详细适用范围见各包 `references/provenance.md`。
 
-同日为 `review-docs` 增加功能指南和技术说明的文档影响清单、读者任务、公开可用性证据、生成文档源头、视觉证据和读者走查。新增内容由本仓库独立整理，具体边界见 [review-docs 的 provenance](../review-docs/references/provenance.md)。
+同日为 `review-docs` 增加功能指南和技术说明的文档影响清单、读者任务、公开可用性证据、生成文档源头、视觉证据和读者走查。新增内容由本仓库独立整理，具体边界见 [write-docs 的 provenance](../write-docs/references/provenance.md)。
 
 ## 交付、技能评估、MCP 与工作流增强（2027-01-01）
 
@@ -132,3 +132,9 @@ TypeScript、Go、Java 的 Planned 分析参考见 [x2rust 的 provenance](../x2
 实现：`cross-debate/SKILL.md` 与 `references/web-hosted-participants.md` 增加发送前页面风控、提交后气泡 / 附件读回、对话 id 核对、读取后 `STALE` / `NO_NEW` / `ECHO` / 过渡态处理、UI 警告三分类与脱敏、ChatGPT `aria-live` 完成信号、模型家族表、交叉质询围栏与隐藏作者、频率上限与 24 小时冷却。两包相邻时只指向 `../web-ai-review/scripts/validate_answer.py`，不复制脚本；独立安装时按同一规则手动检查并记录。
 
 边界：没有引入 `web-ai-review` 的 PR finding JSON 契约，`ok` 仍只是机械粗筛。分类器的相似度、长度与横幅阈值没有复制到 `cross-debate`；真实站点误报 / 漏报率与频率上限安全性均标为待实测。数据边界、点名后的网页降级同意范围、三账号下限、只读发布边界、时间预算与独立立场隔离不变。
+
+## 2027-01-01 `review-docs` → `write-docs` 更名
+
+按维护者决策，将 `review-docs` 更名为 `write-docs`：包目录、frontmatter `name`、`agents/openai.yaml` 的 `default_prompt`、`review-prs` 可选领域协作引用、授权索引和 eval 用例（含 controls 文件名）同步更新。更名原因是 `review-` 前缀容易与文档评审混淆，README 阶段收尾示例曾因此把 `review-docs` 写成评审文档的工具；包职责未变，仍是基于证据撰写并核查文档，文档审查与文档 PR 评审结论仍归 `review-prs`。包内规则与来源范围未变，见 [write-docs 的 provenance](../write-docs/references/provenance.md)。
+
+历史 CHANGELOG、`docs/validation.md` 和本文件早期条目中的 `review-docs` 保留为历史名称；当前维护源是 `write-docs/`。
