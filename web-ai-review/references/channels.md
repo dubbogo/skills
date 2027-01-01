@@ -62,6 +62,18 @@ args = [
 - 该通道没有 ChatGPT 的 GitHub 连接器自检能力差异：连接器是否挂上仍看 composer 标签，与本节无关；但 Playwright 下 composer 的菜单文案和 DOM 结构需在首次使用时读一次确认。
 - 它复用的是**本 profile 的**登录态，不是用户正在用的浏览器会话；账号归属以用户在该 profile 里登录的账号为准，评审记录写「Playwright MCP 持久化 profile + 哪个账号」。
 
+**2027-01-01 实测（#204，6,336 字符单文件级 diff，Playwright MCP 0.0.88 / Chrome 159）**——与 extension 通道的行为差异比预期大，逐站记录：
+
+| 站点 | 6.3K 输入是否转附件 | 提交方式 | 结果 | 与 extension 实测的差异 |
+|---|---|---|---|---|
+| DeepSeek | **否**，整段内联 textarea | Enter 直接提交，URL 变 `/a/chat/s/...` | 约 90 秒内 `complete`，契约 JSON | extension 下 `2.56KB` 即转附件、附件模式 Enter 空操作；Playwright 下 6.3K 仍内联，Enter 有效 |
+| ChatGLM | **否**，整段内联 textarea | Enter 直接提交，URL 变 `/chat/general/...` | 约 20 秒稳定，`complete`，契约 JSON | extension 下 `2.08KB` 即转附件；Playwright 下 6.3K 仍内联。页面常驻「停止生成」按钮，**不是**生成态标志；生成态看「正在思考」 |
+| Kimi | **否**，`fill` 写入 Lexical 成功 | Enter 提交，URL 变 `/chat/...` | **未参与（超时）**：90 秒内进 Agent 模式「正在运行终端命令…」，无可读评审输出 | Edge 下 textbox 读 0 / 转附件的现象**未复现**；但 Agent 模式会尝试跑终端命令，网页沙箱里拿不到仓库 |
+| qianwen.com | **否**，整段内联 Slate | Enter 提交，URL 变 `/chat/...` | **未参与（超时）**：90 秒内进 Agent 工作区模式（「已加载技能」「正在思考中」），无可读输出 | 同上 |
+| chat.qwen.ai | **否**，整段内联 textarea | Enter 提交，URL 变 `/c/...` | **未参与（超时）**：90 秒内进 Agent 模式（「跳过」按钮 + 步骤标题轮换），无可读输出 | 同上 |
+
+规律：Playwright 通道下，**三个 Agent 化站点（Kimi / qianwen.com / chat.qwen.ai）对 6.3K 的 diff 全部进入 Agent 模式并在 90 秒内超时**；两个直接回答站点（DeepSeek / ChatGLM）正常给出契约 JSON。这不是随机失败，是站点产品形态差异。给 Agent 化站点的 prompt 要么显式要求「不要调用工具、不要运行命令，直接基于给定 diff 作答」，要么把预算放到大请求 300 秒；两者都未验证，首次使用前先试前者。
+
 ## ChatGPT 的 GitHub 连接器
 
 composer 的「添加文件等内容」菜单里列有 GitHub（英文描述形如 `GitHub — Triage PRs, issues, CI, and publish flows`）。**带「连接」标记表示未授权，不带表示已授权**。授权后挂上即可读到 live PR、diff 与 head SHA。
