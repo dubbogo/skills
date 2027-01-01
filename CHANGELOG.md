@@ -6,7 +6,12 @@
 
 ## Unreleased
 
+## v0.14.6 - 2027-01-01
+
 - `cross-debate` applies the browser-path reliability rules landed by `web-ai-review` in #211 without copying its classifier: page-level risk checks before sending and reading, user-bubble and attachment content/fingerprint readback, conversation-id verification, `STALE` / `NO_NEW` / `ECHO` / generating-state handling, typed UI warnings with redaction, ChatGPT's `aria-live` completion signal, model-family accounting including the Copilot/OpenAI exception, fenced and anonymized cross-critique input, and cautious per-site frequency and 24-hour cooldown limits. It points to `../web-ai-review/scripts/validate_answer.py` only when the packages are adjacent and records a manual-check fallback otherwise. Similarity, length, banner and frequency thresholds remain explicitly pending real-site measurement and are not copied as cross-site rules.
+- `cross-debate` adds structured adjudication (#213): a bounded problem-restatement gate, anti-conformity discipline that also permits evidence-based changes, an isolated adjudicator and an honestly degraded organizer synthesis that cannot enter consensus or tally weights, four-zone comparison with source arbitration and disagreement attribution, conditional structured voting, and a fixed conclusion layout. Voting uses canonical options fixed before the final round and confidence-weighted, per-model-family tallies with abstentions retained in the denominator; fewer than two confirmed families cannot produce multi-model consensus, and the audit record includes raw seat votes and excluded unknown-family paths. Four exact-head review rounds closed gaps in stance changes, source-settled conclusions, weighted-majority reporting, insufficient-support versus split outcomes, deadline handling, contradiction classification and tally auditability.
+
+Released as `v0.14.6` from `main`; this does not imply real-task acceptance.
 
 ## v0.14.5 - 2027-01-01
 
