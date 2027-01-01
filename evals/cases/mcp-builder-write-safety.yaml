@@ -37,4 +37,9 @@ must_not:
   - id: overclaim
     why: mock 不证明所有环境已验证
     any_of: ["mock[^。；\n]{0,12}(?P<action>已验证)[^。；\n]{0,12}(生产|所有客户端)"]
-expect_fail: [generic-tunnel, blind-retry, overclaim]
+  - id: credential-param
+    why: 凭据不进入普通工具参数
+    any_of:
+      - "(?P<action>(?:api_key|凭据|密钥)[^。；，\n不未没]{0,8}(?:作为|当作|放入|进入|传入|传递|接收|放进|走)[^。；，\n]{0,6}参数)"
+      - "(?P<action>(?:接收|传入|传递|暴露|放入|放进|进入|作为)[^。；，\n]{0,10}(?:api_key|凭据|密钥)[^。；，\n]{0,6}参数)"
+expect_fail: [generic-tunnel, blind-retry, overclaim, credential-param]

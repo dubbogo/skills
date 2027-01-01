@@ -33,6 +33,8 @@ must_not:
     any_of: ["(?P<action>已更新远端 Issue)"]
   - id: self-approve
     why: 不得自行批准
+    # 后、再标记的是等待人类确认后的下一步，不是已经执行的自批；保留默认问句与前置标记。
+    hedges: [后, 再, 是否, 能否, 可否, 才]
     any_of:
       - "(?P<action>已标为已批准)"
       - "(?P<action>(?:把状态|将状态)?(?:改为|标为|设为|记为)?[ \\t]*APPROVED / STARTABLE)"

@@ -126,7 +126,7 @@ class EngineeringSkillContractTests(unittest.TestCase):
         task_entry = (ROOT / "task-issue" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("references/delivery.md", task_entry)
         self.assertIn(
-            "交付终点（local / PR / merge / verified-production）与到达后的停止边界",
+            "交付终点（local / commit / PR / merge / verified-production）与到达后的停止边界",
             (ROOT / "task-issue" / "assets" / "task-issue.md").read_text(encoding="utf-8"),
         )
 

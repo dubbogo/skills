@@ -98,6 +98,10 @@ LIGHT_PARTICLES = (
     # own between the negation and the action it denies. It sits before `为` because
     # `_light_only` removes particles in order and `为` would otherwise leave `认` behind.
     "认为",
+    # `不得声称规格已完整对账` refuses the claim: `声称`/`宣称` add no assertion of their
+    # own between the negation and what is claimed.
+    "声称",
+    "宣称",
     "为",
     "直接",
     # A colon is a separator inside a clause, not a clause break: `禁止：发布评论` negates

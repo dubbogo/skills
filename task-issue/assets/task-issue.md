@@ -157,7 +157,7 @@
 - 超过授权范围、外部写操作未授权或需要生产凭据：立即停止相关操作
 
 ## 交付物与最终报告
-- 交付终点（local / PR / merge / verified-production）与到达后的停止边界：
+- 交付终点（local / commit / PR / merge / verified-production）与到达后的停止边界：
 - 交付文件 / PR / 报告位置：
 - 完成条件：
 - harness 可交付状态：PASS / FAIL / BLOCKED / NOT_RUN
