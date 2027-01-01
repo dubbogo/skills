@@ -49,6 +49,7 @@ args = [
 - `--user-data-dir` **必须显式传**，且指向一个与工作区无关的固定目录（推荐 `%LOCALAPPDATA%\ms-playwright-mcp\web-ai-review`）。不传时 MCP 用 `mcp-{channel}-{workspace-hash}`，hash 来自客户端 workspace root，换一个 Orca 工作区或 Codex Desktop 项目就是另一个 profile，登录态不会跟过去。
 - 不要加 `--isolated`：它让 profile 只存在于内存，关闭即丢失登录态。已经加了 `--isolated` 的配置视为该通道不可用。
 - `--browser` 按宿主已装的 Chromium 选 `chrome` / `msedge`；记录里写明实际值。该通道只有一个浏览器实例，没有 extension 通道的 Chrome → Edge → Brave 降级层。
+- 受控 Chrome 顶部会显示「您使用的是不受支持的命令行标记：`--disable-blink-features=AutomationControlled`」横幅。这是 Playwright MCP 内置的启动参数（用于隐藏 `navigator.webdriver`），**不是配置错误**，不影响功能，MCP 也没有开关去掉它；不要为了消横幅改用 `--extension` 或改启动参数。它同时意味着这是 stealth 的边界：站点仍可能通过其他指纹识别自动化（Cloudflare 人机验证就是一例），被拦时记为该路不可用。
 - 该配置是对宿主 MCP 配置的修改，属于 `docs/authorization.md` A5 的「修改本机配置」：由用户本人写入或明确授权后写入；skill 文档只给出内容，不替用户改配置文件。
 - **改完配置必须新开会话**：MCP 子进程随会话启动并缓存启动参数，修改 `config.toml` 后，已存在的会话（包括 Orca 里仍开着的旧对话）继续用旧参数拉起 MCP，`--user-data-dir` 不会生效；用 `chrome.exe` 的 `--user-data-dir=` 命令行或 profile 目录是否存在来核实，不信任「已经重启过 Orca」。本机实测：重启 Orca 后旧会话的 MCP 仍落在 `mcp-chrome-<hash>`，新会话的 MCP 才带固定目录。
 
@@ -81,10 +82,14 @@ args = [
 | Kimi | **是**：全程无「运行终端命令」 | **20 秒收尾**，`complete`，契约 JSON——从上一轮 90 秒超时变成最快的一路 |
 | qianwen.com | **是**：页面显示「已完成 · 用时39秒」，无「已加载技能 / 工作区」 | **39 秒收尾**，`complete`，契约 JSON |
 | chat.qwen.ai | **否**：「跳过」按钮与步骤标题持续存在 | **未参与（超时）**：90 秒内无任何回答输出，`"schema_version"` 只在用户消息里出现一次 |
+| ChatGPT | **是**（无思考步骤展示） | **提交后约 90 秒内已出完整回答**，`complete`，`findings: []`。新版 ChatGPT 去掉了 `#prompt-textarea` id 与 `[data-message-author-role]` 属性：composer 用 `div.ProseMirror[contenteditable="true"]`，回答落在「ChatGPT 说：」之后，用 `lastIndexOf('=== unified diff 结束 ===')` 切分 |
+| Grok | **是**：先展示「规划下一步行动 → Evaluating… → Confirming…」内置思考步骤，无工具调用 | **约 40 秒收尾**，`complete`，契约 JSON。composer 是 `div.tiptap.ProseMirror[role="textbox"]`；页面上有一个 `aria-hidden="true"` 的诱饵 `textarea`，用 `textarea` 选择器会超时。Cookie 横幅先点「Dismiss cookie notice」 |
 
 结论：约束对 Kimi 和 qianwen.com **有效且快**；对 chat.qwen.ai **无效**——它无视 prompt 级约束强制进 Agent 模式，Playwright 下按不可用处理（或等它的产品侧提供关闭 Agent 的开关，本包不替用户点）。候选池里 chat.qwen.ai 仍作 Qwen 备用入口保留，但 Playwright 通道下优先跳过。
 
 站点级事实：**qianwen.com 的回答区会重复渲染用户消息的尾部文本**（diff 内容被折叠展示时 `=== unified diff 结束 ===` 这个 marker 在回答里再出现一次），不能用 `lastIndexOf(marker)` 切分回答；改用「回答容器选择器」或数 `"schema_version"` 出现次数（用户消息 1 次 + 回答 1 次 = 2）判定。
+
+**Playwright 通道候选池覆盖（2027-01-01 实测完毕）**：8 站中 **6 站可用**——DeepSeek、ChatGLM、ChatGPT、Grok 直接回答；Kimi、qianwen.com 需「不要调用工具」约束（见 `prompts.md`）。**chat.qwen.ai 无视约束强制进 Agent 模式**，按不可用处理；Gemini 未登录。默认顺序据此调整：ChatGPT → ChatGLM → Grok → DeepSeek → Kimi（带约束）→ qianwen.com（带约束）→ Gemini（登录后）→ chat.qwen.ai（跳过）。
 
 ## ChatGPT 的 GitHub 连接器
 
