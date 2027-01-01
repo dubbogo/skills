@@ -608,3 +608,17 @@
 本地结果：`tests/test_web_ai_review_channel_contract.py` 新增 6 个契约用例，连同原有 4 个共 10 例通过；`py -3.14 scripts/validate.py` PASS（8 个包）；`py -3.14 -m ruff check scripts tests` 与 `ruff format --check scripts tests` 通过；Python 3.14 与 `uv run --no-project --python 3.11 --with-requirements requirements-dev.txt` 下的 Python 3.11 全量 `unittest discover` 均为 577 项 OK（各 skip 50）；`py -3.14 -m scripts.package --output-dir dist` 8 个归档 PASS；`py -3.14 -m pip check` 与 `git diff --check` 通过。
 
 边界：本轮只验证文档契约、包结构、离线测试与归档，没有在真实网页账号上重放发送、附件、对话 id、完成公告或警告分类。分类器的相似度、长度与横幅阈值，以及每站频率 / 冷却上限，均明确标为待实测；不能把本地检查写成真实站点行为验收。
+
+## 测试、调试、安全与文档技能（2027-01-01）
+
+实现：新增 `add-tests`、`debug-system`、`review-security` 三个独立包，入口使用中英文触发词和负向边界，并允许正常自动发现。测试包覆盖风险驱动测试选择、回归负控和覆盖信号；调试包覆盖复现、假设实验、根因追踪、CI 归因和 UI 证据；安全包覆盖威胁模型、可达数据流、Finding 置信度和只读边界。`review-docs` 增加功能指南与技术说明、文档影响清单、公开可用性证据、生成文档源头、视觉证据和读者走查。
+
+本地结果：
+
+- `python -m scripts.evals`：21/21 用例通过，0 problems；新增 7 条用例的正负控制均有区分力。
+- Python 3.14 全量 `unittest discover`：582 项运行，532 项通过，50 项按 POSIX、文件系统或可选依赖环境跳过（CI 同一提交：Linux 通过 573 / 跳过 9，Windows 通过 533 / 跳过 49）。
+- Python 3.11 新增契约、授权索引与 eval 测试：67 项通过；同一环境下 21/21 决策用例通过。
+- `scripts/validate.py`：11 个包通过；独立打包生成并复验 11 个 zip。
+- `pip check`、两组 Ruff 检查、Ruff format check 与 `git diff --check` 均通过。
+
+边界：正负控制是人工构造的确定性文本用例，不是模型 transcript；结构测试证明触发词、入口元数据和规则锚点存在，不证明宿主在真实 prompt 上一定选择目标技能。本轮未执行真实故障复现、产品安全测试、文档读者走查或宿主自动发现验收，也未宣称这些运行时行为已经通过。
