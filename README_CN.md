@@ -112,7 +112,7 @@ fi
 cp -R "./$skill_name" "$skill_root/$skill_name"
 ```
 
-**从 `review-docs` 迁移（v0.14.7 之后更名）：** 包目录与调用名由 `review-docs` 改为 `write-docs`。安装 `write-docs` 不会删除已安装的 `review-docs`：两个包会同时被主机发现，旧副本继续生效，`$review-docs` 调用也不会迁移。请从你安装过的每个技能根目录删除旧的 `review-docs`，并把现有调用改为 `$write-docs`。
+**从 `review-docs` 迁移（v0.14.8 起更名）：** 包目录与调用名由 `review-docs` 改为 `write-docs`。安装 `write-docs` 不会删除已安装的 `review-docs`：两个包会同时被主机发现，旧副本继续生效，`$review-docs` 调用也不会迁移。请从你安装过的每个技能根目录删除旧的 `review-docs`，并把现有调用改为 `$write-docs`。
 
 **从 `py2rust` 迁移（v0.6.0）：** v0.6.0 把技能目录从 `py2rust` 重命名为 `x2rust`。安装 `x2rust` 不会删除已安装的 `py2rust`：两个包会同时被主机发现，旧副本继续生效，`$py2rust` 调用也不会迁移。请从技能根目录删除旧的 `py2rust`，并把现有调用改为 `$x2rust`。
 

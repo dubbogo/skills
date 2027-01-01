@@ -112,7 +112,7 @@ fi
 cp -R "./$skill_name" "$skill_root/$skill_name"
 ```
 
-**Migration from `review-docs` (renamed after v0.14.7):** the package directory and invocation name changed from `review-docs` to `write-docs`. Installing `write-docs` does not remove an installed `review-docs`: both packages would be discovered, the stale copy would keep resolving, and `$review-docs` invocations would not migrate. Remove the old `review-docs` directory from each skill root where you installed it and update existing invocations to `$write-docs`.
+**Migration from `review-docs` (renamed in v0.14.8):** the package directory and invocation name changed from `review-docs` to `write-docs`. Installing `write-docs` does not remove an installed `review-docs`: both packages would be discovered, the stale copy would keep resolving, and `$review-docs` invocations would not migrate. Remove the old `review-docs` directory from each skill root where you installed it and update existing invocations to `$write-docs`.
 
 **Migration from `py2rust` (v0.6.0):** v0.6.0 renamed the skill directory from `py2rust` to `x2rust`. Installing `x2rust` does not remove an installed `py2rust`: both packages would be discovered, the stale copy would keep resolving, and `$py2rust` invocations would not migrate. Remove the old `py2rust` directory from your skill root and update existing invocations to `$x2rust`.
 
