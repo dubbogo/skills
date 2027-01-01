@@ -322,6 +322,32 @@ class DataBoundaryTest(unittest.TestCase):
         report = self.snapshot(FakeGitHub(self.module))
         self.assertIs(False, report["repositoryPrivate"])
         self.assertEqual([], report["sensitiveFindings"])
+        self.assertIs(False, report["dryRun"])
+
+    def test_dry_run_runs_every_gate_but_writes_no_diff_file(self):
+        fake = FakeGitHub(self.module)
+        report = self.snapshot(fake, dry_run=True)
+        self.assertTrue(report["dryRun"])
+        self.assertIsNone(report["diffPath"])
+        self.assertEqual(len(DIFF), report["diffCharacters"])
+        self.assertEqual([entry["filename"] for entry in FILES], report["files"])
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
+        # the head-stability re-read still happens in a dry run
+        self.assertEqual(2, len([call for call in fake.calls if call[0][0].endswith("/pulls/14")]))
+
+    def test_dry_run_still_stops_on_a_sensitive_hit(self):
+        class SecretDiffGitHub(FakeGitHub):
+            def __call__(self, args, accept=None):
+                if "/compare/" in args[0]:
+                    self.calls.append((args, accept))
+                    return DIFF + "+password = 'hunter2hunter2'\n"
+                return super().__call__(args, accept)
+
+        fake = SecretDiffGitHub(self.module)
+        with self.assertRaises(SystemExit) as caught:
+            self.snapshot(fake, dry_run=True)
+        self.assertIn("credential or personal-data", str(caught.exception))
+        self.assertEqual([], list(self.out_dir.glob("**/*")))
 
     def test_a_private_repository_stops_before_the_diff_is_fetched(self):
         private = dict(
@@ -553,6 +579,22 @@ class MainTest(unittest.TestCase):
         )
         self.assertEqual(0, status)
         self.assertIn(pulls[0]["title"], output)
+
+    def test_dry_run_without_out_dir_does_not_create_a_temporary_directory(self):
+        fake = FakeGitHub(self.module)
+        with mock.patch.object(self.module.tempfile, "mkdtemp") as make_temp:
+            status, output = self._run_main(
+                "--repo",
+                "dubbogo/nature",
+                "--number",
+                "14",
+                "--dry-run",
+                runner=fake,
+                stream_encoding="utf-8",
+            )
+        self.assertEqual(0, status)
+        self.assertTrue(json.loads(output)["dryRun"])
+        make_temp.assert_not_called()
 
 
 if __name__ == "__main__":

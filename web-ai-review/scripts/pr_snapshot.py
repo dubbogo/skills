@@ -247,12 +247,20 @@ def visibility_problem(meta: dict) -> str | None:
 
 
 def snapshot(
-    repo: str, number: int, out_dir: Path, runner=run_gh, allow_private: bool = False
+    repo: str,
+    number: int,
+    out_dir: Path,
+    runner=run_gh,
+    allow_private: bool = False,
+    dry_run: bool = False,
 ) -> dict:
     """Write the diff of one pull request and describe its exact head.
 
     ``allow_private`` only lifts the private-repository stop; the sensitive
     scan always runs and a hit always stops before the diff is written.
+    ``dry_run`` runs every gate (state, visibility, sensitive scan, head
+    stability) and reports what would be sent, but writes no diff file; the
+    caller uses it to show the user the file list and sizes before sending.
     """
     repo = check_repo(repo)
     meta = pull_request(repo, number, runner)
@@ -316,6 +324,29 @@ def snapshot(
             f"re-run to snapshot the current pull request."
         )
 
+    if dry_run:
+        return {
+            "repo": repo,
+            "number": meta.get("number", number),
+            "title": meta.get("title", ""),
+            "state": state,
+            "isDraft": bool(meta.get("draft", False)),
+            "base": meta.get("base", {}).get("ref", ""),
+            "head": meta.get("head", {}).get("ref", ""),
+            "headOid": head,
+            "baseOid": base,
+            "updatedAt": meta.get("updated_at", ""),
+            "fileCount": len(files),
+            "files": [entry.get("filename", "") for entry in files],
+            "diffCharacters": len(diff),
+            "fileCountCapped": truncated,
+            "diffMayBeTruncated": len(files) > DIFF_FILE_LIMIT,
+            "repositoryPrivate": is_private,
+            "sensitiveFindings": sensitive,
+            "dryRun": True,
+            "diffPath": None,
+        }
+
     out_dir.mkdir(parents=True, exist_ok=True)
     owner, name = repo.split("/", 1)
     diff_path = out_dir / f"pr-{owner}-{name}-{number}-{head[:7]}.diff"
@@ -345,6 +376,7 @@ def snapshot(
         "repositoryPrivate": is_private,
         "sensitiveFindings": sensitive,
         "diffPath": str(diff_path),
+        "dryRun": False,
     }
 
 
@@ -390,6 +422,12 @@ def main() -> int:
         help="snapshot a private or unknown-visibility repository; pass only after the "
         "user agreed to send this pull request's diff to the named web services",
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="run every gate and report the file list, diff size and sensitive findings "
+        "without writing the diff file",
+    )
     parser.add_argument("--limit", type=int, default=50, help="how many pull requests to list")
     args = parser.parse_args()
 
@@ -413,9 +451,16 @@ def main() -> int:
             )
         return 0
 
-    out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="pr-snapshot-"))
+    out_dir = Path(args.out_dir) if args.out_dir else Path(".")
+    if not args.out_dir and not args.dry_run:
+        out_dir = Path(tempfile.mkdtemp(prefix="pr-snapshot-"))
     report = snapshot(
-        args.repo, args.number, out_dir, runner=run_gh, allow_private=args.allow_private
+        args.repo,
+        args.number,
+        out_dir,
+        runner=run_gh,
+        allow_private=args.allow_private,
+        dry_run=args.dry_run,
     )
     if report["diffMayBeTruncated"]:
         print(

@@ -99,6 +99,10 @@ composer 的「添加文件等内容」菜单里列有 GitHub（英文描述形�
 
 回答里的链接带 `utm_source=chatgpt.com` 只能当作**提示**，不能单独作为连接器取数的证据：模型也可能写出这种链接。判定通道是否真的取回了 live 数据，看它能否按自检要求列出仓库当前开放 PR 的编号与 head SHA，再与 `gh` 的结果逐条比对。
 
+**ChatGPT 的回合结束信号**：ChatGPT 在每个回合结束时往 `[role="status"][aria-live="polite"]` 写一条按界面语言本地化的公告，已知文案为 `Response complete`（英文）、`回答已完成`（中文）、`回答が完了しました`（日文）。它比「内容停止增长」可靠，因为后者在没有思考步骤展示的新版界面上没有其他标志可看。extension 通道下应在**发送前**先记下当前回合数（turn 基线）并挂 `MutationObserver` 监听该 `aria-live` 节点，这样秒回的回答也不会漏掉公告；公告出现且其后的助手回合序号 ≥ 基线，才算答完。Playwright MCP 通道下没有持久 observer，就在发送后轮询该节点的 `textContent`，并与基线比较。公告文案随界面语言变化，以当次页面为准。
+
+**ChatGPT 的 UI 警告**：限额、临时故障与登录 / 验证提示会出现在 `[role="alert"]`、`[role="status"]`、`[role="dialog"]`、`[aria-live]`、`[data-testid*="toast"]`、`[data-testid*="banner"]`、`[data-testid*="error"]`、`[class*="toast"]`、`[class*="banner"]` 里，且必须可见（`display` 非 `none`、`visibility` 非 `hidden`、`opacity` 非 0、`rect` 宽高 > 0）。超时时先查这些容器再判超时：命中「too many requests / rate limit / slow down」是限额，「temporarily unavailable / something went wrong / try again later」是临时故障，「verify you are human / unusual activity / challenge / sign in」是登录或验证。错误码形如 `cloudflare_challenge`，匹配前把 `[_-]` 归一为空格，否则 `\b` 会把 `_` 当单词字符而漏掉。
+
 ## 通道缺失时（extension 通道）
 
 本节只针对 extension 通道。Playwright MCP 持久化 profile 不依赖浏览器扩展与 native messaging 登记，其缺失原因与修复见上一节。
@@ -139,6 +143,24 @@ Firefox 既没有该扩展通道，也没有可用的原生窗口通道（Window
 ## 账号与额度
 
 多个 ChatGPT 账号等于各自独立的额度池，可用于绕开单一账号的频率限制；评审记录里要写清每个参与者是哪个账号。深度研究类能力常只在付费档开放，触发限额提示时改走贴 diff 路径或换账号，不要硬重试。
+
+自设的谨慎上限（站点不公布安全频率，这些是为了让用量接近一个人手动操作）：每站每天 ≤ 25 条评审 prompt（含重试与分片），同站两条之间 ≥ 20 秒，同站同时只开一个评审对话；Google 系（Gemini / AI Studio）挂在用户主账号上，减半为 12 条。触发验证码、「异常活动」或风控挑战后，该站 24 小时内不再使用；不尝试自动通过验证。超限时把多余的分片挪到其他站点、其他模型家族，或挪到次日，并在评审记录里写明。
+
+## 回答有效性判定（发送前与读取后）
+
+「页面里有文字」不等于「账号回答了」。读取回答后先用 [scripts/validate_answer.py](../scripts/validate_answer.py) 做机械粗筛，再按契约解析 JSON：
+
+| 时机 | 检查 | 命中后的记录 |
+|---|---|---|
+| 发送前 | `scan_page(url, title, dom_hits)`：URL 含 `login / auth / captcha / verify / challenge / rate-limit`，标题是 `Just a moment` / `Attention required` / `验证` 等，或 DOM 命中 `#cf-challenge-form`、`[class*="captcha"]`、`[id*="challenge"]` | 未参与（站点拒绝）；该站本轮不再重试 |
+| 发送后 | 读回用户气泡，与 prompt 去空白后做包含度比对；站点把长输入转成 `TXT` 附件块时（DeepSeek / Kimi / ChatGLM），气泡只确认短指令发出，核对主体是附件：能读出附件内容或指纹时与 prompt 比对，只给文件名与大小时记**提交内容未核验** | 无附件块时，气泡为空或与 prompt 不一致（包括只含 prompt 的一部分）：未参与（输入失败），重发一次；有附件块时不因气泡短于 prompt 判失败、不重发，读出的附件内容与 prompt 明显不符时仍记未参与（输入失败） |
+| 读取后 | `classify(text, baseline, prompt, no_new_message, still_generating)`：`ERROR_TEXT`（短文本且命中额度 / 登录 / 故障文案） | 未参与（站点拒绝） |
+| 读取后 | `STALE`（与发送前最后一条助手文本 bigram 相似度 > 0.9）或 `NO_NEW`（消息数未增） | 未参与（未产出新回答） |
+| 读取后 | `ECHO`（文本与 prompt 去空白后的 bigram 多重集 Jaccard ≥ 0.5、有序相似度 ≥ 0.75，且回答长度 ≥ prompt 长度的 0.5 倍；读到了用户气泡。prompt 带 JSON 契约或示例时，合法回答与整段 prompt 的字段顺序不同，有序相似度约 0.5，不会误判。任一侧超过 10,000 字符时，有序相似度改为十个对应位置的 1,000 字符窗口均值，避免 `SequenceMatcher` 的平方级耗时） | 未参与（输入失败） |
+| 读取后 | `STILL_GENERATING`（文本**开头**命中站点级的稳定过渡态正则，如 Kimi 的搜索头） | 去掉命中的横幅后仍有可读文本，记**部分结论（未完成）**：保留原文并标注缺失部分，能解析出的条目同时保留；只有横幅、没有任何可读输出时记未参与（超时）。部分结论不并入完整结论 |
+| 读取后 | `TOO_SHORT` | 可疑；按契约解析失败则记契约失败 |
+
+`baseline` 是发送前页面上最后一条助手文本；没有基线（新对话）时跳过 `STALE` 判定，`STALE` 用 bigram 多重集 Jaccard > 0.9 判定。`still_generating` 按站点填，且**必须用 `^` 或 `\A` 锚定文本开头**（锚点前允许 `(?i)` 等不影响锚点语义的内联标志；`(?m)` 会把 `^` 变成每行行首匹配、命中回答正文，按未锚定报错）：过渡态是页面在回答之前渲染的头部，回答正文里出现同样的词（例如 finding 的 evidence 写着「执行 Python 代码时参数为空」）不是过渡态；未锚定的模式直接报错，CLI 输出 JSON 错误并以退出码 2 结束，不与「回答未通过判定」（退出码 1）混用。Kimi 填 `^(正在搜索|运行 Python 代码|执行 Python)`（英文界面可写 `(?i)^(searching|...)`，不要加 `m` 标志），其余站点没有已知稳定过渡态时留空。脚本只做粗筛：`ok` 不等于契约成功，`suspicious` 的文本保留在记录里但不并入完整结论。记录到评审日志的站点提示文本先过脚本的 `redact`（邮箱、`token=`、`sk-` / `xai-` 密钥）。
 
 ## 中文网页账号通道（Qwen 两个入口 / DeepSeek / Kimi / ChatGLM）
 
