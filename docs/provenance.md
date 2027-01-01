@@ -112,3 +112,11 @@ TypeScript、Go、Java 的 Planned 分析参考见 [x2rust 的 provenance](../x2
 动机：Issue #158 指出 `web-ai-review` 把 PR diff 发给网页账号前没有私有仓库、敏感内容与同意检查。`cross-debate` 的边界句（剥离凭据、令牌、个人数据、私有源码，发送私有材料需显式授权或脱敏）是本包借鉴的方法层来源；两包独立安装，本包在自己的 `SKILL.md` 与脚本里实现同一要求，不链接 sibling。决策经 `cross-debate` 三方辩论后按多数派最小形态落地，过程见 [validation](validation.md)。
 
 实现：`pr_snapshot.py` 的可见性检查与敏感扫描是本包新增，不是来源材料；扫描模式为已知高信号形态的粗筛（私钥块、常见厂商令牌、JWT、带值赋值、手机号、身份证号、邮箱），不宣称完整覆盖。`docs/authorization.md` 把「点名本技能评审扫描通过的公开仓库 PR」登记为第三处点名即授权例外；私有仓库、可见性未知与扫描命中仍需显式同意并点名接收服务商。
+
+## 2027-01-01 `cross-debate` 网页路径可靠性核验
+
+动机：PR #211 把 `web-ai-review` 的网页通道从「能提交、能读文字」收紧为可核验的发送、提交与读取流程；`cross-debate` 的网页参与路径使用同类账号与浏览器通道，需要同一套可靠性边界。
+
+实现：`cross-debate/SKILL.md` 与 `references/web-hosted-participants.md` 增加发送前页面风控、提交后气泡 / 附件读回、对话 id 核对、读取后 `STALE` / `NO_NEW` / `ECHO` / 过渡态处理、UI 警告三分类与脱敏、ChatGPT `aria-live` 完成信号、模型家族表、交叉质询围栏与隐藏作者、频率上限与 24 小时冷却。两包相邻时只指向 `../web-ai-review/scripts/validate_answer.py`，不复制脚本；独立安装时按同一规则手动检查并记录。
+
+边界：没有引入 `web-ai-review` 的 PR finding JSON 契约，`ok` 仍只是机械粗筛。分类器的相似度、长度与横幅阈值没有复制到 `cross-debate`；真实站点误报 / 漏报率与频率上限安全性均标为待实测。数据边界、点名后的网页降级同意范围、三账号下限、只读发布边界、时间预算与独立立场隔离不变。

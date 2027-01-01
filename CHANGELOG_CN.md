@@ -6,6 +6,8 @@
 
 ## 未发布
 
+- `cross-debate` 吸收 `web-ai-review` 在 #211 落地的网页路径可靠性规则，但不复制分类器：发送前与读取前的页面级风控检查、用户气泡与附件内容 / 指纹读回、对话 id 核对、`STALE` / `NO_NEW` / `ECHO` / 生成态处理、UI 警告分类与脱敏、ChatGPT `aria-live` 完成信号、含 Copilot / OpenAI 例外的模型家族口径、交叉质询围栏与隐藏作者，以及每站频率上限与 24 小时冷却。两包相邻时只指向 `../web-ai-review/scripts/validate_answer.py`，独立安装时记录手动检查降级。相似度、长度、横幅与频率阈值明确标为待实测，不复制成跨站规则。
+
 ## v0.14.5 - 2027-01-01
 
 - `cross-debate` 记录 `web-ai-review` 实测的 Playwright 通道候选池覆盖（8 站中 6 站可用、`chat.qwen.ai` 在该通道不可用），并把向网页账号发送 PR diff 的门禁改为与 `web-ai-review` 相同的 `pr_snapshot.py` 可见性与敏感内容检查；两包独立安装且相邻脚本不可用时按同一规则手动确认。

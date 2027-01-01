@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- `cross-debate` applies the browser-path reliability rules landed by `web-ai-review` in #211 without copying its classifier: page-level risk checks before sending and reading, user-bubble and attachment content/fingerprint readback, conversation-id verification, `STALE` / `NO_NEW` / `ECHO` / generating-state handling, typed UI warnings with redaction, ChatGPT's `aria-live` completion signal, model-family accounting including the Copilot/OpenAI exception, fenced and anonymized cross-critique input, and cautious per-site frequency and 24-hour cooldown limits. It points to `../web-ai-review/scripts/validate_answer.py` only when the packages are adjacent and records a manual-check fallback otherwise. Similarity, length, banner and frequency thresholds remain explicitly pending real-site measurement and are not copied as cross-site rules.
+
 ## v0.14.5 - 2027-01-01
 
 - `cross-debate` records the Playwright-channel candidate-pool coverage measured by `web-ai-review` (6 of 8 routes usable, `chat.qwen.ai` unusable under this channel) and now requires the same `pr_snapshot.py` visibility and sensitive-content gate before sending a PR diff to a web account, with a documented manual-check fallback when the two packages are installed independently.

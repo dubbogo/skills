@@ -600,3 +600,11 @@
 同日同步核对 `cross-debate/SKILL.md` 与 `web-ai-review/SKILL.md` 的网页候选池：两者入口集合、默认顺序、三个可用账号下限、不可用跳过、不足三个时的披露和同模型家族独立性限制一致；`cross-debate/SKILL.md` 不再复述旧的“通道探针评分降序”，改为引用网页版参与路径的当前规则。
 
 同日三路复审 exact head `6a90b0c`：qianwen.com 约 49 秒完成，ChatGLM 约 58 秒完成，两者独立发现 README 与 README_CN 仍保留旧候选池顺序；ChatGPT 提交后在 300 秒预算内没有可读输出，记为超时。本地源码复核确认 README 缺 ChatGLM、qianwen.com 双入口与三账号下限，随后同步双语 README。`.\.venv\Scripts\python.exe scripts/validate.py`、`.\.venv\Scripts\python.exe -m unittest discover -s tests` 与 `.\.venv\Scripts\python.exe -m scripts.package --output-dir dist` 均通过。
+
+## `cross-debate` 网页路径可靠性核验（2027-01-01）
+
+实现：把 #211 落地的网页路径可靠性规则映射到 `cross-debate/SKILL.md` 与 `references/web-hosted-participants.md`：发送前页面风控、提交后气泡 / 附件读回、对话 id 核对、读取后 `STALE` / `NO_NEW` / `ECHO` / 过渡态处理、UI 警告三分类与脱敏、ChatGPT `aria-live` 完成信号、模型家族表、交叉质询围栏与隐藏作者、频率上限与 24 小时冷却。两包相邻时只从 `cross-debate/` 包根指向 `../web-ai-review/scripts/validate_answer.py`，不复制脚本；独立安装时记录手动检查降级。
+
+本地结果：`tests/test_web_ai_review_channel_contract.py` 新增 6 个契约用例，连同原有 4 个共 10 例通过；`py -3.14 scripts/validate.py` PASS（8 个包）；`py -3.14 -m ruff check scripts tests` 与 `ruff format --check scripts tests` 通过；Python 3.14 与 `uv run --no-project --python 3.11 --with-requirements requirements-dev.txt` 下的 Python 3.11 全量 `unittest discover` 均为 577 项 OK（各 skip 50）；`py -3.14 -m scripts.package --output-dir dist` 8 个归档 PASS；`py -3.14 -m pip check` 与 `git diff --check` 通过。
+
+边界：本轮只验证文档契约、包结构、离线测试与归档，没有在真实网页账号上重放发送、附件、对话 id、完成公告或警告分类。分类器的相似度、长度与横幅阈值，以及每站频率 / 冷却上限，均明确标为待实测；不能把本地检查写成真实站点行为验收。
