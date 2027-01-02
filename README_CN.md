@@ -73,8 +73,6 @@ CI 失败按精确 SHA、run/job 和基线日志归因到本次引入、基线�
 
 **diff 离开本机前的数据边界。** 任何 diff 离开本机前，快照脚本先过数据边界：私有或可见性未知的仓库会停下，直到用户点名接收服务商并同意后才以 `--allow-private` 继续；新增行命中凭据或个人数据模式时停止，并以 `文件:行号: 模式名` 报告位置而不含值。点名本技能评审扫描通过的公开仓库 PR 即视为同意向其候选池账号发送；技能被自动加载时先问一次。
 
-**`cross-debate` 执行路径与候选池。** `cross-debate` 接受任何获授权的执行路径，包括网页版 AI 账号。已登录账号标识用户本人的会话，但模型服务商仍会接收输入；敏感数据必须先脱敏或取得显式授权。本地 agent、CLI 模型或 API 缺失或超额时，它先枚举（用户点名 cross-debate 即视为同意，当前对话或任务内不再重复询问）宿主的浏览器通道——先用 extension 通道，缺失时用 Playwright MCP 持久化 profile——并按候选池顺序至少选出三个已登录账号尝试：ChatGPT、ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、DeepSeek、Kimi、Grok 与 Gemini。账号是参与方，不是绕过协议的捷径：独立性、证据与诚实降级照旧适用，同一模型家族的多个账号是多视角而不是多模型共识。
-
 ### 宿主维护
 
 **`compress-wsl` — 给只增不减的 WSL2 虚拟磁盘（`ext4.vhdx`）瘦身。** 发行版内删文件不会缩小宿主上的 `ext4.vhdx`；本技能通过导出 → 注销 → 导入重建紧凑 vhdx（把 `--import-path` 指到另一块盘即可顺带把发行版迁过去）。它只用于 WSL2 主机治理，不是一般文件清理，且不适用于 Docker Desktop 自管的 `docker-desktop` / `docker-desktop-data` 发行版。辅助脚本（`compress-wsl/assets/compress_wsl.py`，Windows + Python 3.11+，只依赖标准库与 `wsl.exe`）无硬编码发行版名、用户名或路径。

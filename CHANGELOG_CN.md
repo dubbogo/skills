@@ -6,6 +6,7 @@
 
 ## 未发布
 
+- 移除 `cross-debate` 的网页版 AI 账号参与路径：入口两条 bullet、外部参与路径一节、`references/web-hosted-participants.md` 参考、双语 README 的候选池段、授权同意例外及其判定表行、治理测试锁定。`cross-debate` 现在只覆盖本地 agent、CLI 模型、API 和其他非浏览器外部路径。历史 changelog、provenance 与 validation 条目保留原文。
 - 移除 `web-ai-review` 包及其测试、eval 用例、CI ruff 目标、README 章节、授权索引行与 `review-prs` 发布授权中的相关措辞。`cross-debate` 保留自己的网页版参与路径，但不再指向已移除的包：发送 PR diff 前的可见性与敏感内容检查、答复读回分类改为手动执行并记录。已安装副本需删除 `web-ai-review` 目录；`$web-ai-review` 调用不再被识别。历史 changelog、provenance 与 validation 条目保留原文。
 
 ## v0.14.8 - 2027-01-01

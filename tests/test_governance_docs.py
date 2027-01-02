@@ -30,7 +30,6 @@ REQUIRED_ACTIONS = (
     "改用其他来源的凭据",
     "创建 Issue、发布 PR 行内评论",
     "发布 PR Conversation 总结",
-    "向用户已登录的网页 AI 账号发送辩论输入",
     "Resolve / Unresolve 评论线程",
     "commit / push / merge / rebase / close / deploy",
     "修改被审查或被迁移的目标仓库源码与配置",
