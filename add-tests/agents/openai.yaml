@@ -1,6 +1,0 @@
-interface:
-  display_name: "风险驱动的测试补充"
-  short_description: "按行为风险设计并补充单元、集成、契约、回归和覆盖分析测试"
-  default_prompt: "使用 $add-tests 分析风险并补充有区分力的测试。"
-policy:
-  allow_implicit_invocation: true

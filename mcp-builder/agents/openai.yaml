@@ -1,6 +1,0 @@
-interface:
-  display_name: "MCP 工具构建"
-  short_description: "从 agent 任务设计并验证最小、受控的 MCP 工具面"
-  default_prompt: "使用 $mcp-builder 从当前 agent 任务设计最小 MCP 工具，并验证客户端调用路径。"
-policy:
-  allow_implicit_invocation: true

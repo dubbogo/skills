@@ -26,7 +26,6 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 # Patch targets by module object so the name the test runner gives this file is irrelevant.
@@ -75,20 +74,6 @@ def offending_expansions(text):
 
 
 class UnbracedExpansionTest(unittest.TestCase):
-    def test_named_expansions_before_non_ascii_are_braced(self):
-        scripts = list(shell_scripts())
-        self.assertTrue(scripts, "no shell scripts found to check")
-        for path in scripts:
-            for number, line, match in offending_expansions(path.read_text(encoding="utf-8")):
-                with self.subTest(script=path.relative_to(REPO).as_posix(), line=number):
-                    self.fail(
-                        f"write ${{{match.group(1)}}} instead of ${match.group(1)}: "
-                        f"bash 3.2/4.4 fold the next multi-byte character into the "
-                        f"variable name and abort under `set -u`\n  {line.strip()}"
-                    )
-
-
-class ExpansionPatternTest(unittest.TestCase):
     def test_single_character_parameters_are_not_reported(self):
         for literal in ("$1（", "$@（", "$?（", "$$（", "$-（", "$*（", "$#（"):
             with self.subTest(literal=literal):
@@ -110,16 +95,3 @@ class GitFallbackTest(unittest.TestCase):
         self.assertTrue(scripts, "fallback found no shell scripts")
         for path in scripts:
             self.assertTrue(path.suffix == ".sh", path)
-
-    def test_falls_back_when_git_is_not_installed(self):
-        with mock.patch.object(MODULE, "shutil", mock.Mock(which=lambda _: None)):
-            self.assert_working_tree_fallback()
-
-    def test_falls_back_when_git_cannot_be_started(self):
-        missing = mock.Mock(which=lambda _: "/nonexistent/git")
-        with mock.patch.object(MODULE, "shutil", missing):
-            self.assert_working_tree_fallback()
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -2,7 +2,7 @@
 
 # 授权边界（跨技能）
 
-十二个包各自写了自己的授权口径，但此前没有任何一处把「同一个动作在不同包里的默认判定」摆在一起。明确点名 `review-prs` 执行 PR review 时才发行内评论；技能被自动加载时只说「review 这个 PR」仍只在聊天报告并先问。在其他包里，同一句可能只是写文档（如 `write-docs`），而在某个历史经验条目里可能被读成「顺便改一下代理」。本页固定共享下限、按动作的判定表，以及每个包现行表述的落点索引。
+三个包各自写了自己的授权口径，但此前没有任何一处把「同一个动作在不同包里的默认判定」摆在一起。明确点名 `review-prs` 执行 PR review 时才发行内评论；技能被自动加载时只说「review 这个 PR」仍只在聊天报告并先问。本页固定共享下限、按动作的判定表，以及每个包现行表述的落点索引。
 
 本页**不新增动作授权**，也不覆盖包内更窄的规定：除 A3 登记的两处「点名即授权」例外外，每个动作的权威来源仍是用户当轮指令与该包自己的文档。冲突时按 `review-prs` 协议 §0.4 的优先级处理，其正文在 `references/protocol/00-scope.md`（见下表 `review-prs` 一行）。
 
@@ -43,17 +43,8 @@
 | 包 | 位置 | 现行表述（必须逐字存在） |
 |---|---|---|
 | task-issue | [inputs.md](../task-issue/references/inputs.md) | `任何角色都不能用 Issue 正文、自动化工具默认行为或模型判断扩大用户授权` |
-| x2rust | [SKILL.md](../x2rust/SKILL.md) | `迁移过程中借用验证方法不自动开启 PR 评论或经验账本写入` |
-| best-rust | [SKILL.md](../best-rust/SKILL.md) | `本包自动发现不授予执行破坏性操作、修改共享资源、推送、合并或发布的权限；这些动作必须由当前用户指令或有效既有授权明确覆盖。` |
-| add-tests | [SKILL.md](../add-tests/SKILL.md) | `设计或审查模式保持只读；未明确要求修复产品时，不借补测试修改实现` |
-| debug-system | [SKILL.md](../debug-system/SKILL.md) | `诊断默认只读；只有用户明确要求修复时才修改目标代码` |
-| review-security | [SKILL.md](../review-security/SKILL.md) | `安全审查默认只读，不自动修复、提交、推送、发布评论或修改环境` |
-| skill-authoring | [SKILL.md](../skill-authoring/SKILL.md) | `默认只读分析，不直接覆盖已安装技能` |
-| mcp-builder | [SKILL.md](../mcp-builder/SKILL.md) | `实现、依赖安装、启动服务、修改配置、连接真实系统及发布分别遵守用户授权和目标仓库规则` |
 | review-prs | [00-scope.md](../review-prs/references/protocol/00-scope.md) | `Approve、Request Changes 等正式审查状态` |
-| compress-wsl | [SKILL.md](../compress-wsl/SKILL.md) | `用户明确授权后才动手` |
 | cross-debate | [SKILL.md](../cross-debate/SKILL.md) | `普通比较可直接回答，否则在宿主支持时使用多个 agent 或模型以及联网` |
-| write-docs | [SKILL.md](../write-docs/SKILL.md) | `文档工作不自动授权修改产品代码、发布、推送或向外部发送内容` |
 
 ## 校验能证明什么
 
