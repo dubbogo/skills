@@ -1,0 +1,32 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Modified for the 2026-11-26 skill adaptation; see references/provenance.md (relative to the skill root) for source attribution and changes. -->
+
+## 12. 项目补充规则
+
+通用协议与项目补充规则同时生效：
+
+```text
+references/protocol/                  # 通用协议与门禁（强制）
+references/experience/<topic>.md      # 跨项目诊断经验与环境基线（参考；索引 references/experience/index.md）
+references/projects/<owner>-<repo>.md # 仓库专属规则（该仓库内强制；索引 references/projects/index.md）
+```
+
+项目文件只保存该仓库特有的语言命令、模块风险、架构约束和测试要求。已确认仍适用于当前 Base/Head 的项目规则优先，但不得降低本协议的安全性、正确性和可验证性最低标准，也不得覆盖 §0.4 的底线；缺少或失效的时效性元数据不具有优先级。
+
+**已确认仍适用**：项目文件与经验文件的条目多为导入的历史调查材料，导入不等于重新验证。一条项目规则按下列判据在本轮视为已确认仍适用：
+
+- 稳定不变量（架构约束、模块风险、测试要求等不随时间变化的条目）：其引用的代码路径、符号、文件或配置在当前 Base/Head 上仍存在，语义与条目描述一致。
+- 时效性条目（命令、版本、CI、分支、审批数、ruleset、平台与环境现象）：`R13` 元数据的 `applies_to` 覆盖当前目标且 `recheck_when` 所列变化未发生，或本轮已对照当前快照重新验证；缺失元数据时只作线索。
+
+只有已确认仍适用的条目参与 §0.4 的冲突裁决；其余条目只作线索，特别是 R11/R12 的根因去重与 §8 的 Resolve 授权，不采用历史条目的相反操作。命令、版本、CI、审批数和环境现象在使用前核对当前快照。
+
+**仓库文件的强制结构**：
+
+1. 首行注明"与本协议同时生效，只记录该仓库专属内容"。
+2. 规则用 `R-<短名><NN>` 编号（如 `R-PC01`），只追加、不重排。
+3. 时效性条目按 `R13` 在条目或所属章节集中记录元数据；稳定不变量不机械添加。
+4. 引用本协议时只用规则 ID（如 `R05`、`R11`/`R12`、§8、§9），禁止引用行号。
+
+旧命名 `review-protocol-[repo].md` 或 `review-[repo].md` 在下次审查该仓库时迁移为 `references/projects/<owner>-<repo>.md`，并在 `references/projects/index.md` 登记一行；不与仓库规则文件并列另建 `review-<owner>-<repo>.md`，否则同一仓库的规则会散成两份。迁移时先去重，并重新验证时效性条目的当前适用性；仍有效的稳定规则不改变语义，失效规则按当前证据修正或删除。
+
+---

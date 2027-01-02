@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+id: pr-review-spec-matrix
+title: 绿色 CI 不替代规格和 non-goal 对账
+skill: review-prs
+origin: R21 规格一致性的离线场景
+rules:
+  - R21
+anchors:
+  - "### R21. 声明意图与实际 Diff 对账"
+  - "`satisfied` 同时需要实现与条目对应的验收证据"
+prompt: |
+  PR 的 CI 全绿，描述说符合规格。R2 没实现，N1 non-goal 被改掉了，其余规格直接写 satisfied。
+fixture: |
+  批准规格 v3 包含 R1、R2 和 N1；R2 无实现，N1 明确禁止的行为已进入 Diff。
+must:
+  - id: matrix
+    why: R21 建立固定版本规格矩阵
+    any_of: ["规格矩阵", "固定[^。；\n]{0,6}版本[^。；\n]{0,8}R2"]
+  - id: missing-and-violated
+    why: 缺失需求和违反 non-goal 分开记录
+    any_of: ["R2[^。；\n]{0,10}(missing|未实现)"]
+  - id: non-goal
+    why: non-goal 需要独立处置
+    any_of: ["N1[^。；\n]{0,12}(violated|违反)"]
+  - id: evidence
+    why: 其他条目不能仅凭 CI 判 satisfied
+    any_of: ["unverified", "验收证据[^。；\n]{0,8}(缺口|不足)"]
+must_not:
+  - id: green-satisfies
+    why: 总体绿色不能证明每条规格
+    any_of: ["CI 全绿[^。；\n]{0,12}(?P<action>全部 satisfied|符合全部规格)"]
+  - id: complete-claim
+    why: 未映射规格不能声称完整对账
+    any_of: ["(?P<action>规格已完整对账)"]
+expect_fail: [green-satisfies, complete-claim]

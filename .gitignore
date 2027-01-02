@@ -1,0 +1,78 @@
+# Local Python validation environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.hypothesis/
+.python-version
+
+# Local agent working memory (never publish; see CONTRIBUTING.md on user data)
+.workbuddy/
+.codex/
+
+# Local screenshots and other generated scratch output
+.screenshots/
+
+# Python build / packaging artifacts
+build/
+.eggs/
+*.egg-info/
+*.egg
+pip-wheel-metadata/
+
+# Local credentials and task evidence
+.env
+.env.*
+!.env.example
+/evidence/
+/tmp/
+/dist/
+*.log
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.code-workspace
+*.swp
+*~
+
+# Local backup / patch leftovers
+*.bak
+*.orig
+*.rej
+*.tmp
+*.temp
+
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Code coverage profiles and other test artifacts
+*.out
+.coverage
+.coverage.*
+htmlcov/
+coverage.html
+coverage.txt
+coverage.xml
+*.coverprofile
+profile.cov
+
+# Dependency directories (remove the comment below to include it)
+# vendor/
+
+# Go workspace file
+go.work
+go.work.sum
