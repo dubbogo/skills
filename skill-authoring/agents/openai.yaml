@@ -1,6 +1,0 @@
-interface:
-  display_name: "技能编写与评估"
-  short_description: "用 baseline、正负用例和真实会话证据编写并评估技能"
-  default_prompt: "使用 $skill-authoring 建立 baseline，修改这个技能并复测发现与执行行为。"
-policy:
-  allow_implicit_invocation: true

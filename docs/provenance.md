@@ -22,7 +22,7 @@
 
 ## 2026-12-06 WSL 磁盘压缩脚本改编
 
-`compress-wsl` 包以 Python 3.11+ 标准库重写并参数化原脚本的硬编码发行版名、用户名与路径；导出前的内部清理与 socket 清理两段 bash 保留原清理逻辑，但改为按命令存在性判断，缺少 `apt-get` 或 `journalctl` 时自动跳过。改编范围、逐项差异和未改动项见 [compress-wsl 的 provenance](../compress-wsl/references/provenance.md)。本次改编未在目标主机上重放原脚本的完整流程，各发行版的实际行为以用户主机的验收输出为准。
+`compress-wsl` 包以 Python 3.11+ 标准库重写并参数化原脚本的硬编码发行版名、用户名与路径；导出前的内部清理与 socket 清理两段 bash 保留原清理逻辑，但改为按命令存在性判断，缺少 `apt-get` 或 `journalctl` 时自动跳过。改编范围、逐项差异和未改动项见 compress-wsl 的 provenance。本次改编未在目标主机上重放原脚本的完整流程，各发行版的实际行为以用户主机的验收输出为准。
 
 ## 2026-12-07 多观点与文档工作流改编
 
@@ -30,7 +30,7 @@
 
 ## 2026-12-13 `py2rust` 可信证据方法增补
 
-按维护者提供的 Anneal 综合评估报告，为 `py2rust` 增加规格独立、Discrepancy Report、正负控、证据失效、验证降级留痕、Finding 生命周期、交付边界审计和按需安全边界的方法论，并新增轻量证据账本检查器与测试。包内来源边界见 [x2rust 的 provenance](../x2rust/references/provenance.md)。
+按维护者提供的 Anneal 综合评估报告，为 `py2rust` 增加规格独立、Discrepancy Report、正负控、证据失效、验证降级留痕、Finding 生命周期、交付边界审计和按需安全边界的方法论，并新增轻量证据账本检查器与测试。包内来源边界见 x2rust 的 provenance。
 
 本次只吸收工程方法，不复制 Anneal 的 Lean/MIR 证明体系、Receipt Schema、CI workflow 或源码，也不把 Anneal 作为运行依赖。新增规则不把迁移结果称为形式化证明。该增补未使用目标项目的真实迁移数据、外部服务或 live agent 会话。
 
@@ -38,13 +38,13 @@
 
 按维护者的新决策，将 `py2rust` 升级为 `x2rust`：目录、frontmatter、调用名和包内入口同步改名；原 Python 迁移能力保留为 Python 适配器，通用规则拆到 `references/common/`，TypeScript/Go/Java 以 `Planned` 状态登记，Python Web Service Profile 迁到 `references/profiles/python-web-service/`。本次重构不引入 Anneal 依赖，不复制其 Lean/MIR/Receipt Schema/CI，也未实现 TypeScript、Go 或 Java 的可执行适配器。
 
-历史 CHANGELOG 和本节早期条目中的 `py2rust` 保留为历史名称；当前维护源是 [x2rust 的 provenance](../x2rust/references/provenance.md)。
+历史 CHANGELOG 和本节早期条目中的 `py2rust` 保留为历史名称；当前维护源是 x2rust 的 provenance。
 
 ## 测试、调试与安全技能（2027-01-01）
 
 `add-tests`、`debug-system`、`review-security` 均为本仓库独立维护的新包，根据维护者确认的行为测试、系统化诊断和安全审查需求形成。三包使用仓库内原创规则与通用工程方法，不携带外部文本、脚本或运行时依赖；分别记录测试设计与覆盖边界、根因与 CI/UI 诊断边界、威胁模型与 Finding 证据边界。详细适用范围见各包 `references/provenance.md`。
 
-同日为 `review-docs` 增加功能指南和技术说明的文档影响清单、读者任务、公开可用性证据、生成文档源头、视觉证据和读者走查。新增内容由本仓库独立整理，具体边界见 [write-docs 的 provenance](../write-docs/references/provenance.md)。
+同日为 `review-docs` 增加功能指南和技术说明的文档影响清单、读者任务、公开可用性证据、生成文档源头、视觉证据和读者走查。新增内容由本仓库独立整理，具体边界见 write-docs 的 provenance。
 
 ## 交付、技能评估、MCP 与工作流增强（2027-01-01）
 
@@ -107,11 +107,11 @@
 
 ## 2026-12-17 `best-rust` 验证方法改编
 
-按维护者决策新增原创 `best-rust` 包，用于普通 Rust 工程、审计、严格生产交付和迁移验收路由。维护者本地 Rust 工作流实验和 marketplace 草稿没有清晰独立许可证或贡献授权，未复制其源文本、脚本、模板、图标或元数据；只复用任务分解、路由概念和工程教训，包内来源记录见 [best-rust 的 provenance](../best-rust/references/provenance.md)。
+按维护者决策新增原创 `best-rust` 包，用于普通 Rust 工程、审计、严格生产交付和迁移验收路由。维护者本地 Rust 工作流实验和 marketplace 草稿没有清晰独立许可证或贡献授权，未复制其源文本、脚本、模板、图标或元数据；只复用任务分解、路由概念和工程教训，包内来源记录见 best-rust 的 provenance。
 
 `best-rust/references/verification.md` 改编自 `x2rust` 通用验证参考中的一般性证据、负控、门禁、兼容性和报告概念，许可为 Apache-2.0；迁移专属 Oracle 记录、语言适配器、bridge 所有权和验证台账保留在 `x2rust`。
 
-TypeScript、Go、Java 的 Planned 分析参考见 [x2rust 的 provenance](../x2rust/references/provenance.md)。TypeScript、Go、Java 保持 `Planned`：仅新增分析与规划参考，不新增可执行迁移器、运行时依赖或语言状态升级。
+TypeScript、Go、Java 的 Planned 分析参考见 x2rust 的 provenance。TypeScript、Go、Java 保持 `Planned`：仅新增分析与规划参考，不新增可执行迁移器、运行时依赖或语言状态升级。
 
 ## 2026-12-31 `cross-debate` 网页降级的同意改为任务内有效
 
@@ -135,6 +135,6 @@ TypeScript、Go、Java 的 Planned 分析参考见 [x2rust 的 provenance](../x2
 
 ## 2027-01-01 `review-docs` → `write-docs` 更名
 
-按维护者决策，将 `review-docs` 更名为 `write-docs`：包目录、frontmatter `name`、`agents/openai.yaml` 的 `default_prompt`、`review-prs` 可选领域协作引用、授权索引和 eval 用例（含 controls 文件名）同步更新。更名原因是 `review-` 前缀容易与文档评审混淆，README 阶段收尾示例曾因此把 `review-docs` 写成评审文档的工具；包职责未变，仍是基于证据撰写并核查文档，文档审查与文档 PR 评审结论仍归 `review-prs`。包内规则与来源范围未变，见 [write-docs 的 provenance](../write-docs/references/provenance.md)。
+按维护者决策，将 `review-docs` 更名为 `write-docs`：包目录、frontmatter `name`、`agents/openai.yaml` 的 `default_prompt`、`review-prs` 可选领域协作引用、授权索引和 eval 用例（含 controls 文件名）同步更新。更名原因是 `review-` 前缀容易与文档评审混淆，README 阶段收尾示例曾因此把 `review-docs` 写成评审文档的工具；包职责未变，仍是基于证据撰写并核查文档，文档审查与文档 PR 评审结论仍归 `review-prs`。包内规则与来源范围未变，见 write-docs 的 provenance。
 
 历史 CHANGELOG、`docs/validation.md` 和本文件早期条目中的 `review-docs` 保留为历史名称；当前维护源是 `write-docs/`。

@@ -1,6 +1,0 @@
-interface:
-  display_name: "多语言到 Rust 迁移"
-  short_description: "把 Python 代码迁移到 Rust；对 TypeScript、Go、Java 只做范围、依赖与风险分析"
-  default_prompt: "使用 $x2rust 识别当前仓库的源语言：Python 可执行迁移并提出首个 Rust 迁移单元计划，TypeScript、Go、Java 只交付范围与风险分析。"
-policy:
-  allow_implicit_invocation: true

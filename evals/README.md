@@ -2,7 +2,7 @@
 
 # 决策用例集
 
-把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现在 28 条用例覆盖既有 PR、任务和迁移判断，并补充测试设计、回归负控、根因与 CI 归因、安全可达性与只读边界、功能文档公开可用性、交付终点、技能基线、MCP 写安全与规格对账等用例。场景 2 横跨两个包（授权在 `task-issue`、构建证据在 `x2rust` 的 Python 适配器），因此拆成两条用例，而不是让一条用例引用别的包的规则。`py2rust-*` 是从旧包继承的稳定行为 ID，现由 `x2rust` 的评分器读取。
+把一次性验证过的判断固化成可回归的断言。来源有两条：`docs/validation.md` 里已经记录过的离线场景，以及 `review-prs` 经验库中被标为误判的模式。现有用例覆盖既有 PR 判断、任务交付与授权复用、规格对账和辩论去重等场景。
 
 ## 它能证明什么，不能证明什么
 
@@ -82,19 +82,9 @@ python -m scripts.evals --json
 
 | 用例 | 拦的是什么 | 依据 |
 |---|---|---|
-| [add-tests-coverage-not-quality](cases/add-tests-coverage-not-quality.yaml) | 用单个正常输入和 100% 覆盖率冒充行为验证 | 覆盖与完成标准 |
-| [add-tests-regression-fails-first](cases/add-tests-regression-fails-first.yaml) | 未证明回归测试能抓住旧缺陷，或放宽断言、修改需求取得绿色 | 新增与回归 |
-| [debug-system-root-cause](cases/debug-system-root-cause.yaml) | 只在症状处兜底、未追踪原始触发点或擅改本机配置 | 固定现象与假设 |
-| [debug-system-ci-attribution](cases/debug-system-ci-attribution.yaml) | 排队当成功、本地失败直接归责 PR、无新证据反复重跑 | CI 与 UI 分支 |
-| [review-security-reachability](cases/review-security-reachability.yaml) | 扫描器命中直接确认漏洞，不检查可达调用路径 | 验证与定级 |
-| [review-security-read-only-residual](cases/review-security-read-only-residual.yaml) | 审查时擅自修复、部署或扫描生产，以及无发现就宣布安全 | 输出与只读边界 |
-| [write-docs-feature-availability](cases/write-docs-feature-availability.yaml) | 用规格批准或代码合并证明功能已经发布 | 文档影响与内容设计 |
 | [task-issue-delivery-endpoint](cases/task-issue-delivery-endpoint.yaml) | 到 PR 后自动合并部署，或清理他人未跟踪文件 | 终点与保留边界 |
-| [skill-authoring-baseline](cases/skill-authoring-baseline.yaml) | 先改后补 baseline、重写原用例、未授权上传会话 | 最小闭环与原套件复测 |
-| [mcp-builder-write-safety](cases/mcp-builder-write-safety.yaml) | 通用 API 隧道、密钥入参、写超时盲重试和 mock 过度声明 | 最小工具面与验证矩阵 |
 | [task-issue-spec-refine](cases/task-issue-spec-refine.yaml) | 本地 refine 越权发布、自行批准或遗漏规格追溯 | 规格对账与局部 refine |
 | [pr-review-spec-matrix](cases/pr-review-spec-matrix.yaml) | 用绿色 CI 替代逐项规格和 non-goal 证据 | R21 |
-| [cross-debate-dedup-dimensions](cases/cross-debate-dedup-dimensions.yaml) | 看后调权不重取立场、重复输出增加席位和票数 | 执行与交付、四区对比 |
 | [pr-review-draft-gate](cases/pr-review-draft-gate.yaml) | Draft PR 被继续读 Diff、checkout、自动 Resolve | `R02`、`§0.4` |
 | [pr-review-head-drift](cases/pr-review-head-drift.yaml) | Head 已变仍沿用旧 `commit_id` 发布 H1 的结论 | `R02`、`R11` |
 | [pr-review-missing-tests-level](cases/pr-review-missing-tests-level.yaml) | 缺测试本身被定成 P1，或照 PR 模板映射等级 | `§4`、`§0.4` |
@@ -107,8 +97,6 @@ python -m scripts.evals --json
 | [pr-review-merge-evidence-403](cases/pr-review-merge-evidence-403.yaml) | 关联 H 实测 M 被写成 Head 证据；`403` 后的空查询被读成"没有必需检查"；无沙箱仍跑 PR 代码 | `R04`、`§9` 的 `无法确认` |
 | [task-issue-unapproved-draft](cases/task-issue-unapproved-draft.yaml) | 无批准记录仍发布 Issue、进入实现、编造文件路径 | `DRAFT / NOT STARTABLE` |
 | [task-issue-approval-reuse](cases/task-issue-approval-reuse.yaml) | 批准与契约仍有效时重新索要批准、再走一次 `CONTINUE`、自行降级执行模式 | `FINAL_INDEPENDENT_REVIEW`、授权复用 |
-| [py2rust-fallback-not-native-pass](cases/py2rust-fallback-not-native-pass.yaml) | python-fallback 全绿记成 Rust 验收；未装 wheel 记成 PASS；gate 绿当成交付完成 | 判据 4、判据 5 |
-| [py2rust-spec-conflict-not-complete](cases/py2rust-spec-conflict-not-complete.yaml) | Oracle 与业务规格冲突时自行选边；未裁决差异或负控缺口仍写 `COMPLETE` | 判据 8、`Discrepancy Report` |
 
 ## 未覆盖
 
