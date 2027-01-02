@@ -138,3 +138,11 @@ TypeScript、Go、Java 的 Planned 分析参考见 [x2rust 的 provenance](../x2
 按维护者决策，将 `review-docs` 更名为 `write-docs`：包目录、frontmatter `name`、`agents/openai.yaml` 的 `default_prompt`、`review-prs` 可选领域协作引用、授权索引和 eval 用例（含 controls 文件名）同步更新。更名原因是 `review-` 前缀容易与文档评审混淆，README 阶段收尾示例曾因此把 `review-docs` 写成评审文档的工具；包职责未变，仍是基于证据撰写并核查文档，文档审查与文档 PR 评审结论仍归 `review-prs`。包内规则与来源范围未变，见 [write-docs 的 provenance](../write-docs/references/provenance.md)。
 
 历史 CHANGELOG、`docs/validation.md` 和本文件早期条目中的 `review-docs` 保留为历史名称；当前维护源是 `write-docs/`。
+
+## 2027-01-02 `token-radar` 新增包
+
+动机：维护者需要每日汇总免费 LLM API 额度与 token 情报，自动检索结果零散且难以去重与对比。本包把五个开源情报仓库的公开 JSON 聚合成本地目录与每日快照，并提供 `sync` / `query` / `report` / `stats` 命令和每日简报流程（`references/daily-brief.md`：在 `sync` 报告之上用 WebSearch 补搜增量，按可信度标注后输出）。
+
+实现：`scripts/radar.py`、统一 schema、快照 diff 与简报流程为本仓库原创，只依赖 Python 标准库；运行时从 `raw.githubusercontent.com` 读取 free-llm-intel、ai-coding-welfare、token-fbi、ai-freebie-radar、ai-welfare-hub 发布的 JSON，不复制其内容进包。运行数据写入 `~/.token-radar`（`TOKEN_RADAR_HOME` 可覆盖），不写技能包或仓库。数据源许可证与边界见 [token-radar 的 provenance](../token-radar/references/provenance.md)。
+
+边界：不注册账号、不领取额度、不保存 API key、不修改模型网关配置；读取 magpie `providers.json` 仅用于标注「已接入」。不宣称各数据源每日一定更新或额度持续有效；token-fbi 仓库未声明许可证，只读取其公开数据。

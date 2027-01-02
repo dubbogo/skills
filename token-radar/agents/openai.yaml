@@ -1,0 +1,6 @@
+interface:
+  display_name: "免费 Token 情报雷达"
+  short_description: "聚合开源情报源，查询并更新免费大模型 API 额度、签到福利与临期提醒"
+  default_prompt: "使用 $token-radar 查询当前可用的免费大模型 API 额度并给出来源链接。"
+policy:
+  allow_implicit_invocation: true

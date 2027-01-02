@@ -2,7 +2,7 @@
 
 # 授权边界（跨技能）
 
-十三个包各自写了自己的授权口径，但此前没有任何一处把「同一个动作在不同包里的默认判定」摆在一起。明确点名 `review-prs` 或 `web-ai-review` 执行 PR review 时才发行内评论；技能被自动加载时只说「review 这个 PR」仍只在聊天报告并先问。在其他包里，同一句可能只是写文档（如 `write-docs`），而在某个历史经验条目里可能被读成「顺便改一下代理」。本页固定共享下限、按动作的判定表，以及每个包现行表述的落点索引。
+十四个包各自写了自己的授权口径，但此前没有任何一处把「同一个动作在不同包里的默认判定」摆在一起。明确点名 `review-prs` 或 `web-ai-review` 执行 PR review 时才发行内评论；技能被自动加载时只说「review 这个 PR」仍只在聊天报告并先问。在其他包里，同一句可能只是写文档（如 `write-docs`），而在某个历史经验条目里可能被读成「顺便改一下代理」。本页固定共享下限、按动作的判定表，以及每个包现行表述的落点索引。
 
 本页**不新增动作授权**，也不覆盖包内更窄的规定：除 A3 登记的三处「点名即授权」例外外，每个动作的权威来源仍是用户当轮指令与该包自己的文档。冲突时按 `review-prs` 协议 §0.4 的优先级处理，其正文在 `references/protocol/00-scope.md`（见下表 `review-prs` 一行）。
 
@@ -59,6 +59,7 @@ Playwright MCP 持久化 profile 是 `web-ai-review` 在宿主没有 extension �
 | cross-debate | [SKILL.md](../cross-debate/SKILL.md) | `普通比较可直接回答，否则在宿主支持时使用多个 agent 或模型以及联网` |
 | write-docs | [SKILL.md](../write-docs/SKILL.md) | `文档工作不自动授权修改产品代码、发布、推送或向外部发送内容` |
 | web-ai-review | [SKILL.md](../web-ai-review/SKILL.md) | `网页账号即使带 write 或 publish 能力，也只当作读取通道` |
+| token-radar | [SKILL.md](../token-radar/SKILL.md) | `本包只读本地目录并拉取公开情报，不自动修改 magpie 配置、不自动注册账号或领取额度` |
 
 ## 校验能证明什么
 

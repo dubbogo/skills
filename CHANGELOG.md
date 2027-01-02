@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Add the `token-radar` package: it merges public JSON from five open-source intelligence repositories (free-llm-intel, token-fbi, ai-freebie-radar, ai-welfare-hub, ai-coding-welfare) into a local catalog of free LLM API credits, with `sync` / `query` / `report` / `stats` commands and a daily snapshot diff (added, changed, removed, expiring within 7 days). Runtime data lives under `~/.token-radar` (overridable via `TOKEN_RADAR_HOME`) rather than the package, and the skill never registers accounts, claims credits or edits gateway configuration. `references/daily-brief.md` defines the daily briefing workflow: top up the `sync` report with WebSearch, label each item's confidence (official announcement / catalog-verified / unverified), and output new changes, standing free tiers and a closing summary. Update both READMEs, the authorization index and the ruff check command.
+
 ## v0.14.8 - 2027-01-01
 
 - Rename `review-docs` to `write-docs` so the package name matches its scope: drafting and fact-checking documentation, while reviewing existing documents or documentation PRs stays with `review-prs`. Update the directory, frontmatter `name`, `agents/openai.yaml` prompt, `review-prs` optional-collaborator references, authorization index and eval case/controls together. Installed copies must remove the old `review-docs` directory and switch `$review-docs` invocations to `$write-docs`.

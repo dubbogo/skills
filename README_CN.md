@@ -25,6 +25,7 @@
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询（含网页版 AI 账号作为参与方） | 标明来源的观点与基于证据的综合结论 |
 | [write-docs](write-docs/SKILL.md) | 基于源码撰写发布说明、功能指南、迁移指南、API 文档或技术说明（不负责评审文档） | 经事实核查、标明边界与未知项的文档草稿 |
 | [web-ai-review](web-ai-review/SKILL.md) | 用网页版 AI 账号（挂 GitHub 连接器的 ChatGPT、ChatGLM、Qwen、DeepSeek、Kimi、Grok、Gemini）评审 PR | 多账号结论，并按 exact head 在本地仲裁 |
+| [token-radar](token-radar/SKILL.md) | 查询或更新免费大模型 API 额度、免费 token、签到福利与临期提醒 | 本地聚合目录、每日增量报告与带来源链接的检索结果 |
 
 ### 需求与交付
 
@@ -79,6 +80,8 @@ CI 失败按精确 SHA、run/job 和基线日志归因到本次引入、基线�
 **`cross-debate` 执行路径与候选池。** `cross-debate` 接受任何获授权的执行路径，包括网页版 AI 账号。已登录账号标识用户本人的会话，但模型服务商仍会接收输入；敏感数据必须先脱敏或取得显式授权。本地 agent、CLI 模型或 API 缺失或超额时，它先枚举（用户点名 cross-debate 即视为同意，当前对话或任务内不再重复询问）宿主的浏览器通道——先用 extension 通道，缺失时用 Playwright MCP 持久化 profile——并按候选池顺序至少选出三个已登录账号尝试：ChatGPT、ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、DeepSeek、Kimi、Grok 与 Gemini。账号是参与方，不是绕过协议的捷径：独立性、证据与诚实降级照旧适用，同一模型家族的多个账号是多视角而不是多模型共识。通道机制由 [`web-ai-review`](web-ai-review/SKILL.md) 维护，两个包各自可独立安装。
 
 ### 宿主维护
+
+**`token-radar` — 免费大模型 API 额度情报的本地目录。** 它把五个持续维护的开源情报仓库（free-llm-intel、token-fbi、ai-freebie-radar、ai-welfare-hub、ai-coding-welfare）发布的公开 JSON 聚合成 `~/.token-radar` 下的统一目录与每日快照，生成新增、变化、下线与 7 天内到期报告，并支持按关键词本地检索。辅助脚本（`token-radar/scripts/radar.py`，Python 3.11+ 标准库，无第三方依赖）只读取公开数据并写本地缓存，不代理注册或领取额度，不修改模型网关配置。
 
 **`compress-wsl` — 给只增不减的 WSL2 虚拟磁盘（`ext4.vhdx`）瘦身。** 发行版内删文件不会缩小宿主上的 `ext4.vhdx`；本技能通过导出 → 注销 → 导入重建紧凑 vhdx（把 `--import-path` 指到另一块盘即可顺带把发行版迁过去）。它只用于 WSL2 主机治理，不是一般文件清理，且不适用于 Docker Desktop 自管的 `docker-desktop` / `docker-desktop-data` 发行版。辅助脚本（`compress-wsl/assets/compress_wsl.py`，Windows + Python 3.11+，只依赖标准库与 `wsl.exe`）无硬编码发行版名、用户名或路径。
 
@@ -179,13 +182,13 @@ phase 1 进入收尾阶段。先执行 git pull，保持本地 main 分支与 re
 
 ## 结构与维护
 
-每个技能包含 `SKILL.md`、`agents/openai.yaml` 和 `references/`；Task Issue 模板放在 `task-issue/assets/`。`x2rust` 的辅助脚本在 `x2rust/scripts/`，报告模板在 `x2rust/templates/`，Web 服务专档的 MIT 许可证文本在 `x2rust/licenses/`；`compress-wsl` 的维护脚本在 `compress-wsl/assets/`；`web-ai-review` 的 PR 快照与答复校验脚本在 `web-ai-review/scripts/`。仓库另含 `scripts/validate.py`、校验器回归测试、`.github/` 协作模板与 CI，以及 `docs/` 转换依据。
+每个技能包含 `SKILL.md`、`agents/openai.yaml` 和 `references/`；Task Issue 模板放在 `task-issue/assets/`。`x2rust` 的辅助脚本在 `x2rust/scripts/`，报告模板在 `x2rust/templates/`，Web 服务专档的 MIT 许可证文本在 `x2rust/licenses/`；`compress-wsl` 的维护脚本在 `compress-wsl/assets/`；`web-ai-review` 的 PR 快照与答复校验脚本在 `web-ai-review/scripts/`；`token-radar` 的聚合脚本在 `token-radar/scripts/`。仓库另含 `scripts/validate.py`、校验器回归测试、`.github/` 协作模板与 CI，以及 `docs/` 转换依据。
 
-详见[架构](docs/architecture.md)、[来源](docs/provenance.md)、[导入清单](docs/source-manifest.json)及[行为验证](docs/validation.md)。另有两条仓库级口径：[授权边界](docs/authorization.md) 固定十三个包共同继承的按动作下限，并索引每个包自己的授权表述；[知识分层](docs/knowledge-layers.md) 固定「规则 / 经验 / 诊断」的优先级、晋升门禁与退役后的引用核对要求。`tests/test_governance_docs.py` 在这些情况下失败：某个包在授权索引里没有对应行、被索引的原句已不存在、或两份 README 之一不再链接这两个页面。本仓库是这些技能包的维护源，运行时不加载上游资料，也不自动同步上游。导入清单记录每份来源的工作区字节摘要，以及是否与导入输入不同，导入日期不代替历史验证日期。社区文档中英文对照，技能正文与参考资料当前以中文提供。
+详见[架构](docs/architecture.md)、[来源](docs/provenance.md)、[导入清单](docs/source-manifest.json)及[行为验证](docs/validation.md)。另有两条仓库级口径：[授权边界](docs/authorization.md) 固定十四个包共同继承的按动作下限，并索引每个包自己的授权表述；[知识分层](docs/knowledge-layers.md) 固定「规则 / 经验 / 诊断」的优先级、晋升门禁与退役后的引用核对要求。`tests/test_governance_docs.py` 在这些情况下失败：某个包在授权索引里没有对应行、被索引的原句已不存在、或两份 README 之一不再链接这两个页面。本仓库是这些技能包的维护源，运行时不加载上游资料，也不自动同步上游。导入清单记录每份来源的工作区字节摘要，以及是否与导入输入不同，导入日期不代替历史验证日期。社区文档中英文对照，技能正文与参考资料当前以中文提供。
 
 ## 校验
 
-仓库校验、`compress-wsl` 辅助脚本以及 `web-ai-review` 辅助脚本（`pr_snapshot.py`、`validate_answer.py`）需要 Python 3.11 及以上；`x2rust` 随包脚本保持 Python 3.9+ 可导入；其余十个技能只有说明文本，不要求 Python。在克隆根目录执行：
+仓库校验、`compress-wsl` 辅助脚本、`web-ai-review` 辅助脚本（`pr_snapshot.py`、`validate_answer.py`）以及 `token-radar` 辅助脚本（`radar.py`）需要 Python 3.11 及以上；`x2rust` 随包脚本保持 Python 3.9+ 可导入；其余十个技能只有说明文本，不要求 Python。在克隆根目录执行：
 
 ```sh
 python -m venv .venv
@@ -194,7 +197,7 @@ python -m pip install -r requirements-dev.txt
 python -m pip check
 python -m ruff check scripts tests
 python -m ruff format --check scripts tests
-python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets web-ai-review/scripts
+python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets web-ai-review/scripts token-radar/scripts
 python scripts/validate.py
 python -m unittest discover -s tests -v
 python -m scripts.package --output-dir dist

@@ -6,6 +6,8 @@
 
 ## 未发布
 
+- 新增 `token-radar` 包：把 free-llm-intel、token-fbi、ai-freebie-radar、ai-welfare-hub、ai-coding-welfare 五个开源情报仓库的公开 JSON 聚合成本地免费大模型 API 额度目录，支持 `sync` / `query` / `report` / `stats`，按每日快照输出新增、变化、下线与 7 天内到期；运行数据写入 `~/.token-radar`（`TOKEN_RADAR_HOME` 可覆盖），不写进技能包，也不代理注册、领取额度或修改网关配置。`references/daily-brief.md` 固化每日简报流程：在 `sync` 报告之上用 WebSearch 补搜增量、按可信度（官方公告 / 目录站核验 / 未验证）标注，输出「新变化 + 常驻免费 + 今日小结」。同步更新两份 README、授权索引与 ruff 校验命令。
+
 ## v0.14.8 - 2027-01-01
 
 - 将 `review-docs` 更名为 `write-docs`，使包名与实际职责一致：起草并核查文档，而已有文档审查或文档 PR 评审仍归 `review-prs`。同步更新目录、frontmatter `name`、`agents/openai.yaml` 调用提示、`review-prs` 可选协作者引用、授权索引和 eval 用例与 controls。已安装副本需删除旧的 `review-docs` 目录，并把 `$review-docs` 调用改为 `$write-docs`。
