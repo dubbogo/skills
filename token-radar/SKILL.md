@@ -8,7 +8,7 @@ license: Apache-2.0
 
 # token-radar — 免费 Token 情报雷达
 
-把 GitHub 上五个持续维护的免费大模型 API 情报源聚合成一份本地统一目录，支持每日增量对比（新增 / 变化 / 下线 / 临期）、离线检索与每日简报；简报还会用 WebSearch 补搜增量并标注可信度。脚本是自包含的 Python（标准库，无第三方依赖）：[radar.py](scripts/radar.py)。数据源与字段见 [sources.md](references/sources.md)，每日简报流程与输出格式见 [daily-brief.md](references/daily-brief.md)。
+把 GitHub 上七个持续维护的免费大模型 API 情报源聚合成一份本地统一目录，支持每日增量对比（新增 / 变化 / 下线 / 临期）、离线检索与每日简报；简报还会用 WebSearch 补搜增量并标注可信度。脚本是自包含的 Python（标准库，无第三方依赖，需 Python 3.11+）：[radar.py](scripts/radar.py)。数据源与字段见 [sources.md](references/sources.md)，每日简报流程与输出格式见 [daily-brief.md](references/daily-brief.md)。
 
 ## 何时使用
 
@@ -41,8 +41,8 @@ python scripts/radar.py report                # 打印最新报告
 
 ## 回答纪律
 
-- 只引用目录 / 报告 / 搜索里真实存在的链接，禁止编造 URL 或额度数字；每条推荐带额度内容、领取入口（`signup_url` 优先）、来源链接与可信度标注（官方公告 / 目录站核验 / 未验证）。
-- 额度以官方页面为准并注明快照日期；`expires` 临近的条目标出到期日；数据源失败的要在回答里如实说明。
+- 只引用目录 / 报告 / 搜索里真实存在的链接，禁止编造 URL 或额度数字；每条推荐带额度内容、领取入口（`signup_url` 优先）、来源链接与可信度标注（官方公告 / 目录站核验 / 未验证）。目录已去掉注册链接里的推广参数；简报里也不要自行补回 `aff` / `ref` 链接。
+- 额度以官方页面为准并注明快照日期；`expires` 临近的条目标出到期日；状态为 `invalid_expiry`（上游给了到期字段但日期无法解析）的条目不当作有效，也不要自己猜到期日；数据源失败的要在回答里如实说明。
 - 中转站与公益站是第三方转发：可能收集数据、随时限流或关站，只适合非敏感、非生产场景，风险参考避雷榜 `https://ai.6659993.xyz/risks`；标明「需绑卡」的官方额度提醒设置预算告警。
 - 不代理注册、不代填邀请码、不代签账号。
 

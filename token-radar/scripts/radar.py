@@ -21,7 +21,9 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
+from html.parser import HTMLParser
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -47,6 +49,10 @@ SOURCES: dict[str, dict] = {
         "label": "hope0719/token-fbi",
         "url": f"{RAW}/hope0719/token-fbi/main/data.json",
     },
+    "freetoken": {
+        "label": "AIPMAndy/FreeToken",
+        "url": f"{RAW}/AIPMAndy/FreeToken/main/data/providers.json",
+    },
     "ai-freebie-radar": {
         "label": "haiying-ai/ai-freebie-radar",
         "url": f"{RAW}/haiying-ai/ai-freebie-radar/main/data/activities.json",
@@ -63,16 +69,23 @@ SOURCES: dict[str, dict] = {
         "label": "panxunying/ai-coding-welfare",
         "url": f"{RAW}/panxunying/ai-coding-welfare/main/data/sites.json",
     },
+    "free-newapi": {
+        "label": "kirito8/free-newapi",
+        "url": f"{RAW}/kirito8/free-newapi/main/README.md",
+        "format": "text",
+    },
 }
 
 # 合并同名条目时主字段的可信度优先级（越靠前越优先）
 PRIORITY = [
     "token-fbi",
+    "freetoken",
     "free-llm-intel",
     "ai-freebie-radar",
     "ai-welfare-hub-apis",
     "ai-welfare-hub-sites",
     "ai-coding-welfare",
+    "free-newapi",
 ]
 
 KIND_LABEL = {
@@ -87,13 +100,14 @@ KIND_LABEL = {
 # ---------------------------------------------------------------- fetch ----
 
 
-def fetch_json(url: str, retries: int = 2, timeout: int = 40):
+def fetch_source(url: str, as_text: bool = False, retries: int = 2, timeout: int = 40):
     last = None
     for i in range(retries + 1):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "free-token-radar/1.0"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read().decode("utf-8"))
+                body = r.read().decode("utf-8")
+                return body if as_text else json.loads(body)
         except Exception as e:  # noqa: BLE001
             last = e
             time.sleep(1.5 * (i + 1))
@@ -108,9 +122,16 @@ def norm_key(name: str) -> str:
 
 
 def as_date(s):
-    if isinstance(s, str) and re.match(r"^\d{4}-\d{2}-\d{2}", s):
-        return s[:10]
-    return None
+    """严格解析 YYYY-MM-DD（或以其开头的 ISO 时间）；格式对但日期不存在时返回 None。"""
+    if not isinstance(s, str):
+        return None
+    head = s.strip()[:10]
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", head):
+        return None
+    try:
+        return datetime.date.fromisoformat(head).isoformat()
+    except ValueError:
+        return None
 
 
 def fmt_credits(cr: dict) -> str:
@@ -164,10 +185,27 @@ def entry(
     uid=None,
 ):
     exp = as_date(expires)
+    # 上游明确给了到期日但不是可解析的日期字符串（含 0 / False / 时间戳）都算数据异常，
+    # 不能因为 clean() 把假值折叠成空串就当作「无期限」。
+    raw_exp = (
+        ""
+        if expires is None or (isinstance(expires, str) and not expires.strip())
+        else clean(repr(expires) if not isinstance(expires, str) else expires, 40)
+    )
     status = status or "active"
-    if status == "active" and exp and exp < TODAY:
+    # 导航站的注册链接常带 aff / ref / utm 等归因参数；在统一入口处去掉，
+    # 不让目录替清单维护者做推广。非 http(s) 链接一律丢弃。
+    url, _ = strip_referral(url)
+    signup_url, signup_stripped = strip_referral(signup_url)
+    tags = [t for t in (tags or []) if t]
+    if signup_stripped:
+        tags.append("referral-stripped")
+    if status == "active" and raw_exp and not exp:
+        # 上游给了到期日但日期非法：不能当作无期限有效，留原值便于追查。
+        status = "invalid_expiry"
+    elif status == "active" and exp and exp < TODAY:
         status = "expired"
-    return {
+    out = {
         "uid": uid or norm_key(name),
         "name": name.strip(),
         "kind": kind,
@@ -178,9 +216,12 @@ def entry(
         "expires": exp,
         "status": status,
         "verified": as_date(verified),
-        "tags": [t for t in (tags or []) if t],
+        "tags": tags,
         "sources": [source] if source else [],
     }
+    if status == "invalid_expiry":
+        out["expires_raw"] = raw_exp
+    return out
 
 
 def norm_token_fbi(data: dict) -> tuple[list[dict], list[dict]]:
@@ -190,15 +231,22 @@ def norm_token_fbi(data: dict) -> tuple[list[dict], list[dict]]:
         kind = {"model": "official", "event": "activity", "tool": "tool"}.get(cat, "official")
         ft = it.get("free_type") or ""
         quota = clean(it.get("quota"), 300)
-        validity = as_date(it.get("validity"))
+        # validity 是混合字段：多数为空，少数是到期日，其余是「每周免费额度」这类描述，
+        # 只有以日期开头的才当 expires，描述文本并入 summary，不能当成非法日期判死。
+        validity_raw = it.get("validity")
+        validity = as_date(validity_raw)
+        validity_note = "" if validity or not isinstance(validity_raw, str) else clean(validity_raw, 80)
         status = "active"
         if validity and validity < TODAY:
             status = "expired"
+        note = it.get("note") or quota
+        if validity_note and validity_note not in note:
+            note = f"{note}；有效期：{validity_note}" if note else f"有效期：{validity_note}"
         out.append(
             entry(
                 name=it.get("name") or "",
                 kind=kind,
-                summary=it.get("note") or quota,
+                summary=note,
                 free_tier=(f"{ft} · {quota}" if ft else quota),
                 url=it.get("intel_url") or it.get("entry_url") or "",
                 signup_url=it.get("entry_url") or "",
@@ -207,6 +255,38 @@ def norm_token_fbi(data: dict) -> tuple[list[dict], list[dict]]:
                 verified=it.get("last_verified"),
                 tags=[cat, ft, it.get("modality")] + (it.get("gates") or []),
                 source="token-fbi",
+            )
+        )
+    return out, []
+
+
+def norm_freetoken(data: dict) -> tuple[list[dict], list[dict]]:
+    """AIPMAndy/FreeToken 的 providers.json。
+
+    只收确认存在免费额度的类型（free / trial / mixed）；kind=paid 是已取消免费
+    或纯付费条目，kind=check 是「传闻不成立 / 待核验」的澄清条目，都不进免费目录。
+    """
+    out = []
+    labels = {"free": "长期免费", "mixed": "长期免费（部分模型）", "trial": "限时/试用免费"}
+    for it in require_list(data, "providers", "freetoken"):
+        fkind = (it.get("kind") or "").strip().lower()
+        label = labels.get(fkind)
+        if not label:
+            continue
+        quota = clean(it.get("quota"), 300)
+        summary = "；".join(x for x in (it.get("summary"), it.get("limits")) if x)
+        out.append(
+            entry(
+                name=it.get("name") or "",
+                kind="official",
+                summary=summary,
+                free_tier=f"{label} · {quota}" if quota else label,
+                url=it.get("source") or it.get("portal") or "",
+                signup_url=it.get("portal") or "",
+                expires=it.get("expires"),
+                verified=it.get("checked"),
+                tags=["freetoken", fkind, it.get("region"), it.get("scope")],
+                source="freetoken",
             )
         )
     return out, []
@@ -310,13 +390,186 @@ def norm_intel_changes(data: dict) -> tuple[list[dict], list[dict]]:
     return [], changes
 
 
+REFERRAL_PARAMS = re.compile(r"^(aff_?.*|utm_.*|ref|referral.*|invite.*|promo.*|source|share.*|code|via)$", re.I)
+
+
+def strip_referral(url: str) -> tuple[str, bool]:
+    """去掉上游清单里夹带的推广 / 归因参数，返回 (干净链接, 是否去掉了参数)。
+
+    导航站的注册链接常带 ``?aff=xxx``，直接当 signup_url 展示等于替清单维护者
+    做推广；路径保留，只清查询串与 fragment 里的归因参数。
+    """
+    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+        return "", False
+    parts = urllib.parse.urlsplit(url)
+    query_pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+    kept = [(k, v) for k, v in query_pairs if not REFERRAL_PARAMS.match(k)]
+    stripped = len(kept) != len(query_pairs)
+    # new-api 风格的 `/#/register?aff=...`：fragment 里也可能有归因参数。
+    fpath, _, fquery = parts.fragment.partition("?")
+    frag_pairs = urllib.parse.parse_qsl(fquery, keep_blank_values=True)
+    fkept = [(k, v) for k, v in frag_pairs if not REFERRAL_PARAMS.match(k)]
+    stripped = stripped or len(fkept) != len(frag_pairs)
+    fragment = fpath
+    if fkept:
+        fragment += ("&" if "?" in fpath else "?") + urllib.parse.urlencode(fkept)
+    if fragment and not fragment.startswith("#") and parts.fragment.startswith("#"):
+        fragment = "#" + fragment
+    query = urllib.parse.urlencode(kept)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, query, fragment)), stripped
+
+
+class _Row:
+    __slots__ = ("cells", "links")
+
+    def __init__(self):
+        self.cells: list[str] = []
+        self.links: dict[int, str] = {}
+
+
+class _TableParser(HTMLParser):
+    """抽取 README 里所有 ``<table>`` 的行；单元格按 ``</td>`` 或下一个 ``<td>`` 结束，
+    不依赖上游把 ``<strong>`` 等标签闭合正确。
+
+    行结构为 ``[单元格文本, 单元格内链接, ...]`` 交错存放：``row[i]`` 是第 i 格的文本，
+    ``row.links[i]`` 是该格里的第一个 ``href``。导航站把地址放在 ``<a href>`` 而非文本里。
+    """
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables: list[list[_Row]] = []
+        self._in_table = False
+        self._row: _Row | None = None
+        self._cell: list[str] | None = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self._in_table = True
+            self.tables.append([])
+        elif tag == "tr" and self._in_table:
+            self._row = _Row()
+        elif tag in ("td", "th") and self._row is not None:
+            self._cell = []
+        elif tag == "a" and self._cell is not None:
+            href = dict(attrs).get("href") or ""
+            if href and not self._row.links.get(len(self._row.cells)):
+                self._row.links[len(self._row.cells)] = href
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self._cell is not None:
+            self._row.cells.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            if any(c for c in self._row.cells):
+                self.tables[-1].append(self._row)
+            self._row = None
+        elif tag == "table":
+            self._in_table = False
+            self._row = None
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            self._cell.append(data)
+
+
+def _md_cells(line: str) -> list[str]:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def _http_url(cell: str) -> str:
+    m = re.search(r"https?://[^\s)`<>\"]+", cell or "")
+    return m.group(0) if m else ""
+
+
+def norm_free_newapi(text: str) -> tuple[list[dict], list[dict]]:
+    """kirito8/free-newapi 的 README（无 JSON）。
+
+    - 公益中转站：HTML 表格（名称 / 地址 / 免费额度 / 覆盖模型 / 备注），kind=community。
+    - 官方免费额度平台：Markdown 表格（平台 / 地址 / 免费额度 / 亮点），kind=official。
+    - 只收标题为「公益中转站」与「官方免费额度平台」两节；开源工具表不进免费目录。
+    - 注册链接里的 aff / utm 等归因参数会被去掉，并打 ``referral-stripped`` 标签。
+    """
+    if not isinstance(text, str) or "free" not in text.lower():
+        raise ValueError("free-newapi: README 内容为空或不是预期的清单页")
+    sections = re.split(r"^## +", text, flags=re.M)
+    wanted = {"一、公益中转站", "二、官方免费额度平台"}
+    out: list[dict] = []
+    for sec in sections:
+        title = sec.split("\n", 1)[0].strip()
+        if title not in wanted:
+            continue
+        body = sec.split("\n", 1)[1] if "\n" in sec else ""
+        if title.startswith("一"):
+            parser = _TableParser()
+            parser.feed(body)
+            rows = [r for table in parser.tables for r in table if not r.cells[0].startswith("名称")]
+            for cells in rows:
+                if len(cells.cells) < 3:
+                    continue
+                name, quota, models = cells.cells[0], cells.cells[2], (cells.cells[3] if len(cells.cells) > 3 else "")
+                note = cells.cells[4] if len(cells.cells) > 4 else ""
+                # 原样交给 entry()，由它统一去归因参数并打 referral-stripped 标签。
+                url = _http_url(cells.links.get(1, "")) or _http_url(cells.cells[1])
+                summary = "；".join(x for x in (models, note) if x)
+                tags = ["free-newapi"]
+                if "付费中转站" in note:
+                    tags.append("paid-relay")
+                if "Linux Do" in note:
+                    tags.append("linuxdo-gate")
+                out.append(
+                    entry(
+                        name=name,
+                        kind="community",
+                        summary=summary,
+                        free_tier=quota,
+                        url=url,
+                        signup_url=url,
+                        verified=_readme_verified(text),
+                        tags=tags,
+                        source="free-newapi",
+                    )
+                )
+        else:
+            for line in body.splitlines():
+                if not line.startswith("|") or "---" in line or line.startswith("| 平台"):
+                    continue
+                cells = _md_cells(line)
+                if len(cells) < 4:
+                    continue
+                name, addr, quota, highlight = cells[0], cells[1], cells[2], cells[3]
+                url = _http_url(addr)
+                out.append(
+                        entry(
+                            name=name,
+                            kind="official",
+                            summary=highlight,
+                            free_tier=quota,
+                            url=url,
+                            signup_url=url,
+                            verified=_readme_verified(text),
+                            tags=["free-newapi", "official-free-tier"],
+                            source="free-newapi",
+                        )
+                    )
+    if not out:
+        raise ValueError("free-newapi: README 里没有解析到任何清单条目（结构可能已变化）")
+    return out, []
+
+
+def _readme_verified(text: str) -> str | None:
+    m = re.search(r"核验时间[：:]\s*\**\s*(\d{4}-\d{2}-\d{2})", text)
+    return m.group(1) if m else None
+
+
 NORMALIZERS = {
     "free-llm-intel": norm_intel_changes,
     "token-fbi": norm_token_fbi,
+    "freetoken": norm_freetoken,
     "ai-freebie-radar": norm_freebie_radar,
     "ai-welfare-hub-apis": norm_hub_apis,
     "ai-welfare-hub-sites": lambda d: norm_sites(d, "ai-welfare-hub-sites"),
     "ai-coding-welfare": lambda d: norm_sites(d, "ai-coding-welfare"),
+    "free-newapi": norm_free_newapi,
 }
 
 
@@ -393,9 +646,10 @@ def do_sync() -> int:
 
     for sid, cfg in SOURCES.items():
         try:
-            data = fetch_json(cfg["url"])
-            (RAW_DIR / f"{sid}.json").write_text(
-                json.dumps(data, ensure_ascii=False), encoding="utf-8"
+            as_text = cfg.get("format") == "text"
+            data = fetch_source(cfg["url"], as_text=as_text)
+            (RAW_DIR / f"{sid}.{'md' if as_text else 'json'}").write_text(
+                data if as_text else json.dumps(data, ensure_ascii=False), encoding="utf-8"
             )
             entries, changes = NORMALIZERS[sid](data)
             for c in changes:
@@ -524,7 +778,8 @@ def is_live(e: dict, today: datetime.date) -> bool:
     try:
         return datetime.date.fromisoformat(exp) >= today
     except ValueError:
-        return True
+        # 到期日无法解析时不能当作永久有效。
+        return False
 
 
 def build_report(catalog: dict, prev: dict | None) -> str:

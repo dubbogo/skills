@@ -81,7 +81,7 @@ CI 失败按精确 SHA、run/job 和基线日志归因到本次引入、基线�
 
 ### 宿主维护
 
-**`token-radar` — 免费大模型 API 额度情报的本地目录。** 它把五个持续维护的开源情报仓库（free-llm-intel、token-fbi、ai-freebie-radar、ai-welfare-hub、ai-coding-welfare）发布的公开 JSON 聚合成 `~/.token-radar` 下的统一目录与每日快照，生成新增、变化、下线与 7 天内到期报告，并支持按关键词本地检索。辅助脚本（`token-radar/scripts/radar.py`，Python 3.11+ 标准库，无第三方依赖）只读取公开数据并写本地缓存，不代理注册或领取额度，不修改模型网关配置。
+**`token-radar` — 免费大模型 API 额度情报的本地目录。** 它把七个持续维护的开源情报仓库（free-llm-intel、token-fbi、FreeToken、ai-freebie-radar、ai-welfare-hub、ai-coding-welfare、free-newapi）发布的数据聚合成 `~/.token-radar` 下的统一目录与每日快照，生成新增、变化、下线与 7 天内到期报告，并支持按关键词本地检索。其中六个仓库发布 JSON，free-newapi 只有 README，脚本解析其中的 HTML / Markdown 表格。注册链接统一去掉 `aff` / `ref` / `utm_*` 等推广参数；到期日无法解析的条目标为无效，不当作长期有效。辅助脚本（`token-radar/scripts/radar.py`，Python 3.11+ 标准库，无第三方依赖）只读取公开数据并写本地缓存，不代理注册或领取额度，不修改模型网关配置。
 
 **`compress-wsl` — 给只增不减的 WSL2 虚拟磁盘（`ext4.vhdx`）瘦身。** 发行版内删文件不会缩小宿主上的 `ext4.vhdx`；本技能通过导出 → 注销 → 导入重建紧凑 vhdx（把 `--import-path` 指到另一块盘即可顺带把发行版迁过去）。它只用于 WSL2 主机治理，不是一般文件清理，且不适用于 Docker Desktop 自管的 `docker-desktop` / `docker-desktop-data` 发行版。辅助脚本（`compress-wsl/assets/compress_wsl.py`，Windows + Python 3.11+，只依赖标准库与 `wsl.exe`）无硬编码发行版名、用户名或路径。
 

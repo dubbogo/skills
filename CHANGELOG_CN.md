@@ -6,7 +6,7 @@
 
 ## 未发布
 
-- 新增 `token-radar` 包：把 free-llm-intel、token-fbi、ai-freebie-radar、ai-welfare-hub、ai-coding-welfare 五个开源情报仓库的公开 JSON 聚合成本地免费大模型 API 额度目录，支持 `sync` / `query` / `report` / `stats`，按每日快照输出新增、变化、下线与 7 天内到期；运行数据写入 `~/.token-radar`（`TOKEN_RADAR_HOME` 可覆盖），不写进技能包，也不代理注册、领取额度或修改网关配置。`references/daily-brief.md` 固化每日简报流程：在 `sync` 报告之上用 WebSearch 补搜增量、按可信度（官方公告 / 目录站核验 / 未验证）标注，输出「新变化 + 常驻免费 + 今日小结」。同步更新两份 README、授权索引与 ruff 校验命令。
+- 新增 `token-radar` 包：把 free-llm-intel、token-fbi、FreeToken、ai-freebie-radar、ai-welfare-hub、ai-coding-welfare、free-newapi 七个开源情报仓库发布的公开数据聚合成本地免费大模型 API 额度目录，支持 `sync` / `query` / `report` / `stats`，按每日快照输出新增、变化、下线与 7 天内到期。其中六个仓库发布 JSON，free-newapi 只有 README，脚本解析其中的 HTML / Markdown 表格。注册链接在 `entry()` 统一入口去掉 `aff` / `ref` / `utm_*` / `via` 等推广参数；到期字段不是严格日历日期（如 `2026-99-99`）的条目标为无效，不当作长期有效。运行数据写入 `~/.token-radar`（`TOKEN_RADAR_HOME` 可覆盖），不写进技能包，也不代理注册、领取额度或修改网关配置。`references/daily-brief.md` 固化每日简报流程：在 `sync` 报告之上用 WebSearch 补搜增量、按可信度（官方公告 / 目录站核验 / 未验证）标注，输出「新变化 + 常驻免费 + 今日小结」。同步更新两份 README、授权索引与 ruff 校验命令。
 
 ## v0.14.8 - 2027-01-01
 

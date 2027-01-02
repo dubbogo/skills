@@ -6,17 +6,21 @@
 
 ## 第三方数据源
 
-运行时只从以下五个开源仓库的 `raw.githubusercontent.com` 公开地址读取 JSON，不复制其文本、脚本或数据进本仓库与分发物，也不把其中任何内容当作本包的规则来源：
+运行时只从以下七个开源仓库的 `raw.githubusercontent.com` 公开地址读取数据（六个读 JSON，free-newapi 读 README 中的表格），不复制其文本、脚本或数据进本仓库与分发物，也不把其中任何内容当作本包的规则来源：
 
 | 仓库 | 读取文件 | 许可证（2027-01-02 核对） |
 |---|---|---|
 | rockbenben/free-llm-intel | `docs/feeds/intel-changes.json` | MIT |
 | panxunying/ai-coding-welfare | `data/sites.json` | MIT |
 | hope0719/token-fbi | `data.json` | 仓库未声明 SPDX 许可证 |
+| AIPMAndy/FreeToken | `data/providers.json` | MIT |
 | haiying-ai/ai-freebie-radar | `data/activities.json` | MIT |
 | wynx1123/ai-welfare-hub | `data/free-apis.json`、`data/sites.json` | MIT |
+| kirito8/free-newapi | `README.md`（解析其中的 HTML / Markdown 表格） | MIT |
 
 token-fbi 仓库没有声明许可证；本包只按其公开原始地址读取数据、在本地缓存，不分发其内容。若该仓库后续补上限制性许可或要求撤回，移除 `SOURCES` 中对应条目即可。
+
+free-newapi 的 README 在注册链接里夹带推广 / 归因参数；本包统一去掉 `aff` / `ref` / `utm_*` / `via` 等参数后再展示（见 [sources.md](sources.md) 的「链接与日期口径」），不替任何清单维护者做推广。
 
 ## 适用边界
 

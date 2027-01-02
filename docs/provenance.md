@@ -141,8 +141,8 @@ TypeScript、Go、Java 的 Planned 分析参考见 [x2rust 的 provenance](../x2
 
 ## 2027-01-02 `token-radar` 新增包
 
-动机：维护者需要每日汇总免费 LLM API 额度与 token 情报，自动检索结果零散且难以去重与对比。本包把五个开源情报仓库的公开 JSON 聚合成本地目录与每日快照，并提供 `sync` / `query` / `report` / `stats` 命令和每日简报流程（`references/daily-brief.md`：在 `sync` 报告之上用 WebSearch 补搜增量，按可信度标注后输出）。
+动机：维护者需要每日汇总免费 LLM API 额度与 token 情报，自动检索结果零散且难以去重与对比。本包把七个开源情报仓库（free-llm-intel、token-fbi、FreeToken、ai-freebie-radar、ai-welfare-hub、ai-coding-welfare、free-newapi）发布的公开数据聚合成成本地目录与每日快照，并提供 `sync` / `query` / `report` / `stats` 命令和每日简报流程（`references/daily-brief.md`：在 `sync` 报告之上用 WebSearch 补搜增量，按可信度标注后输出）。
 
-实现：`scripts/radar.py`、统一 schema、快照 diff 与简报流程为本仓库原创，只依赖 Python 标准库；运行时从 `raw.githubusercontent.com` 读取 free-llm-intel、ai-coding-welfare、token-fbi、ai-freebie-radar、ai-welfare-hub 发布的 JSON，不复制其内容进包。运行数据写入 `~/.token-radar`（`TOKEN_RADAR_HOME` 可覆盖），不写技能包或仓库。数据源许可证与边界见 [token-radar 的 provenance](../token-radar/references/provenance.md)。
+实现：`scripts/radar.py`、统一 schema、快照 diff 与简报流程为本仓库原创，只依赖 Python 标准库；运行时从 `raw.githubusercontent.com` 读取 free-llm-intel、ai-coding-welfare、token-fbi、FreeToken、ai-freebie-radar、ai-welfare-hub 发布的 JSON，并解析 free-newapi 的 README 表格，不复制其内容进包。注册链接里的推广 / 归因参数在统一入口去掉，到期日无法解析的条目标为无效。运行数据写入 `~/.token-radar`（`TOKEN_RADAR_HOME` 可覆盖），不写技能包或仓库。数据源许可证与边界见 [token-radar 的 provenance](../token-radar/references/provenance.md)。
 
 边界：不注册账号、不领取额度、不保存 API key、不修改模型网关配置；读取 magpie `providers.json` 仅用于标注「已接入」。不宣称各数据源每日一定更新或额度持续有效；token-fbi 仓库未声明许可证，只读取其公开数据。
