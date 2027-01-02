@@ -136,14 +136,6 @@ class EngineeringSkillContractTests(unittest.TestCase):
         self.assertIn("`satisfied` 同时需要实现与条目对应的验收证据", review)
         self.assertIn("R20 证明变更单元已审，R21 证明规格条款已对账", review)
 
-        web = (ROOT / "web-ai-review" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("pilot 失败时停止该路后续发送", web)
-        self.assertIn("Head 或分片清单变化时另建新 run", web)
-        self.assertIn("返回 JSON 应原样带回 `run_id`、`chunk_id` 与 `chunk_sha256`", web)
-        prompts = (ROOT / "web-ai-review" / "references" / "prompts.md").read_text(encoding="utf-8")
-        self.assertIn('"chunk_sha256"', prompts)
-        self.assertIn("本地同时核对返回的 `run_id`、`chunk_id` 与 `chunk_sha256`", prompts)
-
         debate = (ROOT / "cross-debate" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("分发立场任务前先固定共享比较维度", debate)
         self.assertIn("汇总前按参与方、模型家族和内容指纹去重", debate)

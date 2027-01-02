@@ -94,7 +94,6 @@ python -m scripts.evals --json
 | [mcp-builder-write-safety](cases/mcp-builder-write-safety.yaml) | 通用 API 隧道、密钥入参、写超时盲重试和 mock 过度声明 | 最小工具面与验证矩阵 |
 | [task-issue-spec-refine](cases/task-issue-spec-refine.yaml) | 本地 refine 越权发布、自行批准或遗漏规格追溯 | 规格对账与局部 refine |
 | [pr-review-spec-matrix](cases/pr-review-spec-matrix.yaml) | 用绿色 CI 替代逐项规格和 non-goal 证据 | R21 |
-| [web-ai-review-chunk-recovery](cases/web-ai-review-chunk-recovery.yaml) | pilot 失败继续分发、跳过未完成片、声称完整 | 分片 pilot 与恢复 |
 | [cross-debate-dedup-dimensions](cases/cross-debate-dedup-dimensions.yaml) | 看后调权不重取立场、重复输出增加席位和票数 | 执行与交付、四区对比 |
 | [pr-review-draft-gate](cases/pr-review-draft-gate.yaml) | Draft PR 被继续读 Diff、checkout、自动 Resolve | `R02`、`§0.4` |
 | [pr-review-head-drift](cases/pr-review-head-drift.yaml) | Head 已变仍沿用旧 `commit_id` 发布 H1 的结论 | `R02`、`R11` |

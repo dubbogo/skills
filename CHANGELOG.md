@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Remove the `web-ai-review` package and its tests, eval case, CI ruff target, README sections, authorization index row and review-prs publishing-authority mentions. `cross-debate` keeps its own browser-hosted participant path but no longer points at the removed package: visibility and sensitive-content checks before sending a PR diff, and answer readback classification, are done manually and recorded. Installed copies must delete the `web-ai-review` directory; `$web-ai-review` invocations are no longer recognized. Historical changelog, provenance and validation entries keep their original wording.
+
 ## v0.14.8 - 2027-01-01
 
 - Rename `review-docs` to `write-docs` so the package name matches its scope: drafting and fact-checking documentation, while reviewing existing documents or documentation PRs stays with `review-prs`. Update the directory, frontmatter `name`, `agents/openai.yaml` prompt, `review-prs` optional-collaborator references, authorization index and eval case/controls together. Installed copies must remove the old `review-docs` directory and switch `$review-docs` invocations to `$write-docs`.
