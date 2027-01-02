@@ -20,6 +20,8 @@ license: Apache-2.0
 
 运行数据（目录、快照、报告）默认写入 `~/.token-radar`，可用环境变量 `TOKEN_RADAR_HOME` 覆盖，不写进技能包目录。
 
+以下命令在技能包根目录（即包含 `SKILL.md` 的目录）执行；当前目录不是技能包时，把 `scripts/radar.py` 换成该目录下的绝对路径。
+
 ```sh
 python scripts/radar.py sync                  # 拉取全部源 → catalog.json + 每日快照 + reports/YYYY-MM-DD.md
 python scripts/radar.py stats                 # 条数与各源健康状态
@@ -31,7 +33,7 @@ python scripts/radar.py report                # 打印最新报告
 
 ## 工作流程
 
-1. **先判断目录是否新鲜**：`python scripts/radar.py stats` 看 `updated_at`。不是今天就先 `sync`；某个源失败时脚本会保留旧目录并标出失败源，回答里必须如实说明，不编造该源内容。
+1. **先判断目录是否新鲜**：`python scripts/radar.py stats` 看 `updated_at`。不是今天就先 `sync`；某个源失败时脚本沿用上次目录里属于该源的数据并标出失败源，输出里必须照报告说明哪个源失败，不编造该源内容。
 2. **按问题取数**：
    - 找具体资源：`query <关键词>`（如 `query deepseek`、`query 签到`、`query 中转`），按需加 `--kind`。
    - 要当日简报：`report` 读 `~/.token-radar/reports/<日期>.md` 作为原料，按 [daily-brief.md](references/daily-brief.md) 的流程压成「🆕 新变化/新活动 + 📌 常驻免费额度提醒 + 今日小结」；其中包含 3–5 组 WebSearch 增量补搜、按 `query` 去重、每条标可信度（官方公告 / 目录站核验 / 未验证）。

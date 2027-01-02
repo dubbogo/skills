@@ -139,6 +139,16 @@ def clean(s, limit=400):
     return s[:limit]
 
 
+def require_list(data, key: str, source: str) -> list:
+    """源 schema 变化时宁可报错，也不要把缺字段当空列表悄悄删掉旧条目。"""
+    if not isinstance(data, dict) or key not in data:
+        raise ValueError(f"{source}: 响应缺少字段 {key!r}")
+    val = data[key]
+    if not isinstance(val, list):
+        raise ValueError(f"{source}: 字段 {key!r} 应为数组，实际为 {type(val).__name__}")
+    return val
+
+
 def entry(
     name,
     kind,
@@ -153,6 +163,10 @@ def entry(
     source="",
     uid=None,
 ):
+    exp = as_date(expires)
+    status = status or "active"
+    if status == "active" and exp and exp < TODAY:
+        status = "expired"
     return {
         "uid": uid or norm_key(name),
         "name": name.strip(),
@@ -161,8 +175,8 @@ def entry(
         "free_tier": clean(free_tier),
         "url": url or "",
         "signup_url": signup_url or "",
-        "expires": as_date(expires),
-        "status": status or "active",
+        "expires": exp,
+        "status": status,
         "verified": as_date(verified),
         "tags": [t for t in (tags or []) if t],
         "sources": [source] if source else [],
@@ -171,7 +185,7 @@ def entry(
 
 def norm_token_fbi(data: dict) -> tuple[list[dict], list[dict]]:
     out = []
-    for it in data.get("items", []):
+    for it in require_list(data, "items", "token-fbi"):
         cat = it.get("category") or ""
         kind = {"model": "official", "event": "activity", "tool": "tool"}.get(cat, "official")
         ft = it.get("free_type") or ""
@@ -200,7 +214,7 @@ def norm_token_fbi(data: dict) -> tuple[list[dict], list[dict]]:
 
 def norm_freebie_radar(data: dict) -> tuple[list[dict], list[dict]]:
     out = []
-    for it in data.get("data", []):
+    for it in require_list(data, "data", "ai-freebie-radar"):
         name = f"{it.get('platform', '')} · {it.get('title', '')}".strip(" ·")
         out.append(
             entry(
@@ -222,7 +236,7 @@ def norm_freebie_radar(data: dict) -> tuple[list[dict], list[dict]]:
 
 def norm_hub_apis(data: dict) -> tuple[list[dict], list[dict]]:
     out = []
-    for it in data.get("providers", []):
+    for it in require_list(data, "providers", "ai-welfare-hub-apis"):
         summary = it.get("highlight") or ""
         extra = []
         if it.get("baseUrl"):
@@ -249,7 +263,7 @@ def norm_hub_apis(data: dict) -> tuple[list[dict], list[dict]]:
 
 def norm_sites(data: dict, source: str) -> tuple[list[dict], list[dict]]:
     out = []
-    for it in data.get("sites", []):
+    for it in require_list(data, "sites", source):
         board = it.get("board") or ("public" if "board" not in it else "")
         kind = "relay" if board == "relay" else "community"
         cr = fmt_credits(it.get("credits") or {})
@@ -275,7 +289,7 @@ def norm_sites(data: dict, source: str) -> tuple[list[dict], list[dict]]:
 def norm_intel_changes(data: dict) -> tuple[list[dict], list[dict]]:
     """返回 (entries=[], changes). 变化流作为 changes 单独处理。"""
     changes = []
-    for row in data.get("items", []):
+    for row in require_list(data, "items", "free-llm-intel"):
         if not isinstance(row, (list, tuple)) or len(row) < 5:
             continue
         date, ctype, vendor, name, summary = row[0], row[1], row[2], row[3], row[4]
@@ -324,8 +338,9 @@ def merge_entries(raw_entries: list[dict]) -> list[dict]:
         for k in ("summary", "free_tier", "url", "signup_url", "expires", "verified"):
             if not primary.get(k) and secondary.get(k):
                 primary[k] = secondary[k]
-        if primary.get("status") != "active" and secondary.get("status") == "active":
-            primary["status"] = "active"
+        # 状态以高优先级源为准，低优先级源的默认 active 不能把已过期条目复活。
+        if not primary.get("status"):
+            primary["status"] = secondary.get("status") or "active"
         for s in e["sources"]:
             if s not in primary["sources"]:
                 primary["sources"].append(s)
@@ -333,7 +348,11 @@ def merge_entries(raw_entries: list[dict]) -> list[dict]:
             if t and t not in primary["tags"]:
                 primary["tags"].append(t)
         by_uid[uid] = primary
-    return sorted(by_uid.values(), key=lambda x: (x["kind"], x["name"].lower()))
+    merged = list(by_uid.values())
+    for e in merged:
+        if e.get("status") == "active" and e.get("expires") and e["expires"] < TODAY:
+            e["status"] = "expired"
+    return sorted(merged, key=lambda x: (x["kind"], x["name"].lower()))
 
 
 # ---------------------------------------------------------------- sync ----
@@ -351,12 +370,22 @@ def load_prev_snapshot() -> dict | None:
         return None
 
 
+def load_catalog() -> dict | None:
+    if not CATALOG.exists():
+        return None
+    try:
+        return json.loads(CATALOG.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
 def do_sync() -> int:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     SNAP_DIR.mkdir(parents=True, exist_ok=True)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     RAW_DIR.mkdir(parents=True, exist_ok=True)
 
+    prev_cat = load_catalog()
     all_entries: list[dict] = []
     all_changes: list[dict] = []
     status: list[dict] = []
@@ -369,6 +398,8 @@ def do_sync() -> int:
                 json.dumps(data, ensure_ascii=False), encoding="utf-8"
             )
             entries, changes = NORMALIZERS[sid](data)
+            for c in changes:
+                c.setdefault("source", sid)
             all_entries.extend(entries)
             all_changes.extend(changes)
             ok_count += 1
@@ -384,19 +415,46 @@ def do_sync() -> int:
             )
             print(f"[ok]   {sid}: {len(entries)} entries, {len(changes)} changes")
         except Exception as e:  # noqa: BLE001
+            # 失败的源沿用上次目录里属于它的条目与变化，避免一次同步就把它们删掉。
+            cached_entries = [
+                x for x in (prev_cat or {}).get("entries", []) if sid in x.get("sources", [])
+            ]
+            cached_changes = [
+                c for c in (prev_cat or {}).get("changes", []) if c.get("source") == sid
+            ]
+            all_entries.extend(cached_entries)
+            all_changes.extend(cached_changes)
+            cached_note = (
+                f"沿用上次缓存 {len(cached_entries)} 条"
+                if cached_entries
+                else ("沿用上次缓存的变化流" if cached_changes else "无缓存可用")
+            )
             status.append(
                 {
                     "source": sid,
                     "label": cfg["label"],
                     "ok": False,
-                    "count": 0,
-                    "note": str(e)[:120],
+                    "count": len(cached_entries) + len(cached_changes),
+                    "note": f"{str(e)[:80]}；{cached_note}",
                 }
             )
             print(f"[fail] {sid}: {e}")
 
     if ok_count == 0:
-        print("所有数据源均失败，保留旧目录不变。", file=sys.stderr)
+        # 全部失败：保留旧目录与旧快照，只把本次失败状态记下来，让 stats / report 能看到。
+        if prev_cat is not None:
+            prev_cat["sources"] = status
+            prev_cat["last_attempt_at"] = datetime.datetime.now().isoformat(timespec="seconds")
+            prev_cat["last_attempt_ok"] = False
+            CATALOG.write_text(json.dumps(prev_cat, ensure_ascii=False, indent=1), encoding="utf-8")
+            report = build_report(prev_cat, load_prev_snapshot())
+            (REPORT_DIR / f"{TODAY}.md").write_text(report, encoding="utf-8")
+            print(
+                f"所有数据源均失败：保留上次目录 {CATALOG}，并在报告中标出失败源。",
+                file=sys.stderr,
+            )
+        else:
+            print("所有数据源均失败，且无旧目录可保留。", file=sys.stderr)
         return 1
 
     # changes 去重（同 summary 保留一条）
@@ -411,8 +469,11 @@ def do_sync() -> int:
 
     entries = merge_entries(all_entries)
 
+    attempt_at = datetime.datetime.now().isoformat(timespec="seconds")
     catalog = {
-        "updated_at": datetime.datetime.now().isoformat(timespec="seconds"),
+        "updated_at": attempt_at,
+        "last_attempt_at": attempt_at,
+        "last_attempt_ok": ok_count == len(SOURCES),
         "count": len(entries),
         "entries": entries,
         "changes": uniq_changes[:120],
@@ -453,6 +514,19 @@ def link_of(e: dict) -> str:
     return f"[{label}]({u})"
 
 
+def is_live(e: dict, today: datetime.date) -> bool:
+    """条目当前是否仍可用：状态为 active 且过期日不早于今天。"""
+    if e.get("status") != "active":
+        return False
+    exp = e.get("expires")
+    if not exp:
+        return True
+    try:
+        return datetime.date.fromisoformat(exp) >= today
+    except ValueError:
+        return True
+
+
 def build_report(catalog: dict, prev: dict | None) -> str:
     entries = catalog["entries"]
     changes = catalog["changes"]
@@ -462,8 +536,15 @@ def build_report(catalog: dict, prev: dict | None) -> str:
 
     a(f"# 免费 Token 情报 · {TODAY}")
     a("")
+    ok_sources = sum(1 for s in catalog["sources"] if s["ok"])
+    total_sources = len(catalog["sources"])
+    degraded = (
+        f"（{total_sources - ok_sources} 个源失败，失败源沿用上次缓存）"
+        if ok_sources < total_sources
+        else ""
+    )
     a(
-        f"> 数据更新: {catalog['updated_at']} · 目录 {len(entries)} 条 · 数据源 {sum(1 for s in catalog['sources'] if s['ok'])}/{len(catalog['sources'])} 正常"
+        f"> 数据更新: {catalog['updated_at']} · 目录 {len(entries)} 条 · 数据源 {ok_sources}/{total_sources} 正常{degraded}"
     )
     a("")
 
@@ -552,7 +633,7 @@ def build_report(catalog: dict, prev: dict | None) -> str:
     a("")
     expiring = []
     for e in entries:
-        if e.get("status") != "active" or not e.get("expires"):
+        if not is_live(e, today) or not e.get("expires"):
             continue
         try:
             d = datetime.date.fromisoformat(e["expires"])
@@ -560,7 +641,7 @@ def build_report(catalog: dict, prev: dict | None) -> str:
             continue
         if today <= d <= today + datetime.timedelta(days=7):
             expiring.append((d, e))
-    expiring.sort()
+    expiring.sort(key=lambda row: (row[0], row[1]["name"].lower()))
     if expiring:
         a("| 到期日 | 名称 | 类型 | 额度 | 链接 |")
         a("|---|---|---|---|---|")
@@ -587,6 +668,7 @@ def build_report(catalog: dict, prev: dict | None) -> str:
         e
         for e in entries
         if e["kind"] == "official"
+        and is_live(e, today)
         and any(
             k in (e.get("free_tier") or "") for k in ("长期免费", "免费层", "每日赠送", "每日签到")
         )
@@ -606,7 +688,11 @@ def build_report(catalog: dict, prev: dict | None) -> str:
     # 5. 福利站速览（按额度）
     a("## 🎁 中转站 / 公益站（带注册/签到额度）")
     a("")
-    sites = [e for e in entries if e["kind"] in ("relay", "community") and e.get("free_tier")]
+    sites = [
+        e
+        for e in entries
+        if e["kind"] in ("relay", "community") and e.get("free_tier") and is_live(e, today)
+    ]
     sites.sort(key=lambda x: (x["kind"], x["name"].lower()))
     if sites:
         a("| 名称 | 类型 | 额度 | 入口 |")
@@ -674,18 +760,29 @@ def do_query(kw: str, kind: str | None, limit: int, as_json: bool) -> int:
     if not hits:
         print(f"未找到包含「{kw}」的条目。")
         return 0
+    today = datetime.date.today()
     print(
         f"# 检索「{kw}」· {len(hits)} 条" + (f"（显示前 {limit} 条）" if len(hits) > limit else "")
     )
     print()
-    print("| 名称 | 类型 | 免费额度 | 摘要 | 入口 |")
-    print("|---|---|---|---|---|")
+    print("| 名称 | 类型 | 状态 | 到期 | 免费额度 | 摘要 | 入口 |")
+    print("|---|---|---|---|---|---|---|")
     for e in hits[:limit]:
+        live = is_live(e, today)
+        status_text = "有效" if live else (e.get("status") or "—")
+        if live and e.get("expires"):
+            status_text += (
+                "（临期）"
+                if e["expires"] <= (today + datetime.timedelta(days=7)).isoformat()
+                else ""
+            )
         print(
             table_row(
                 [
                     e["name"],
                     KIND_LABEL.get(e["kind"], e["kind"]),
+                    status_text,
+                    e.get("expires") or "—",
                     (e.get("free_tier") or "—")[:80],
                     (e.get("summary") or "—")[:100],
                     link_of(e),

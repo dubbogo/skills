@@ -4,7 +4,7 @@
 
 ## 流程
 
-1. **同步数据**：执行 `python -X utf8 scripts/radar.py sync`（定时任务里可用绝对路径 `D:/test/github/skills/token-radar/scripts/radar.py`）。脚本拉取 5 个情报源，更新 `~/.token-radar/data/catalog.json`、当日快照，并生成 `~/.token-radar/reports/<YYYY-MM-DD>.md`。
+1. **同步数据**：在技能包根目录执行 `python -X utf8 scripts/radar.py sync`；从其他目录调用时改用技能包内 `scripts/radar.py` 的绝对路径。脚本拉取 5 个情报源，更新 `~/.token-radar/data/catalog.json`、当日快照，并生成 `~/.token-radar/reports/<YYYY-MM-DD>.md`。某个源失败时它会沿用该源上次缓存并标出失败源，简报里如实写明即可。
 2. **读原料**：读当日报告（或 `radar.py report`）。里面有 🔥 官方变化、🆕 新增、♻️ 变化、🗑️ 下线、⏳ 7 天内到期、📌 官方常设免费、🎁 福利站、📡 数据源状态。
 3. **WebSearch 增量补搜**（3–5 组关键词，中英各半，补结构化源更新滞后）：
    - 中文：`免费 大模型 API 额度 本月活动`、`签到 送 token API`、`注册送额度 LLM`、`限时免费 模型 API 2027`

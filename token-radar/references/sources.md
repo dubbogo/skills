@@ -63,4 +63,4 @@ reports/YYYY-MM-DD.md        当日报告
 1. 往 `SOURCES` 增加 `源 id → {label, url}`。
 2. 写一个归一化函数，返回 `(entries, changes)`；`entry(...)` 构造统一字段，`changes` 元素形如 `{date, type, vendor, name, summary, detail, url}`。
 3. 在 `NORMALIZERS` 注册该函数，必要时把新源 id 加进 `PRIORITY`。
-4. 运行 `python scripts/radar.py sync` 与 `stats`，确认新源显示 OK 且条目数合理。
+4. 在技能包根目录运行 `python scripts/radar.py sync` 与 `stats`，确认新源显示 OK 且条目数合理。新源必须返回其归一化函数要求的数组字段，否则按失败处理并沿用旧缓存。
