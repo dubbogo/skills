@@ -24,7 +24,6 @@ This is a community repository under the Dubbogo GitHub organization. It does no
 | [compress-wsl](compress-wsl/SKILL.md) | Compacting a WSL2 virtual disk whose ext4.vhdx keeps growing on a Windows host | A rebuilt compact VHDX with an export tar checked for structure and size and a default-user check |
 | [cross-debate](cross-debate/SKILL.md) | Requesting independent perspectives or structured debate, including browser-hosted AI accounts as participants | Attributed viewpoints and evidence-based synthesis |
 | [write-docs](write-docs/SKILL.md) | Writing source-backed release notes, feature guides, migration guides, API docs or technical readouts (not reviewing documents) | Fact-checked documentation draft with explicit limits and unknowns |
-| [web-ai-review](web-ai-review/SKILL.md) | Running a PR review through browser-hosted AI accounts (ChatGPT with a GitHub connector, ChatGLM, Qwen, DeepSeek, Kimi, Grok, Gemini) | Multi-account findings arbitrated locally against the exact head |
 
 ### Planning and delivery
 
@@ -72,11 +71,9 @@ Default deliverables are a minimal design and a narrow verifiable slice from MCP
 
 **Review package scope and mirror directory.** The `review-prs` package indexes 10 repository profiles and historical diagnostic material. Fork identities remain separate, and diagnostic experience does not automatically add mandatory checks. When `REVIEW_ROOT` is unset, PR review mirrors use `~/pr-review` by default (Windows: `%USERPROFILE%\pr-review`); set it to use another task-specific location.
 
-**`web-ai-review` is an execution channel, not a second review protocol.** It distributes one live snapshot to several browser-hosted accounts and arbitrates every finding locally against the exact head; grading, inline comments and the merge verdict stay with [`review-prs`](review-prs/SKILL.md). It needs a browser channel: the host's extension channel first, then a Playwright MCP persistent profile (`--user-data-dir`, one login per site done by the user) when the host injects no browser access; with neither, the account is recorded as unavailable. It degrades to a paste-diff mode when only text models are reachable.
-
 **Data boundary before sending diffs off the host.** Before any diff leaves the machine, the snapshot script enforces a data boundary: a private or unknown-visibility repository stops until the user agrees by naming the receiving services (`--allow-private`), and added lines that match a credential or personal-data pattern stop the run and report `file:line: pattern` without the value. Naming the skill for a public, scan-clean pull request counts as consent to send to the skill's account pool; an auto-loaded skill asks first.
 
-**`cross-debate` execution paths and browser pool.** `cross-debate` accepts any authorized execution path, including browser-hosted AI accounts. A logged-in account identifies the user's session, but the model provider still receives submitted material; sensitive data is redacted or explicitly authorized first. If local agents, CLI models or APIs are missing or exhausted, it enumerates (naming cross-debate counts as that consent, which lasts for the current conversation or task) the host's browser channel — the extension channel first, then a Playwright MCP persistent profile — and tries at least three logged-in accounts in the pool order: ChatGPT, ChatGLM, Qwen (qianwen.com primary and chat.qwen.ai backup), DeepSeek, Kimi, Grok and Gemini. An account is a participant, not a shortcut around the protocol: the same rules on independence, evidence and honest degradation apply, and several accounts of one model family are multiple viewpoints rather than a multi-model consensus. The channel mechanics live in [`web-ai-review`](web-ai-review/SKILL.md); both packages stay independently installable.
+**`cross-debate` execution paths and browser pool.** `cross-debate` accepts any authorized execution path, including browser-hosted AI accounts. A logged-in account identifies the user's session, but the model provider still receives submitted material; sensitive data is redacted or explicitly authorized first. If local agents, CLI models or APIs are missing or exhausted, it enumerates (naming cross-debate counts as that consent, which lasts for the current conversation or task) the host's browser channel — the extension channel first, then a Playwright MCP persistent profile — and tries at least three logged-in accounts in the pool order: ChatGPT, ChatGLM, Qwen (qianwen.com primary and chat.qwen.ai backup), DeepSeek, Kimi, Grok and Gemini. An account is a participant, not a shortcut around the protocol: the same rules on independence, evidence and honest degradation apply, and several accounts of one model family are multiple viewpoints rather than a multi-model consensus.
 
 ### Host maintenance
 
@@ -136,7 +133,6 @@ Use $review-security to review this module's authorization boundary read-only.
 Use $skill-authoring to establish a baseline before changing this skill.
 Use $mcp-builder to design the minimal MCP tools for this agent workflow.
 Use $review-prs to review this PR locally without posting comments.
-Use $web-ai-review to review this pull request through browser-hosted AI accounts and arbitrate findings locally.
 Use $write-docs to draft release notes for the merged changes and verify each claim against source.
 Use $review-prs to review the documentation changes in this PR, using $write-docs only for fact-checking clues.
 Use $compress-wsl to assess whether this WSL2 virtual disk needs compaction and explain the steps.
@@ -159,19 +155,19 @@ Use $cross-debate to review and refine the design document before implementation
 Start phase 1. First run git pull to keep the local main branch aligned with the remote.
 1. Use $task-issue to turn the phase plan into actionable Task Issues; schedule independent issues concurrently where safe.
 2. Use Codex to implement the issues in order; parallelize independent issue streams where safe.
-3. Review each PR with $review-prs together with $web-ai-review. Fix review findings yourself, then re-review with the same pair until no new comments appear. Resolve failed GitHub Actions workflows and file conflicts, then merge the PR.
+3. Review each PR with $review-prs. Fix review findings yourself, then re-review until no new comments appear. Resolve failed GitHub Actions workflows and file conflicts, then merge the PR.
 4. With full authorization and without asking for confirmation, repeat step 3 until every planned task in the phase is complete.
 ```
 
 **Closing a phase**
 
-`review-prs` gates on OPEN, non-Draft GitHub PRs, and `$web-ai-review` snapshots PR heads, so a sweep of already-merged `main` commits runs as a sweep PR rather than a direct `main` review.
+`review-prs` gates on OPEN, non-Draft GitHub PRs, so a sweep of already-merged `main` commits runs as a sweep PR rather than a direct `main` review.
 
 ```text
 Phase 1 is entering its closing stage. First run git pull to keep the local main branch aligned with the remote.
-1. Open a sweep PR targeting main for any cleanup found on main. Review code changes with $review-prs and $web-ai-review, and review documentation changes with $review-prs; use $write-docs to draft or fact-check documentation fixes, not to issue review verdicts.
+1. Open a sweep PR targeting main for any cleanup found on main. Review code and documentation changes with $review-prs; use $write-docs to draft or fact-check documentation fixes, not to issue review verdicts.
 2. Turn new findings into Task Issues with $task-issue, have Codex implement them, and submit PRs.
-3. Review each PR with $review-prs together with $web-ai-review. Fix findings yourself, then re-review until no new comments appear. Resolve failed GitHub Actions workflows and file conflicts, then merge the PR.
+3. Review each PR with $review-prs. Fix findings yourself, then re-review until no new comments appear. Resolve failed GitHub Actions workflows and file conflicts, then merge the PR.
 4. Repeat step 3 until the sweep finds no new issues, with a maximum of 50 review-and-fix rounds.
 ```
 
@@ -179,13 +175,13 @@ Automatic discovery does not grant permission to publish, push, merge or deploy.
 
 ## Structure and maintenance
 
-Each skill has `SKILL.md`, `agents/openai.yaml` and `references/`. Task Issue output templates live in `task-issue/assets/`. `x2rust` ships helper scripts under `x2rust/scripts/`, report templates under `x2rust/templates/` and the web-service profile's MIT license text under `x2rust/licenses/`; `compress-wsl` ships its maintenance script under `compress-wsl/assets/`; `web-ai-review` ships its PR snapshot and answer-checking scripts under `web-ai-review/scripts/`. The repository also includes `scripts/validate.py`, validator regression tests, `.github/` collaboration templates and CI, and `docs/` conversion evidence.
+Each skill has `SKILL.md`, `agents/openai.yaml` and `references/`. Task Issue output templates live in `task-issue/assets/`. `x2rust` ships helper scripts under `x2rust/scripts/`, report templates under `x2rust/templates/` and the web-service profile's MIT license text under `x2rust/licenses/`; `compress-wsl` ships its maintenance script under `compress-wsl/assets/`. The repository also includes `scripts/validate.py`, validator regression tests, `.github/` collaboration templates and CI, and `docs/` conversion evidence.
 
-Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). Two repository-level policy pages sit next to them: [authorization](docs/authorization.md) fixes the shared action-level floor that all thirteen packages inherit, with an index of where each package states its own grant; [knowledge layers](docs/knowledge-layers.md) fixes the rules/experiences/diagnostics precedence, the promotion gate and where retired guidance must be reconciled. `tests/test_governance_docs.py` fails when a package has no authorization row, when a cited statement no longer exists verbatim, or when either README stops linking the two pages. This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
+Read [architecture](docs/architecture.md), [provenance](docs/provenance.md), [source manifest](docs/source-manifest.json), and [behavioral validation](docs/validation.md). Two repository-level policy pages sit next to them: [authorization](docs/authorization.md) fixes the shared action-level floor that all twelve packages inherit, with an index of where each package states its own grant; [knowledge layers](docs/knowledge-layers.md) fixes the rules/experiences/diagnostics precedence, the promotion gate and where retired guidance must be reconciled. `tests/test_governance_docs.py` fails when a package has no authorization row, when a cited statement no longer exists verbatim, or when either README stops linking the two pages. This repository is the maintained source for these packages; upstream documents are not loaded at runtime or synchronized automatically. The import manifest records each source's working-tree SHA-256 and whether it differs from the imported input. An import date does not refresh a historical validation date. Community documents are bilingual; skill instructions and references currently use Chinese.
 
 ## Validation
 
-Python 3.11+ is required to validate the repository and to run the `compress-wsl` helper script and the `web-ai-review` helper scripts (`pr_snapshot.py`, `validate_answer.py`); the `x2rust` helper scripts remain importable on Python 3.9+ for target-project environments, and the other ten packages are instruction-only and need no Python. From the clone root:
+Python 3.11+ is required to validate the repository and to run the `compress-wsl` helper script; the `x2rust` helper scripts remain importable on Python 3.9+ for target-project environments, and the other ten packages are instruction-only and need no Python. From the clone root:
 
 ```sh
 python -m venv .venv
@@ -194,7 +190,7 @@ python -m pip install -r requirements-dev.txt
 python -m pip check
 python -m ruff check scripts tests
 python -m ruff format --check scripts tests
-python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets web-ai-review/scripts
+python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets
 python scripts/validate.py
 python -m unittest discover -s tests -v
 python -m scripts.package --output-dir dist

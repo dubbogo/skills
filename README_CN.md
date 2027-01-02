@@ -24,7 +24,6 @@
 | [compress-wsl](compress-wsl/SKILL.md) | Windows 主机上 WSL2 虚拟磁盘（ext4.vhdx）持续增大、需要压缩瘦身 | 重建的紧凑 VHDX，附检查过结构与体积的导出 tar 与默认用户检查 |
 | [cross-debate](cross-debate/SKILL.md) | 需要独立观点比较、结构化辩论或交叉质询（含网页版 AI 账号作为参与方） | 标明来源的观点与基于证据的综合结论 |
 | [write-docs](write-docs/SKILL.md) | 基于源码撰写发布说明、功能指南、迁移指南、API 文档或技术说明（不负责评审文档） | 经事实核查、标明边界与未知项的文档草稿 |
-| [web-ai-review](web-ai-review/SKILL.md) | 用网页版 AI 账号（挂 GitHub 连接器的 ChatGPT、ChatGLM、Qwen、DeepSeek、Kimi、Grok、Gemini）评审 PR | 多账号结论，并按 exact head 在本地仲裁 |
 
 ### 需求与交付
 
@@ -72,11 +71,9 @@ CI 失败按精确 SHA、run/job 和基线日志归因到本次引入、基线�
 
 **Review 包范围与镜像目录。** `review-prs` 索引 10 个仓库的项目画像和历史诊断材料，分别匹配 fork 身份；诊断经验不自动增加检查门禁。未设置 `REVIEW_ROOT` 时，PR 审查镜像默认放在 `~/pr-review`（Windows：`%USERPROFILE%\pr-review`）；设置该变量可指定其他任务目录。
 
-**`web-ai-review` 是执行通道，不是第二套评审协议。** 它把同一份 live 快照分发给多个网页版账号，再按 exact head 在本地仲裁每条 finding；定级、行内评论与合并结论仍由 [`review-prs`](review-prs/SKILL.md) 负责。它需要一条浏览器通道：先用宿主的 extension 通道，宿主未注入浏览器访问时改用 Playwright MCP 持久化 profile（`--user-data-dir`，各站由用户手动登录一次）；两者都没有时该账号记为不可用。只能触达文本模型时降级为贴 diff 模式。
-
 **diff 离开本机前的数据边界。** 任何 diff 离开本机前，快照脚本先过数据边界：私有或可见性未知的仓库会停下，直到用户点名接收服务商并同意后才以 `--allow-private` 继续；新增行命中凭据或个人数据模式时停止，并以 `文件:行号: 模式名` 报告位置而不含值。点名本技能评审扫描通过的公开仓库 PR 即视为同意向其候选池账号发送；技能被自动加载时先问一次。
 
-**`cross-debate` 执行路径与候选池。** `cross-debate` 接受任何获授权的执行路径，包括网页版 AI 账号。已登录账号标识用户本人的会话，但模型服务商仍会接收输入；敏感数据必须先脱敏或取得显式授权。本地 agent、CLI 模型或 API 缺失或超额时，它先枚举（用户点名 cross-debate 即视为同意，当前对话或任务内不再重复询问）宿主的浏览器通道——先用 extension 通道，缺失时用 Playwright MCP 持久化 profile——并按候选池顺序至少选出三个已登录账号尝试：ChatGPT、ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、DeepSeek、Kimi、Grok 与 Gemini。账号是参与方，不是绕过协议的捷径：独立性、证据与诚实降级照旧适用，同一模型家族的多个账号是多视角而不是多模型共识。通道机制由 [`web-ai-review`](web-ai-review/SKILL.md) 维护，两个包各自可独立安装。
+**`cross-debate` 执行路径与候选池。** `cross-debate` 接受任何获授权的执行路径，包括网页版 AI 账号。已登录账号标识用户本人的会话，但模型服务商仍会接收输入；敏感数据必须先脱敏或取得显式授权。本地 agent、CLI 模型或 API 缺失或超额时，它先枚举（用户点名 cross-debate 即视为同意，当前对话或任务内不再重复询问）宿主的浏览器通道——先用 extension 通道，缺失时用 Playwright MCP 持久化 profile——并按候选池顺序至少选出三个已登录账号尝试：ChatGPT、ChatGLM、Qwen（qianwen.com 优先，chat.qwen.ai 备用）、DeepSeek、Kimi、Grok 与 Gemini。账号是参与方，不是绕过协议的捷径：独立性、证据与诚实降级照旧适用，同一模型家族的多个账号是多视角而不是多模型共识。
 
 ### 宿主维护
 
@@ -136,7 +133,6 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 使用 $skill-authoring 在修改这个技能前建立 baseline。
 使用 $mcp-builder 为这个 Agent 工作流设计最小 MCP 工具。
 使用 $review-prs 审查这个 PR，仅本地报告，不发评论。
-使用 $web-ai-review 通过网页版 AI 账号评审这个 PR，并在本地仲裁结论。
 使用 $write-docs 根据已合并变更为这次发布起草发布说明，并逐条核对源码证据。
 使用 $review-prs 审查这个 PR 里的文档改动，$write-docs 仅用于提供事实核查线索。
 使用 $compress-wsl 评估这个 WSL2 虚拟磁盘是否需要瘦身，并说明操作步骤。
@@ -159,19 +155,19 @@ cp -R "./$skill_name" "$skill_root/$skill_name"
 开始推进 phase 1。先执行 git pull，保持本地 main 分支与 remote 一致。
 1. 使用 $task-issue 把阶段计划拆解为可执行的任务 Issue；安全范围内的独立 Issue 并发安排。
 2. 让 Codex 按 Issue 顺序推进开发；安全范围内可并发推进。
-3. 对每个 PR 同时使用 $review-prs 和 $web-ai-review 评审。评审发现的问题自行修复，再用同一组技能复审，直到没有新的 review comments；若 GitHub Actions CI 失败或发生文件冲突，也一并解决，完成后 merge PR。
+3. 对每个 PR 使用 $review-prs 评审。评审发现的问题自行修复，再复审，直到没有新的 review comments；若 GitHub Actions CI 失败或发生文件冲突，也一并解决，完成后 merge PR。
 4. 在获得完整授权、不再逐项询问的前提下，有序重复第 3 步，直到该 phase 的规划任务全部完成。
 ```
 
 **阶段收尾**
 
-`review-prs` 只对 OPEN 且非 Draft 的 GitHub PR 放行，`$web-ai-review` 快照的对象也是 PR head，因此已合并到 `main` 的提交若要做收尾清查，应通过清查 PR 走评审，而不是直接扫 `main`。
+`review-prs` 只对 OPEN 且非 Draft 的 GitHub PR 放行，因此已合并到 `main` 的提交若要做收尾清查，应通过清查 PR 走评审，而不是直接扫 `main`。
 
 ```text
 phase 1 进入收尾阶段。先执行 git pull，保持本地 main 分支与 remote 一致。
-1. 针对 main 上需要清理的问题开一个目标为 main 的清查 PR。代码改动用 $review-prs 和 $web-ai-review 评审，文档改动用 $review-prs 评审；$write-docs 只用于起草或事实核查文档修复，不出具评审结论。
+1. 针对 main 上需要清理的问题开一个目标为 main 的清查 PR。代码与文档改动都用 $review-prs 评审；$write-docs 只用于起草或事实核查文档修复，不出具评审结论。
 2. 使用 $task-issue 把新发现的问题拆解为任务 Issue，让 Codex 按 Issue 编码并提交 PR。
-3. 对每个 PR 同时使用 $review-prs 和 $web-ai-review 评审。评审发现的问题自行修复，再用同一组技能复审，直到没有新的 review comments；若 GitHub Actions CI 失败或发生文件冲突，也一并解决，完成后 merge PR。
+3. 对每个 PR 使用 $review-prs 评审。评审发现的问题自行修复，再复审，直到没有新的 review comments；若 GitHub Actions CI 失败或发生文件冲突，也一并解决，完成后 merge PR。
 4. 持续有序重复第 3 步，直到清查不再发现新问题，最多循环 50 次。
 ```
 
@@ -179,13 +175,13 @@ phase 1 进入收尾阶段。先执行 git pull，保持本地 main 分支与 re
 
 ## 结构与维护
 
-每个技能包含 `SKILL.md`、`agents/openai.yaml` 和 `references/`；Task Issue 模板放在 `task-issue/assets/`。`x2rust` 的辅助脚本在 `x2rust/scripts/`，报告模板在 `x2rust/templates/`，Web 服务专档的 MIT 许可证文本在 `x2rust/licenses/`；`compress-wsl` 的维护脚本在 `compress-wsl/assets/`；`web-ai-review` 的 PR 快照与答复校验脚本在 `web-ai-review/scripts/`。仓库另含 `scripts/validate.py`、校验器回归测试、`.github/` 协作模板与 CI，以及 `docs/` 转换依据。
+每个技能包含 `SKILL.md`、`agents/openai.yaml` 和 `references/`；Task Issue 模板放在 `task-issue/assets/`。`x2rust` 的辅助脚本在 `x2rust/scripts/`，报告模板在 `x2rust/templates/`，Web 服务专档的 MIT 许可证文本在 `x2rust/licenses/`；`compress-wsl` 的维护脚本在 `compress-wsl/assets/`。仓库另含 `scripts/validate.py`、校验器回归测试、`.github/` 协作模板与 CI，以及 `docs/` 转换依据。
 
 详见[架构](docs/architecture.md)、[来源](docs/provenance.md)、[导入清单](docs/source-manifest.json)及[行为验证](docs/validation.md)。另有两条仓库级口径：[授权边界](docs/authorization.md) 固定十三个包共同继承的按动作下限，并索引每个包自己的授权表述；[知识分层](docs/knowledge-layers.md) 固定「规则 / 经验 / 诊断」的优先级、晋升门禁与退役后的引用核对要求。`tests/test_governance_docs.py` 在这些情况下失败：某个包在授权索引里没有对应行、被索引的原句已不存在、或两份 README 之一不再链接这两个页面。本仓库是这些技能包的维护源，运行时不加载上游资料，也不自动同步上游。导入清单记录每份来源的工作区字节摘要，以及是否与导入输入不同，导入日期不代替历史验证日期。社区文档中英文对照，技能正文与参考资料当前以中文提供。
 
 ## 校验
 
-仓库校验、`compress-wsl` 辅助脚本以及 `web-ai-review` 辅助脚本（`pr_snapshot.py`、`validate_answer.py`）需要 Python 3.11 及以上；`x2rust` 随包脚本保持 Python 3.9+ 可导入；其余十个技能只有说明文本，不要求 Python。在克隆根目录执行：
+仓库校验与 `compress-wsl` 辅助脚本需要 Python 3.11 及以上；`x2rust` 随包脚本保持 Python 3.9+ 可导入；其余十个技能只有说明文本，不要求 Python。在克隆根目录执行：
 
 ```sh
 python -m venv .venv
@@ -194,7 +190,7 @@ python -m pip install -r requirements-dev.txt
 python -m pip check
 python -m ruff check scripts tests
 python -m ruff format --check scripts tests
-python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets web-ai-review/scripts
+python -m ruff check --isolated --select E9,F x2rust/scripts x2rust/assets compress-wsl/assets
 python scripts/validate.py
 python -m unittest discover -s tests -v
 python -m scripts.package --output-dir dist

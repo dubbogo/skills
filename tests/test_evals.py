@@ -43,7 +43,6 @@ EXPECTED_CASES = {
     "task-issue-approval-reuse",
     "task-issue-spec-refine",
     "task-issue-unapproved-draft",
-    "web-ai-review-chunk-recovery",
 }
 
 
@@ -374,7 +373,6 @@ class CaseSetTest(unittest.TestCase):
                 "review-security",
                 "skill-authoring",
                 "task-issue",
-                "web-ai-review",
                 "write-docs",
                 "x2rust",
             },
