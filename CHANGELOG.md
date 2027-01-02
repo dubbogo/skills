@@ -4,11 +4,19 @@
 
 [中文](CHANGELOG_CN.md) | English
 
-## Unreleased
-
 - Keep only `review-prs`, `cross-debate` and `task-issue`. Remove the `add-tests`, `best-rust`, `compress-wsl`, `debug-system`, `mcp-builder`, `review-security`, `skill-authoring`, `write-docs`, `x2rust` and `web-ai-review` packages together with their tests, eval cases and control fixtures, the CI / PR-template / CONTRIBUTING ruff targets for their scripts, their README and README_CN table rows and prose sections, the `docs/authorization.md` index rows, the deleted-skill eval cases in `tests/test_evals.py`, and their live mentions in `docs/architecture.md` and `docs/source-manifest.json`. Historical changelog, provenance and validation entries keep their wording; dead links to removed packages are replaced with the plain link text. The Unreleased section is released as `v0.14.9`.
 - Remove `cross-debate`'s browser-hosted web-account participant path: the two entry bullets, the external-path section, the `references/web-hosted-participants.md` reference, both README browser-pool sections, the authorization consent exception and its matrix row, and the governance test lock. `cross-debate` now covers only local agents, CLI models, APIs and other non-browser external paths. Historical changelog, provenance and validation wording is kept.
 - Remove the `web-ai-review` package and its tests, eval case, CI ruff target, README sections, authorization index row and review-prs publishing-authority mentions. `cross-debate` keeps its own browser-hosted participant path but no longer points at the removed package: visibility and sensitive-content checks before sending a PR diff, and answer readback classification, are done manually and recorded. Installed copies must delete the `web-ai-review` directory; `$web-ai-review` invocations are no longer recognized. Historical changelog, provenance and validation entries keep their original wording.
+
+## Unreleased
+
+## v0.15.0 - 2027-01-02
+
+- Keep only `review-prs`, `cross-debate` and `task-issue`. Remove the `add-tests`, `best-rust`, `compress-wsl`, `debug-system`, `mcp-builder`, `review-security`, `skill-authoring`, `write-docs`, `x2rust` and `web-ai-review` packages together with their tests, eval cases and control fixtures, the CI / PR-template / CONTRIBUTING ruff targets for their scripts, their README and README_CN table rows and prose sections, the `docs/authorization.md` index rows, the deleted-skill eval cases in `tests/test_evals.py`, and their live mentions in `docs/architecture.md` and `docs/source-manifest.json`. Historical changelog, provenance and validation entries keep their wording; dead links to removed packages are replaced with the plain link text. The Unreleased section is released as `v0.15.0`.
+- Remove `cross-debate`'s browser-hosted web-account participant path: the two entry bullets, the external-path section, the `references/web-hosted-participants.md` reference, both README browser-pool sections, the authorization consent exception and its matrix row, and the governance test lock. `cross-debate` now covers only local agents, CLI models, APIs and other non-browser external paths. Historical changelog, provenance and validation wording is kept.
+- Remove the `web-ai-review` package and its tests, eval case, CI ruff target, README sections, authorization index row and review-prs publishing-authority mentions. `cross-debate` keeps its own browser-hosted participant path but no longer points at the removed package: visibility and sensitive-content checks before sending a PR diff, and answer readback classification, are done manually and recorded. Installed copies must delete the `web-ai-review` directory; `$web-ai-review` invocations are no longer recognized. Historical changelog, provenance and validation entries keep their original wording.
+
+Released as `v0.15.0` from `main`; this does not imply real-task acceptance.
 
 ## v0.14.8 - 2027-01-01
 

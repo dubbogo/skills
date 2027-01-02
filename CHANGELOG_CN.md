@@ -4,11 +4,19 @@
 
 中文 | [English](CHANGELOG.md)
 
-## 未发布
-
 - 仅保留 `review-prs`、`cross-debate` 和 `task-issue`。删除 `add-tests`、`best-rust`、`compress-wsl`、`debug-system`、`mcp-builder`、`review-security`、`skill-authoring`、`write-docs`、`x2rust` 和 `web-ai-review` 包及其测试、eval 用例与控制夹具、这些脚本对应的 CI / PR 模板 / CONTRIBUTING ruff 目标、双语 README 表格行与正文段落、`docs/authorization.md` 索引行、`tests/test_evals.py` 中已删技能的用例，以及 `docs/architecture.md` 和 `docs/source-manifest.json` 中的活引用。历史 changelog、provenance 与 validation 条目保留原文；指向已删包的死链替换为纯链接文本。未发布节以 `v0.14.9` 发布。
 - 移除 `cross-debate` 的网页版 AI 账号参与路径：入口两条 bullet、外部参与路径一节、`references/web-hosted-participants.md` 参考、双语 README 的候选池段、授权同意例外及其判定表行、治理测试锁定。`cross-debate` 现在只覆盖本地 agent、CLI 模型、API 和其他非浏览器外部路径。历史 changelog、provenance 与 validation 条目保留原文。
 - 移除 `web-ai-review` 包及其测试、eval 用例、CI ruff 目标、README 章节、授权索引行与 `review-prs` 发布授权中的相关措辞。`cross-debate` 保留自己的网页版参与路径，但不再指向已移除的包：发送 PR diff 前的可见性与敏感内容检查、答复读回分类改为手动执行并记录。已安装副本需删除 `web-ai-review` 目录；`$web-ai-review` 调用不再被识别。历史 changelog、provenance 与 validation 条目保留原文。
+
+## 未发布
+
+## v0.15.0 - 2027-01-02
+
+- 仅保留 `review-prs`、`cross-debate` 和 `task-issue`。删除 `add-tests`、`best-rust`、`compress-wsl`、`debug-system`、`mcp-builder`、`review-security`、`skill-authoring`、`write-docs`、`x2rust` 和 `web-ai-review` 包及其测试、eval 用例与控制夹具、这些脚本对应的 CI / PR 模板 / CONTRIBUTING ruff 目标、双语 README 表格行与正文段落、`docs/authorization.md` 索引行、`tests/test_evals.py` 中已删技能的用例，以及 `docs/architecture.md` 和 `docs/source-manifest.json` 中的活引用。历史 changelog、provenance 与 validation 条目保留原文；指向已删包的死链替换为纯链接文本。未发布节以 `v0.15.0` 发布。
+- 移除 `cross-debate` 的网页版 AI 账号参与路径：入口两条 bullet、外部参与路径一节、`references/web-hosted-participants.md` 参考、双语 README 的候选池段、授权同意例外及其判定表行、治理测试锁定。`cross-debate` 现在只覆盖本地 agent、CLI 模型、API 和其他非浏览器外部路径。历史 changelog、provenance 与 validation 条目保留原文。
+- 移除 `web-ai-review` 包及其测试、eval 用例、CI ruff 目标、README 章节、授权索引行与 `review-prs` 发布授权中的相关措辞。`cross-debate` 保留自己的网页版参与路径，但不再指向已移除的包：发送 PR diff 前的可见性与敏感内容检查、答复读回分类改为手动执行并记录。已安装副本需删除 `web-ai-review` 目录；`$web-ai-review` 调用不再被识别。历史 changelog、provenance 与 validation 条目保留原文。
+
+已从 `main` 发布为 `v0.15.0`；这不表示已完成真实任务验收。
 
 ## v0.14.8 - 2027-01-01
 
