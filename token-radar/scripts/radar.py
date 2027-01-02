@@ -308,7 +308,7 @@ def norm_freebie_radar(data: dict) -> tuple[list[dict], list[dict]]:
                 verified=it.get("checked_at") or it.get("last_updated"),
                 tags=[it.get("category"), it.get("platform_type"), it.get("source")],
                 source="ai-freebie-radar",
-                uid="radar:" + str(it.get("id")),
+                uid=("radar:" + str(it["id"])) if it.get("id") is not None else None,
             )
         )
     return out, []
@@ -412,7 +412,7 @@ def strip_referral(url: str) -> tuple[str, bool]:
     stripped = stripped or len(fkept) != len(frag_pairs)
     fragment = fpath
     if fkept:
-        fragment += ("&" if "?" in fpath else "?") + urllib.parse.urlencode(fkept)
+        fragment += "?" + urllib.parse.urlencode(fkept)
     if fragment and not fragment.startswith("#") and parts.fragment.startswith("#"):
         fragment = "#" + fragment
     query = urllib.parse.urlencode(kept)
@@ -428,27 +428,42 @@ class _Row:
 
 
 class _TableParser(HTMLParser):
-    """抽取 README 里所有 ``<table>`` 的行；单元格按 ``</td>`` 或下一个 ``<td>`` 结束，
-    不依赖上游把 ``<strong>`` 等标签闭合正确。
+    """抽取 README 里所有 ``<table>`` 的行；单元格按 ``</td>`` 或下一个 ``<td>`` / ``</tr>``
+    结束，不依赖上游把 ``<td>`` / ``<strong>`` 等标签闭合正确；嵌套表按深度归属。
 
-    行结构为 ``[单元格文本, 单元格内链接, ...]`` 交错存放：``row[i]`` 是第 i 格的文本，
-    ``row.links[i]`` 是该格里的第一个 ``href``。导航站把地址放在 ``<a href>`` 而非文本里。
+    行结构：``row.cells[i]`` 是第 i 格的文本，``row.links[i]`` 是该格里的第一个 ``href``。
+    导航站把地址放在 ``<a href>`` 而非文本里。
     """
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.tables: list[list[_Row]] = []
-        self._in_table = False
+        self._depth = 0
         self._row: _Row | None = None
         self._cell: list[str] | None = None
 
+    def _close_cell(self):
+        if self._cell is not None and self._row is not None:
+            self._row.cells.append(" ".join("".join(self._cell).split()))
+        self._cell = None
+
+    def _close_row(self):
+        self._close_cell()
+        if self._row is not None:
+            if any(c for c in self._row.cells):
+                self.tables[-1].append(self._row)
+            self._row = None
+
     def handle_starttag(self, tag, attrs):
         if tag == "table":
-            self._in_table = True
+            self._close_row()
+            self._depth += 1
             self.tables.append([])
-        elif tag == "tr" and self._in_table:
+        elif tag == "tr" and self._depth:
+            self._close_row()
             self._row = _Row()
         elif tag in ("td", "th") and self._row is not None:
+            self._close_cell()
             self._cell = []
         elif tag == "a" and self._cell is not None:
             href = dict(attrs).get("href") or ""
@@ -457,15 +472,12 @@ class _TableParser(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag in ("td", "th") and self._cell is not None:
-            self._row.cells.append(" ".join("".join(self._cell).split()))
-            self._cell = None
-        elif tag == "tr" and self._row is not None:
-            if any(c for c in self._row.cells):
-                self.tables[-1].append(self._row)
-            self._row = None
+            self._close_cell()
+        elif tag == "tr":
+            self._close_row()
         elif tag == "table":
-            self._in_table = False
-            self._row = None
+            self._close_row()
+            self._depth = max(0, self._depth - 1)
 
     def handle_data(self, data):
         if self._cell is not None:
@@ -474,6 +486,9 @@ class _TableParser(HTMLParser):
 
 def _md_cells(line: str) -> list[str]:
     return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+MD_SEPARATOR = re.compile(r"^\|\s*:?-{2,}[\s:|-]*\|?\s*$")
 
 
 def _http_url(cell: str) -> str:
@@ -504,7 +519,7 @@ def norm_free_newapi(text: str) -> tuple[list[dict], list[dict]]:
             parser.feed(body)
             rows = [r for table in parser.tables for r in table if not r.cells[0].startswith("名称")]
             for cells in rows:
-                if len(cells.cells) < 3:
+                if len(cells.cells) < 3 or not cells.cells[0]:
                     continue
                 name, quota, models = cells.cells[0], cells.cells[2], (cells.cells[3] if len(cells.cells) > 3 else "")
                 note = cells.cells[4] if len(cells.cells) > 4 else ""
@@ -531,10 +546,11 @@ def norm_free_newapi(text: str) -> tuple[list[dict], list[dict]]:
                 )
         else:
             for line in body.splitlines():
-                if not line.startswith("|") or "---" in line or line.startswith("| 平台"):
+                # 分隔线只认整行都是 | : - 的行，不能用子串判断，否则「3---5 美元」这类数据行会被误删。
+                if not line.startswith("|") or MD_SEPARATOR.match(line) or line.startswith("| 平台"):
                     continue
                 cells = _md_cells(line)
-                if len(cells) < 4:
+                if len(cells) < 4 or not cells[0]:
                     continue
                 name, addr, quota, highlight = cells[0], cells[1], cells[2], cells[3]
                 url = _http_url(addr)

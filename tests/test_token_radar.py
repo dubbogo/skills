@@ -243,5 +243,76 @@ class StripReferralTest(unittest.TestCase):
         self.assertEqual(self.strip_referral("https://a.b/#/x?aff=1"), ("https://a.b/#/x", True))
 
 
+class TableParserRobustnessTest(unittest.TestCase):
+    """未闭合 <td>、未闭合最后一个单元格、嵌套表都不能丢格或错位。"""
+
+    def setUp(self):
+        self.module = load_radar()
+        self.parse = lambda html: [
+            [c for c in row.cells] for table in self._tables(html) for row in table
+        ]
+
+    def _tables(self, html):
+        parser = self.module._TableParser()
+        parser.feed(html)
+        return parser.tables
+
+    def test_unclosed_td_keeps_previous_cell(self):
+        rows = self.parse("<table><tr><td>A<td>B</td><td>C</td></tr></table>")
+        self.assertEqual(rows, [["A", "B", "C"]])
+
+    def test_unclosed_last_cell_flushed_on_tr(self):
+        rows = self.parse("<table><tr><td>A</td><td>B</tr><tr><td>C</td></tr></table>")
+        self.assertEqual(rows, [["A", "B"], ["C"]])
+
+    def test_unclosed_cell_flushed_on_table_end(self):
+        rows = self.parse("<table><tr><td>A</td><td>B</table>")
+        self.assertEqual(rows, [["A", "B"]])
+
+    def test_nested_table_rows_stay_in_their_own_table(self):
+        tables = self._tables(
+            "<table><tr><td>outer-a</td></tr>"
+            "<tr><td>outer-b<table><tr><td>inner</td></tr></table></td></tr>"
+            "<tr><td>outer-c</td></tr></table>"
+        )
+        flat = [row.cells[0] for table in tables for row in table]
+        self.assertEqual(flat, ["outer-a", "outer-b", "inner", "outer-c"])
+
+    def test_separator_regex_does_not_match_data_rows(self):
+        sep = self.module.MD_SEPARATOR
+        self.assertTrue(sep.match("| --- | --- |"))
+        self.assertTrue(sep.match("|:---|---:|"))
+        self.assertFalse(sep.match("| OpenRouter | https://openrouter.ai | 3---5 美元 | x |"))
+        self.assertFalse(sep.match("| A | b | c |"))
+
+    def test_markdown_data_row_with_dashes_is_kept(self):
+        readme = (
+            "# Free NewAPI\n"
+            "## 二、官方免费额度平台\n"
+            "| 平台 | 地址 | 免费额度 | 亮点 |\n| --- | --- | --- | --- |\n"
+            "| Cerebras | https://cerebras.ai | $5---10 促销额度 | 快 |\n"
+        )
+        entries, _ = self.module.norm_free_newapi(readme)
+        self.assertEqual([e["name"] for e in entries], ["Cerebras"])
+        self.assertIn("$5---10", entries[0]["free_tier"])
+
+    def test_rows_with_empty_name_are_skipped(self):
+        readme = (
+            "# Free NewAPI\n"
+            "## 一、公益中转站\n<table>"
+            "<tr><td></td><td><a href='https://x.example/r?aff=1'>注册</a></td><td>q</td></tr>"
+            "<tr><td>Real</td><td><a href='https://y.example/r'>注册</a></td><td>q2</td></tr>"
+            "</table>\n"
+        )
+        entries, _ = self.module.norm_free_newapi(readme)
+        self.assertEqual([e["name"] for e in entries], ["Real"])
+
+
+class FreebieRadarUidTest(unittest.TestCase):
+    def test_missing_id_falls_back_to_name_key_instead_of_radar_none(self):
+        entries, _ = load_radar().norm_freebie_radar({"data": [{"platform": "P", "title": "T"}]})
+        self.assertEqual(entries[0]["uid"], "pt")
+
+
 if __name__ == "__main__":
     unittest.main()
